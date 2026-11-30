@@ -48,26 +48,60 @@
 
 ### Total Care 200 (química, marca genérica "TotalCare"/Bio Suministros Katy)
 
-- **Es ASTM/LIS sobre RED, en modo "el equipo es el cliente" (lo más
-  común).** En su propio software (menú Procesamiento de datos ->
-  Exportar datos) trae "Modo de: TCP/IP", "Servidor IP" y "Puerto"
-  (`8087` de fábrica, apuntando a `127.0.0.1` — hay que cambiarlo),
-  "Formato de codificación: ASCII" (coincide con ASTM, no con HL7), y
-  checkboxes "Transporte en tiempo real" / "Conectar automáticamente".
-- Esto significa: **usar `index-tcp.js` en modo "servidor" (el valor por
-  defecto)** — justo el gap que no existía en este proyecto hasta ahora
-  (solo había `capturar-tcp.js` para probar, sin una versión que
-  escribiera de verdad en BIOsoft). Pon en el equipo la IP de la
-  computadora donde corra `index-tcp.js` y el mismo puerto de tu
-  `config-tcp.json`.
-- **Tampoco existe mapeo todavía** — es un equipo de química (multi-examen,
-  cada prueba es un examId separado en BIOsoft), así que parte de
-  `mapeo-generico-multiexamen-template.js`. Primero confirma el formato
-  real con `capturar-tcp.js servidor <puerto>`.
-- **No se encontró ningún manual público de este equipo.** "Total Care
-  200"/"SHY-200-KZ" (distribuido por Bio Suministros Katy) parece ser una
-  marca genérica/OEM china sin documentación técnica indexada — no hay
-  ningún atajo aquí, el mapeo depende 100% de la captura real.
+- **CONFIRMADO con captura real (30/nov/2026, `capturar-tcp.js` seguido de
+  `capturar-hl7.js` en modo servidor, puerto 8087): el protocolo real es
+  HL7/MLLP, NO ASTM**, a pesar de que su pantalla diga "Formato de
+  codificación: ASCII" y de que no tenga ningún selector de protocolo
+  explícito — ese campo describe la codificación de caracteres, no la
+  trama. El primer intento con `capturar-tcp.js` (ASTM) solo mostraba
+  bytes crudos sin reconocer ningún frame STX/ETX; al cambiar a
+  `capturar-hl7.js` se vio de inmediato un mensaje MSH/PID/OBR/OBX
+  completo. **Si te encuentras con un equipo nuevo que dice "ASCII" y no
+  es claro si es ASTM o HL7, prueba primero `capturar-tcp.js`, y si solo
+  salen bytes sin forma, prueba `capturar-hl7.js` con el mismo puerto
+  antes de asumir que es ASTM.**
+- Es LIS sobre RED en modo "el equipo es el cliente" (lo más común): en su
+  propio software (menú Procesamiento de datos -> Exportar datos) trae
+  "Modo de: TCP/IP", "Servidor IP" (`127.0.0.1` de fábrica — déjalo así si
+  el middleware corre en la misma PC que el software del equipo, que es el
+  caso normal) y "Puerto" (`8087` de fábrica).
+- Esto significa: **usar `index-hl7.js` en modo "servidor" (el valor por
+  defecto)**, NO `index-tcp.js` (ese sigue siendo válido para un equipo
+  distinto que sí hable ASTM de verdad sobre TCP).
+- **El propio mensaje HL7 revela la identidad real del equipo:** el
+  segmento MSH trae `BIOBASE^BK-200` — "Total Care 200"/"SHY-200-KZ"
+  (marca de Bio Suministros Katy) es una marca blanca de un analizador
+  chino **BIOBASE BK-200**. Esto NO vino de documentación pública (que
+  sigue sin existir para este equipo bajo ningún nombre) — salió solo del
+  mensaje real.
+- **Detalle de formato importante para el mapeo** (ver
+  `totalcare200-bk200-hl7-map.js`): a diferencia del Mindray BS-220, donde
+  el código de cada parámetro va como `CODIGO^Nombre` dentro de OBX-3, este
+  equipo manda el código SOLO en OBX-3 (ej. `326`) y el nombre del
+  parámetro en el campo siguiente, OBX-4 (ej. `ACIDO URIC`) — no sigue el
+  formato `código^nombre` combinado.
+- **El número de muestra NO viene en PID-3 ni en OBR-2 (los dos lugares
+  donde `extraerNumeroOrden()` buscaba hasta ahora) — viene en OBR-3**
+  (`OBR|3002||3002|BIOBASE^BK-200|...`, el "3002" repetido es justo el
+  número de muestra que se ve en pantalla del equipo). Se agregó un
+  fallback a OBR-3 en `extraerNumeroOrden()` (index-hl7.js) para este caso
+  — solo se intenta si los dos anteriores vienen vacíos, así que no afecta
+  a ningún equipo que ya funcionaba.
+- **Mapeo construido y confirmado para 6 de 7 parámetros** vistos en la
+  captura real (Ácido Úrico, Glucosa, Creatinina, TGO, TGP, LDH) — ver
+  `totalcare200-bk200-hl7-map.js`. El panel de química de este equipo tiene
+  más pruebas que las que trajo esta única muestra de prueba (colesterol,
+  triglicéridos, bilirrubinas, etc.) — sus códigos AÚN NO se conocen y van
+  a salir como "ignorados" en el log hasta que una muestra real los
+  incluya y se agreguen confirmados, nunca adivinados.
+  - **Confirmado con el laboratorio:** el código `338` (que el equipo
+    etiqueta "UREA" en pantalla, con rango 15-40 mg/dL) se reporta en su
+    examen "Nitrógeno Ureico (BUN)" (QUI-009, personalizado en su
+    catálogo, rango 4.7-23.4 mg/dL) — **sin ninguna conversión**: aunque el
+    nombre y el rango de fábrica del equipo sugieren Urea (no BUN, que
+    normalmente serían magnitudes distintas, Urea ≈ BUN × 2.14), el
+    laboratorio confirmó que el valor que este equipo reporta ya sale
+    calibrado directo en escala de BUN.
 
 ## Investigación pública sobre 3 equipos concretos (Dymind DF52, Dirui CS-T240, Maglumi 800)
 
@@ -425,10 +459,9 @@ ejemplo — así sabes exactamente qué esperar cuando sí sea el equipo real.
      ```
      Completa `config.json` con los datos de los pasos 1 y 2, y el puerto
      serial donde está conectado el equipo.
-   - **Red / ASTM sobre TCP** (Maglumi 800, Total Care 200, u otro equipo
-     con salida de red que use el mismo formato ASTM que el de puerto
-     serial — ver "Modo servidor vs. modo cliente" arriba para saber cuál
-     usar):
+   - **Red / ASTM sobre TCP** (Maglumi 800, u otro equipo con salida de red
+     que use el mismo formato ASTM que el de puerto serial — ver "Modo
+     servidor vs. modo cliente" arriba para saber cuál usar):
      ```
      npm install
      cp config-tcp.example.json config-tcp.json
@@ -436,9 +469,10 @@ ejemplo — así sabes exactamente qué esperar cuando sí sea el equipo real.
      Completa ese archivo con los datos de los pasos 1 y 2, el `"modo"` y
      el puerto/IP correspondientes. `npm run start:tcp` (o
      `node index-tcp.js config-tcp.json`) para iniciarlo.
-   - **Red / HL7 sobre TCP** (Mindray BS-220/BC-760, Dymind DF52 — el
-     equipo tiene una pantalla "LIS"/"Comunicación" con IP/Puerto en vez
-     de un puerto serial; ver "Modo servidor vs. modo cliente" arriba):
+   - **Red / HL7 sobre TCP** (Mindray BS-220/BC-760, Total Care 200/BIOBASE
+     BK-200, Dymind DF52 — el equipo tiene una pantalla "LIS"/"Comunicación"
+     (o, como el Total Care 200, "Exportar datos") con IP/Puerto en vez de
+     un puerto serial; ver "Modo servidor vs. modo cliente" arriba):
      ```
      npm install
      cp config-bs220.example.json config-bs220.json    # o config-hl7.example.json para otra marca HL7
@@ -453,8 +487,13 @@ ejemplo — así sabes exactamente qué esperar cuando sí sea el equipo real.
    (`mindray-bc10-map.js`). **Si es un Mindray BS-220:** ya tienes
    `mindray-bs220-hl7-map.js`, con los códigos que debes pedirle al cliente
    escribir en "Correspondencia de test" en el equipo (ver la sección
-   "Mindray BS-220" más arriba). En ambos casos, aún así valida el punto 1
-   de "❌ NO validado" antes de confiar en un resultado real.
+   "Mindray BS-220" más arriba). **Si es un Total Care 200/BIOBASE BK-200:**
+   ya tienes `totalcare200-bk200-hl7-map.js`, confirmado con una captura
+   real (ver la sección "Total Care 200" más arriba) — pero cubre solo los
+   parámetros vistos en esa captura; si el laboratorio pide otros, hay que
+   capturar una muestra que los incluya para agregarlos. En los tres casos,
+   aún así valida el punto 1 de "❌ NO validado" antes de confiar en un
+   resultado real.
    **Si tu equipo es otra marca** (Dirui, Dymind, Maglumi, Rayto, u otra):
    copia `mapeo-generico-template.js` (ASTM, un solo panel — ej.
    hematología), `mapeo-generico-multiexamen-template.js` (ASTM, varios
@@ -510,6 +549,10 @@ ejemplo — así sabes exactamente qué esperar cuando sí sea el equipo real.
   (química) a códigos de BIOsoft, usando los códigos LIS que se le piden
   al cliente escribir en "Correspondencia de test" en el equipo (ver
   "Mindray BS-220" arriba).
+- `totalcare200-bk200-hl7-map.js` — mapeo multi-examen del Total Care
+  200/BIOBASE BK-200 (química) a códigos de BIOsoft, confirmado con una
+  captura real en Divina Misericordia (ver "Total Care 200" arriba) —
+  cubre solo los parámetros vistos en esa captura.
 - `mapeo-generico-hl7-template.js` — plantilla para un equipo HL7 de UN
   SOLO panel (ej. Dymind DF52, Mindray BC-760, hematología).
 - `mapeo-generico-hl7-multiexamen-template.js` — plantilla para un equipo

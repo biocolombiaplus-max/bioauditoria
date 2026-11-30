@@ -72,6 +72,13 @@ function extraerNumeroOrden(segmentos) {
   if (pid && pid[3]) return pid[3];
   const obr = segmentos.find((s) => s[0] === "OBR");
   if (obr && obr[2]) return obr[2];
+  // Confirmado con una captura real de un Total Care 200 (OEM "BIOBASE
+  // BK-200"): ese equipo deja PID-3 y OBR-2 vacíos y pone el número de
+  // muestra en OBR-3 (Filler Order Number) en su lugar — ej.
+  // "OBR|3002||3002|BIOBASE^BK-200|...". Este fallback solo se intenta
+  // cuando los dos anteriores ya fallaron, así que no cambia nada para un
+  // equipo que ya funcionaba con PID-3/OBR-2.
+  if (obr && obr[3]) return obr[3];
   return null;
 }
 
