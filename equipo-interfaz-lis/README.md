@@ -80,13 +80,25 @@
   equipo manda el código SOLO en OBX-3 (ej. `326`) y el nombre del
   parámetro en el campo siguiente, OBX-4 (ej. `ACIDO URIC`) — no sigue el
   formato `código^nombre` combinado.
-- **El número de muestra NO viene en PID-3 ni en OBR-2 (los dos lugares
-  donde `extraerNumeroOrden()` buscaba hasta ahora) — viene en OBR-3**
-  (`OBR|3002||3002|BIOBASE^BK-200|...`, el "3002" repetido es justo el
-  número de muestra que se ve en pantalla del equipo). Se agregó un
-  fallback a OBR-3 en `extraerNumeroOrden()` (index-hl7.js) para este caso
-  — solo se intenta si los dos anteriores vienen vacíos, así que no afecta
-  a ningún equipo que ya funcionaba.
+- **El número de muestra NO viene en PID-3, y por defecto tampoco en OBR-2
+  (los dos lugares donde `extraerNumeroOrden()` buscaba hasta ahora) — por
+  defecto viene en OBR-3** (`OBR|3002||3002|BIOBASE^BK-200|...`, el "3002"
+  repetido es el número de muestra interno del equipo, que no significa
+  nada para BIOsoft). Se agregó un fallback a OBR-3 en
+  `extraerNumeroOrden()` (index-hl7.js) para ese caso — solo se intenta si
+  los dos anteriores vienen vacíos, así que no afecta a ningún equipo que
+  ya funcionaba.
+  - **CONFIRMADO con una segunda captura real (misma fecha): el campo
+    "Código de muestra" de la pantalla "Entrada de muestra" del equipo SÍ
+    llega a OBR-2** (`OBR|3045|2026113045|3045|BIOBASE^BK-200|...` — el
+    "2026113045" es justo lo que se escribió en ese campo). Como
+    `extraerNumeroOrden()` revisa OBR-2 ANTES que el fallback a OBR-3, esta
+    es la forma correcta y recomendada de operar: **el técnico debe
+    escribir el número real de la orden de BIOsoft en "Código de muestra"
+    al registrar cada muestra real**, antes de correrla — así el resultado
+    enlaza solo con el paciente correcto. Si se deja vacío, el sistema cae
+    al número interno del equipo (OBR-3), que no sirve para encontrar la
+    orden en BIOsoft.
 - **Mapeo construido y confirmado para 6 de 7 parámetros** vistos en la
   captura real (Ácido Úrico, Glucosa, Creatinina, TGO, TGP, LDH) — ver
   `totalcare200-bk200-hl7-map.js`. El panel de química de este equipo tiene
@@ -97,11 +109,10 @@
   - **Confirmado con el laboratorio:** el código `338` (que el equipo
     etiqueta "UREA" en pantalla, con rango 15-40 mg/dL) se reporta en su
     examen "Nitrógeno Ureico (BUN)" (QUI-009, personalizado en su
-    catálogo, rango 4.7-23.4 mg/dL) — **sin ninguna conversión**: aunque el
-    nombre y el rango de fábrica del equipo sugieren Urea (no BUN, que
-    normalmente serían magnitudes distintas, Urea ≈ BUN × 2.14), el
-    laboratorio confirmó que el valor que este equipo reporta ya sale
-    calibrado directo en escala de BUN.
+    catálogo, rango 4.7-23.4 mg/dL), **convertido con la fórmula que el
+    propio laboratorio usa: Urea × 0.467** (muy cerca del factor clínico
+    estándar Urea/BUN ≈ 1/2.14 ≈ 0.467 — es la misma conversión, solo que
+    el laboratorio la maneja con este número redondeado).
 
 ## Investigación pública sobre 3 equipos concretos (Dymind DF52, Dirui CS-T240, Maglumi 800)
 

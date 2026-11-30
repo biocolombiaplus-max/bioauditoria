@@ -38,9 +38,10 @@ correr("mapea los 7 parámetros confirmados a sus examId de BIOsoft, redondeados
   assert.deepStrictEqual(ignorados, []);
 });
 
-correr("mapea \"UREA\" (338) directo a BUN, sin conversión (confirmado con el laboratorio)", () => {
+correr("convierte \"UREA\" (338) a BUN con la fórmula del laboratorio (× 0.467)", () => {
   const { porExamen } = mapearResultados(segmentosOBX);
-  assert.deepStrictEqual(porExamen["QUI-009"], { BUN: "20.19" });
+  // 20.1915597991713 * 0.467 = 9.42946...
+  assert.deepStrictEqual(porExamen["QUI-009"], { BUN: "9.43" });
 });
 
 correr("todos los códigos de MAPEO apuntan a un examId y codigo no vacíos (sanity check del archivo)", () => {

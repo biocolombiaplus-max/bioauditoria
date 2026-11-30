@@ -2281,12 +2281,15 @@
   }
 
   // Antes era una ventana HTML simple (sin logo, tamaño carta completa
-  // para 4 líneas de texto) — ahora es un PDF de verdad (media carta, con
-  // el logo del laboratorio y QR), igual de profesional que el resto de
-  // documentos de BIOsoft, impreso con el mismo mecanismo ya probado que
-  // usan los stickers (iframe oculto + print()).
+  // para 4 líneas de texto) — ahora es un PDF de verdad (con el logo del
+  // laboratorio y QR), igual de profesional que el resto de documentos de
+  // BIOsoft, impreso con el mismo mecanismo ya probado que usan los
+  // stickers (iframe oculto + print()). Usa la versión de 2 copias lado a
+  // lado en una sola hoja carta (ver buildCodigoConsultaPDFImpresion) —
+  // una impresora normal no tiene bandeja de media carta, así que esto
+  // aprovecha la hoja completa en vez de desperdiciar la mitad.
   function imprimirCodigoConsulta(order, pac, tenant) {
-    var bytes = BIO_PDF_CODIGO_CONSULTA.buildCodigoConsultaPDF(order, pac, tenant, urlSitioWeb(tenant));
+    var bytes = BIO_PDF_CODIGO_CONSULTA.buildCodigoConsultaPDFImpresion(order, pac, tenant, urlSitioWeb(tenant));
     var blobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
     var iframe = document.createElement("iframe");
     iframe.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";

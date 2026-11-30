@@ -36,12 +36,15 @@
   // corto, para no gastar una hoja carta completa en 4 líneas de texto.
   var PAGE_W = 396, PAGE_H = 612;
 
-  function buildCodigoConsultaPDF(order, pac, tenant, urlConsulta) {
-    var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
-    var doc = new jsPDFCtor({ unit: "pt", format: [PAGE_W, PAGE_H] });
+  // Dibuja UN recibo completo dentro de una columna de ancho PAGE_W, a
+  // partir de offsetX (0 para la copia izquierda, PAGE_W para la derecha
+  // en buildCodigoConsultaPDFImpresion) — toda la lógica de diseño vive
+  // acá una sola vez; tanto la versión de una sola copia (WhatsApp) como
+  // la de 2 copias por hoja (Imprimir) la reutilizan tal cual.
+  function dibujarRecibo(doc, offsetX, order, pac, tenant, urlConsulta) {
     var rgb = hexToRgb(tenant.colorPrimario);
     var margin = 32;
-    var cx = PAGE_W / 2;
+    var cx = offsetX + PAGE_W / 2;
     var y = margin + 4;
 
     if (tenant.logoDataUrl) {
@@ -58,7 +61,7 @@
     y += 14;
 
     doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.7);
-    doc.line(margin, y, PAGE_W - margin, y);
+    doc.line(offsetX + margin, y, offsetX + PAGE_W - margin, y);
     y += 20;
 
     // Caja del código: separado en celdas individuales (más fácil de leer
@@ -67,7 +70,7 @@
     var cajaH = 56;
     doc.setFillColor(255, 247, 237);
     doc.setDrawColor(rgb[0], rgb[1], rgb[2]); doc.setLineWidth(1.3);
-    doc.roundedRect(margin, y, PAGE_W - margin * 2, cajaH, 10, 10, "FD");
+    doc.roundedRect(offsetX + margin, y, PAGE_W - margin * 2, cajaH, 10, 10, "FD");
     doc.setFont("helvetica", "bold"); doc.setFontSize(26); doc.setTextColor(rgb[0], rgb[1], rgb[2]);
     doc.text(codigo.split("").join(" "), cx, y + cajaH / 2 + 9, { align: "center" });
     y += cajaH + 22;
@@ -95,7 +98,7 @@
     y += 20;
 
     doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.7);
-    doc.line(margin, y, PAGE_W - margin, y);
+    doc.line(offsetX + margin, y, offsetX + PAGE_W - margin, y);
     y += 18;
 
     // Nombre y documento en renglones separados (en vez de "Etiqueta: valor"
@@ -103,16 +106,16 @@
     // nombres + dos apellidos) cabe completo sin arriesgarse a encimar el
     // siguiente dato si llegara a necesitar más de una línea.
     doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.setTextColor(100, 116, 139);
-    doc.text("PACIENTE", margin, y);
+    doc.text("PACIENTE", offsetX + margin, y);
     y += 11;
     doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(15, 23, 42);
-    doc.text(pac ? (BIO_UI.nombreCompleto ? BIO_UI.nombreCompleto(pac) : pac.nombres + " " + pac.apellidos) : "—", margin, y, { maxWidth: PAGE_W - margin * 2 });
+    doc.text(pac ? (BIO_UI.nombreCompleto ? BIO_UI.nombreCompleto(pac) : pac.nombres + " " + pac.apellidos) : "—", offsetX + margin, y, { maxWidth: PAGE_W - margin * 2 });
     y += 18;
     doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.setTextColor(100, 116, 139);
-    doc.text("DOCUMENTO", margin, y);
+    doc.text("DOCUMENTO", offsetX + margin, y);
     y += 11;
     doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(15, 23, 42);
-    doc.text(pac ? (pac.numeroDocumento || "—") : "—", margin, y);
+    doc.text(pac ? (pac.numeroDocumento || "—") : "—", offsetX + margin, y);
     y += 22;
 
     doc.setFont("helvetica", "italic"); doc.setFontSize(7.5); doc.setTextColor(148, 163, 184);
@@ -120,9 +123,39 @@
     y += 16;
     doc.setFont("helvetica", "normal"); doc.setFontSize(6.5);
     doc.text("Generado electrónicamente por BIOsoft el " + new Date().toLocaleString("es-CO"), cx, PAGE_H - 16, { align: "center" });
+  }
 
+  function buildCodigoConsultaPDF(order, pac, tenant, urlConsulta) {
+    var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
+    var doc = new jsPDFCtor({ unit: "pt", format: [PAGE_W, PAGE_H] });
+    dibujarRecibo(doc, 0, order, pac, tenant, urlConsulta);
     return new Uint8Array(doc.output("arraybuffer"));
   }
 
-  global.BIO_PDF_CODIGO_CONSULTA = { buildCodigoConsultaPDF: buildCodigoConsultaPDF };
+  // Versión para IMPRIMIR en una impresora normal (hoja carta completa,
+  // sin bandeja de media carta): en vez de una sola copia desperdiciando
+  // la mitad de la hoja, dibuja 2 copias lado a lado en una hoja carta
+  // horizontal (11in x 8.5in = exactamente 2 columnas de 5.5in cada una,
+  // el mismo ancho del recibo de media carta) con una guía de corte
+  // punteada en el medio — una sola hoja impresa, cortada una vez por la
+  // mitad, rinde para 2 pacientes en vez de uno.
+  function buildCodigoConsultaPDFImpresion(order, pac, tenant, urlConsulta) {
+    var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
+    var doc = new jsPDFCtor({ unit: "pt", format: "letter", orientation: "landscape" });
+    dibujarRecibo(doc, 0, order, pac, tenant, urlConsulta);
+    dibujarRecibo(doc, PAGE_W, order, pac, tenant, urlConsulta);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.8);
+    doc.setLineDashPattern([4, 3], 0);
+    doc.line(PAGE_W, 0, PAGE_W, PAGE_H);
+    doc.setLineDashPattern([], 0);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(148, 163, 184);
+    doc.text("✂ cortar aquí", PAGE_W, 10, { align: "center" });
+    return new Uint8Array(doc.output("arraybuffer"));
+  }
+
+  global.BIO_PDF_CODIGO_CONSULTA = {
+    buildCodigoConsultaPDF: buildCodigoConsultaPDF,
+    buildCodigoConsultaPDFImpresion: buildCodigoConsultaPDFImpresion
+  };
 })(window);

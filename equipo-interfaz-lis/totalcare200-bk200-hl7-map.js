@@ -46,15 +46,14 @@ const MAPEO = {
   "344": { examId: "QUI-013", codigo: "AST", factor: 1 }, // TGO
   "345": { examId: "QUI-014", codigo: "ALT", factor: 1 }, // TGP
   "355": { examId: "QUI-019", codigo: "LDH", factor: 1 }, // LDH
-  // Confirmado con el laboratorio (Divina Misericordia): el "338" (que
-  // el equipo etiqueta "UREA" en pantalla) ya sale calibrado directo en
-  // escala de BUN de este equipo — SIN conversión — y se reporta en su
-  // examen "Nitrógeno Ureico (BUN)" (QUI-009, personalizado en su
-  // catálogo). Aunque el nombre en pantalla diga "Urea" y el rango que
-  // trae el equipo (15~40) se parezca al típico de Urea (no de BUN), el
-  // laboratorio confirmó que el valor que reporta ya es BUN tal cual —
-  // factor 1, igual que los demás parámetros.
-  "338": { examId: "QUI-009", codigo: "BUN", factor: 1 } // UREA (ya en escala BUN) -> BUN
+  // Confirmado con el laboratorio (Divina Misericordia): el "338" (que el
+  // equipo etiqueta "UREA" en pantalla, rango de fábrica 15~40 mg/dL) se
+  // reporta en su examen "Nitrógeno Ureico (BUN)" (QUI-009, personalizado
+  // en su catálogo), convertido con la fórmula que el propio laboratorio
+  // usa: Urea × 0.467 (muy cerca del factor clínico estándar Urea/BUN ≈
+  // 1/2.14 ≈ 0.467 — misma conversión, solo que el laboratorio la maneja
+  // con este número redondeado en vez de la fracción).
+  "338": { examId: "QUI-009", codigo: "BUN", factor: 0.467 } // UREA -> BUN (× 0.467)
   // (El rango de LDH que reporta el equipo, 200~480, es más alto que el
   // default de BIOsoft en QUI-019, 120-246 — a diferencia de Urea/BUN esto
   // SÍ es la misma magnitud (U/L), solo que el rango normal de LDH varía
