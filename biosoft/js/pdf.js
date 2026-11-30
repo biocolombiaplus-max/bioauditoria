@@ -263,8 +263,15 @@
     var metaLineA = lineaSegura(C.documentoTributarioLabel(tenant.pais) + " " + tenant.nit +
       (tenant.codigoREPS && tenant.pais === "CO" ? " · Código REPS " + tenant.codigoREPS : "") +
       (tenant.resolucionHabilitacion ? " · " + tenant.resolucionHabilitacion : ""));
-    var metaLineB = lineaSegura([tenant.direccion, tenant.telefonos, tenant.email, tenant.sitioWeb].filter(Boolean).join(" · "));
-    var metaLines = [metaLineA, metaLineB].filter(Boolean);
+    // La Dirección va en su(s) propio(s) renglón(es), separada del
+    // teléfono/correo/sitio web: antes todo iba junto en una sola línea
+    // (metaLineB) y una dirección larga desbordaba la hoja y además
+    // aplastaba el teléfono/correo contra el borde. El laboratorio puede
+    // escribir la dirección en hasta 2 líneas desde Configuración (ahora es
+    // un textarea) y aquí se respeta ese salto de línea tal cual.
+    var lineasDireccion = String(tenant.direccion || "").split(/\r?\n/).map(lineaSegura).filter(Boolean);
+    var metaLineContacto = lineaSegura([tenant.telefonos, tenant.email, tenant.sitioWeb].filter(Boolean).join(" · "));
+    var metaLines = [metaLineA].concat(lineasDireccion).concat([metaLineContacto]).filter(Boolean);
 
     if (tenant.logoGrandeReporte) {
       // Membrete centrado (activado en Configuración → "Diseño del Reporte
@@ -375,8 +382,7 @@
       // fila, centrada como el resto del membrete.
       doc.setFont(fontFam, "normal"); doc.setFontSize(8);
       if (tenant.datosPacienteEstiloDiscreto) doc.setTextColor(0, 0, 0); else doc.setTextColor(90, 90, 90);
-      var metaLineUnica = metaLines.join("   ·   ");
-      if (metaLineUnica) { doc.text(metaLineUnica, cx, y, { align: "center" }); y += 8.5; }
+      metaLines.forEach(function (line) { doc.text(line, cx, y, { align: "center" }); y += 8.5; });
       y += 2;
       doc.setDrawColor(rgbBanda[0], rgbBanda[1], rgbBanda[2]); doc.setLineWidth(2);
       doc.line(margin, y, pageW - margin, y); y += 14;
@@ -438,7 +444,14 @@
       metaLines.forEach(function (line, i) { doc.text(line, textX, y + metaStartOffset + offsetTextoLab + i * 10); });
 
       doc.setDrawColor(rgbBanda[0], rgbBanda[1], rgbBanda[2]); doc.setLineWidth(2);
-      y += tenant.slogan ? 74 : 64; doc.line(margin, y, pageW - margin, y); y += 12;
+      // El alto reservado para este bloque asumía siempre exactamente 2
+      // líneas de datos (metaLines). Ahora que la dirección puede ocupar su
+      // propio renglón (o 2, si el laboratorio la partió en Configuración),
+      // metaLines puede tener más de 2 líneas — se suma 10pt extra por cada
+      // línea adicional (el mismo paso vertical que usa el forEach de
+      // arriba) para que la línea divisoria no quede pisando el texto.
+      y += (tenant.slogan ? 74 : 64) + Math.max(0, metaLines.length - 2) * 10;
+      doc.line(margin, y, pageW - margin, y); y += 12;
     }
     return y;
   }
@@ -481,8 +494,15 @@
     var metaLineA = lineaSegura(C.documentoTributarioLabel(tenant.pais) + " " + tenant.nit +
       (tenant.codigoREPS && tenant.pais === "CO" ? " · Código REPS " + tenant.codigoREPS : "") +
       (tenant.resolucionHabilitacion ? " · " + tenant.resolucionHabilitacion : ""));
-    var metaLineB = lineaSegura([tenant.direccion, tenant.telefonos, tenant.email, tenant.sitioWeb].filter(Boolean).join(" · "));
-    var metaLines = [metaLineA, metaLineB].filter(Boolean);
+    // La Dirección va en su(s) propio(s) renglón(es), separada del
+    // teléfono/correo/sitio web: antes todo iba junto en una sola línea
+    // (metaLineB) y una dirección larga desbordaba la hoja y además
+    // aplastaba el teléfono/correo contra el borde. El laboratorio puede
+    // escribir la dirección en hasta 2 líneas desde Configuración (ahora es
+    // un textarea) y aquí se respeta ese salto de línea tal cual.
+    var lineasDireccion = String(tenant.direccion || "").split(/\r?\n/).map(lineaSegura).filter(Boolean);
+    var metaLineContacto = lineaSegura([tenant.telefonos, tenant.email, tenant.sitioWeb].filter(Boolean).join(" · "));
+    var metaLines = [metaLineA].concat(lineasDireccion).concat([metaLineContacto]).filter(Boolean);
 
     if (tenant.logoGrandeReporte) {
       var cx = pageW / 2;
@@ -544,8 +564,7 @@
       }
       doc.setFont(fontFam, "normal"); doc.setFontSize(8);
       if (tenant.datosPacienteEstiloDiscreto) doc.setTextColor(0, 0, 0); else doc.setTextColor(90, 90, 90);
-      var metaLineUnica = metaLines.join("   ·   ");
-      if (metaLineUnica) { doc.text(metaLineUnica, cx, y, { align: "center" }); y += 8.5; }
+      metaLines.forEach(function (line) { doc.text(line, cx, y, { align: "center" }); y += 8.5; });
       y += 2;
       doc.setDrawColor(rgbBanda[0], rgbBanda[1], rgbBanda[2]); doc.setLineWidth(2);
       doc.line(margin, y, pageW - margin, y); y += 14;
@@ -588,7 +607,14 @@
       metaLines.forEach(function (line, i) { doc.text(line, textX, y + metaStartOffset + offsetTextoLab + i * 10); });
 
       doc.setDrawColor(rgbBanda[0], rgbBanda[1], rgbBanda[2]); doc.setLineWidth(2);
-      y += tenant.slogan ? 74 : 64; doc.line(margin, y, pageW - margin, y); y += 12;
+      // El alto reservado para este bloque asumía siempre exactamente 2
+      // líneas de datos (metaLines). Ahora que la dirección puede ocupar su
+      // propio renglón (o 2, si el laboratorio la partió en Configuración),
+      // metaLines puede tener más de 2 líneas — se suma 10pt extra por cada
+      // línea adicional (el mismo paso vertical que usa el forEach de
+      // arriba) para que la línea divisoria no quede pisando el texto.
+      y += (tenant.slogan ? 74 : 64) + Math.max(0, metaLines.length - 2) * 10;
+      doc.line(margin, y, pageW - margin, y); y += 12;
     }
     return y;
   }

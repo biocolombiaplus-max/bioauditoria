@@ -2069,7 +2069,7 @@
           F.inp("slogan", "Eslogan (aparece bajo el nombre en el encabezado de los resultados)", tenant.slogan) +
           F.inp("nit", "NIT / RIF / RUC", tenant.nit) +
           F.sel("pais", "País", ["CO", "VE", "EC"].map(function (p) { return '<option value="' + p + '" ' + (p === tenant.pais ? "selected" : "") + ">" + (p === "CO" ? "Colombia" : p === "VE" ? "Venezuela" : "Ecuador") + "</option>"; }).join("")) +
-          F.inp("direccion", "Dirección", tenant.direccion) +
+          '<div class="field"><label>Dirección (si es muy larga, sepárala en 2 líneas con Enter — así no se desborda en el encabezado de los resultados)</label><textarea id="f_direccion" rows="2">' + U.esc(tenant.direccion || "") + "</textarea></div>" +
           F.inp("telefonos", "Teléfonos", tenant.telefonos) +
           F.inp("email", "Correo del Laboratorio (aparece en reportes y documentos)", tenant.email) +
           F.inp("sitioWeb", "Sitio Web", tenant.sitioWeb) +
