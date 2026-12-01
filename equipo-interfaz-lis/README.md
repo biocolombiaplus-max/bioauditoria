@@ -99,20 +99,48 @@
     enlaza solo con el paciente correcto. Si se deja vacío, el sistema cae
     al número interno del equipo (OBR-3), que no sirve para encontrar la
     orden en BIOsoft.
-- **Mapeo construido y confirmado para 6 de 7 parámetros** vistos en la
-  captura real (Ácido Úrico, Glucosa, Creatinina, TGO, TGP, LDH) — ver
-  `totalcare200-bk200-hl7-map.js`. El panel de química de este equipo tiene
-  más pruebas que las que trajo esta única muestra de prueba (colesterol,
-  triglicéridos, bilirrubinas, etc.) — sus códigos AÚN NO se conocen y van
-  a salir como "ignorados" en el log hasta que una muestra real los
-  incluya y se agreguen confirmados, nunca adivinados.
+- **Mapeo construido y confirmado para 22 parámetros** vistos en dos
+  capturas reales (30/nov y 1/dic/2026): Ácido Úrico, Glucosa, Creatinina,
+  TGO, TGP, LDH, Urea, Calcio, Potasio, Lipasa, Magnesio, Colesterol Total,
+  Triglicéridos, Fósforo, Albúmina, Proteínas Totales, GGT, Hierro, CKMB,
+  Cloro, Fosfatasa Alcalina y Colesterol VLDL — ver
+  `totalcare200-bk200-hl7-map.js`. Si el laboratorio pide otro parámetro de
+  química que este equipo también mida y que no esté en esta lista, su
+  código AÚN NO se conoce — va a salir como "ignorado" en el log hasta que
+  una muestra real lo incluya y se agregue confirmado, nunca adivinado.
   - **Confirmado con el laboratorio:** el código `338` (que el equipo
-    etiqueta "UREA" en pantalla, con rango 15-40 mg/dL) se reporta en su
-    examen "Nitrógeno Ureico (BUN)" (QUI-009, personalizado en su
-    catálogo, rango 4.7-23.4 mg/dL), **convertido con la fórmula que el
-    propio laboratorio usa: Urea × 0.467** (muy cerca del factor clínico
-    estándar Urea/BUN ≈ 1/2.14 ≈ 0.467 — es la misma conversión, solo que
-    el laboratorio la maneja con este número redondeado).
+    etiqueta "UREA" en pantalla) se reporta DIRECTO, sin ninguna
+    conversión, en su examen personalizado **"Urea"** (`PROPIO_MSS6HGPU_436`,
+    código de parámetro `PERS_UREA_HY4C`) — NO en "Nitrógeno Ureico (BUN)"
+    (QUI-009) como se había asumido antes de ver una orden real: el
+    laboratorio pide "Urea" en el equipo, no "BUN".
+  - **⚠️ Bug real detectado y corregido (1/dic/2026):** "Glicemia" (QUI-001)
+    también está personalizado en el catálogo de este laboratorio, con
+    código de parámetro `PERS_GLICEMIA_VVXL` (no `GLU`, el de fábrica). El
+    primer resultado real sí se guardó en Firestore pero NO aparecía en la
+    pantalla de BIOsoft, porque el mapeo usaba el código de fábrica. **Los
+    `codigo`/`examId` de este archivo de mapeo son los del catálogo PROPIO
+    de Divina Misericordia** (verificados descargando su "Plantilla de
+    Precios y Valores de Referencia" desde el panel de superadmin) — si
+    este mapeo se reutiliza para otro laboratorio, hay que revisar de
+    nuevo sus propios códigos, nunca asumir que son los mismos.
+  - **Confirmado con el laboratorio (1/dic/2026):** su catálogo tenía dos
+    exámenes posibles para Potasio y para Cloro (el panel combinado
+    "Electrolitos (Na, K, Cl)" de Gases Arteriales, o el examen suelto en
+    Electrolitos Séricos) — este equipo reporta al examen SUELTO
+    (`PROPIO_MSS2LQS1_135`/`PROPIO_MSS2O409_364`), nunca al panel de gases
+    arteriales.
+  - **⚠️ Patrón repetido a vigilar — "nombre duplicado, examen distinto":**
+    este laboratorio tiene varios exámenes con el MISMO nombre visible en
+    más de una sección (ej. "CPK-MB" existe tanto en Química Sanguínea
+    como, por separado, en Enzimas Cardíacas con su propio código
+    personalizado — el bug real detectado el 1/dic/2026 fue justo mapear
+    al de Química Sanguínea cuando la orden real usaba el de Enzimas
+    Cardíacas). Antes de dar por buena la coincidencia de un parámetro
+    nuevo contra la Plantilla de Precios y Valores de Referencia, busca el
+    nombre del examen en TODA la hoja (no solo en la sección donde se
+    esperaría) y, si aparece más de una vez, confirma con el laboratorio
+    cuál usan para resultados de este equipo antes de mapearlo.
 
 ## Investigación pública sobre 3 equipos concretos (Dymind DF52, Dirui CS-T240, Maglumi 800)
 
