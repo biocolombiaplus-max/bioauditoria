@@ -1310,6 +1310,7 @@
   function abrirEdicionCorreccion(ex, exCat, order, motivo, onDone) {
     var session = BIO_AUTH.getSession();
     var valoresAnteriores = ex.valores.slice();
+    var observacionAnterior = ex.observaciones || "";
     var rowsHtml = exCat.parametros.map(function (p) {
       var current = (ex.valores.filter(function (v) { return v.codigo === p.codigo; })[0] || {}).valor || "";
       // Mismo caso que en renderCapturaNormal(): un "descriptivo" de texto
@@ -1324,6 +1325,7 @@
     var wrap = U.openModal(
       '<h3 class="modal-title">Editar Valores — ' + U.esc(exCat.nombre) + '</h3>' +
       '<div class="table-wrap"><table><thead><tr><th>Parámetro</th><th>Nuevo valor</th><th>Unidad</th></tr></thead><tbody>' + rowsHtml + "</tbody></table></div>" +
+      '<div class="field" style="margin-top:14px"><label>Observaciones del examen</label><textarea id="c-obs">' + U.esc(observacionAnterior) + "</textarea></div>" +
       '<div class="flex gap-2 justify-between" style="margin-top:14px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="c-guardar">' + U.icon("check") + " Guardar Corrección y Re-validar</button></div>",
       { lg: true }
     );
@@ -1332,12 +1334,24 @@
         var el = wrap.querySelector('[data-cparam="' + p.codigo + '"]');
         return { codigo: p.codigo, valor: el.value };
       });
+      var observacionNueva = wrap.querySelector("#c-obs").value;
+      // La observación entra a la trazabilidad como una fila más (igual que
+      // PDF/LABORATORIO en el reemplazo de remisión) solo cuando de verdad
+      // cambió — así una corrección que solo toca los valores numéricos no
+      // deja una línea vacía "Observaciones: — -> —" en el historial.
+      var valoresAnterioresConObs = valoresAnteriores.slice();
+      var nuevosConObs = nuevos.slice();
+      if (observacionNueva !== observacionAnterior) {
+        valoresAnterioresConObs.push({ codigo: "OBSERVACIONES", valor: observacionAnterior || "—" });
+        nuevosConObs.push({ codigo: "OBSERVACIONES", valor: observacionNueva || "—" });
+      }
       ex.correcciones = ex.correcciones || [];
       ex.correcciones.push({
         fecha: S.nowISO(), usuario: session.nombre, rol: session.rol, motivo: motivo,
-        valoresAnteriores: valoresAnteriores, valoresNuevos: nuevos
+        valoresAnteriores: valoresAnterioresConObs, valoresNuevos: nuevosConObs
       });
       ex.valores = nuevos;
+      ex.observaciones = observacionNueva;
       ex.version = (ex.version || 1) + 1;
       ex.fechaValidacion = S.nowISO();
       ex.validadoPor = session.nombre; ex.validadoPorUserId = session.userId;
@@ -1346,7 +1360,7 @@
       if (window.BIO_REPORTS) window.BIO_REPORTS.publicarAutomaticamenteSiCorresponde(order).catch(function (err) { console.warn("BIOsoft: no se pudo publicar automáticamente el resultado en la Página Web ->", err); });
       S.addAudit(order.tenantId, session.nombre, session.rol, "CORRECT_VALIDATED_RESULT", "resultado", order.id + ":" + ex.examId,
         "Corrigió resultado validado de " + exCat.nombre + " (Orden " + order.numeroOrden + "). Motivo: " + motivo,
-        { valoresAnteriores: valoresAnteriores, valoresNuevos: nuevos });
+        { valoresAnteriores: valoresAnterioresConObs, valoresNuevos: nuevosConObs });
       U.toast("Corrección registrada y trazabilidad actualizada.", "success");
       U.closeModal(wrap);
       onDone();

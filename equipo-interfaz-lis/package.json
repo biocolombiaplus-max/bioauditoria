@@ -14,7 +14,6 @@
     "test": "node test/astm-parser.test.js && node test/mapping.test.js && node test/agrupacion-multiexamen.test.js && node test/mindray-bs220-hl7-map.test.js && node test/totalcare200-bk200-hl7-map.test.js && node test/dedup-y-antiguedad.test.js && node test/resguardos-firestore-writer.test.js"
   },
   "dependencies": {
-    "firebase": "^10.12.2",
     "serialport": "^12.0.0"
   }
 }

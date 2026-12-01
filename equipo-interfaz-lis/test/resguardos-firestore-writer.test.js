@@ -2,9 +2,13 @@
  * rechaza un examen ya "entregado" (preliminar/validado/remitido) y rechaza
  * una orden demasiado vieja, para que un mensaje repetido o atascado del
  * equipo no reescriba en silencio un resultado que el paciente ya recibió.
- * No se conecta a Firebase de verdad: se reemplazan collection/query/where/
- * getDocs/doc/setDoc de "firebase/firestore" por versiones en memoria,
- * simulando una sola orden ya guardada. */
+ * No se conecta a Firebase de verdad: se reemplaza el módulo nativo
+ * "https" por una versión en memoria que simula las APIs REST de Identity
+ * Toolkit (inicio de sesión) y Firestore (runQuery/PATCH), con una sola
+ * orden ya guardada — mismo patrón de mock por require.cache que usaba
+ * esta prueba antes, ahora apuntando a "https" en vez de "firebase/*"
+ * (ver firestore-writer.js: dejó de usar el paquete "firebase" por un bug
+ * real encontrado en sitio con esa librería en Node). */
 "use strict";
 const assert = require("assert");
 const { Module } = require("module");
@@ -13,68 +17,124 @@ function correr(nombre, fn) {
   return fn().then(() => console.log("OK  -", nombre)).catch((e) => { console.error("FAIL -", nombre, "->", e.message); process.exitCode = 1; });
 }
 
-// --- Firestore falso: una sola colección de "documentos" en memoria por
-// path, suficiente para lo que usa firestore-writer.js (query por
-// numeroOrden + lectura/escritura por id). ---
-function crearFirestoreFalso(ordenesSeed) {
-  const docs = {}; // path -> data
-  Object.keys(ordenesSeed).forEach((id) => { docs["tenants/demo/orders/" + id] = ordenesSeed[id]; });
-  const auditorias = [];
-  return {
-    docs, auditorias,
-    collection: (db, ...partes) => ({ __path: partes.join("/") }),
-    query: (col, whereClause) => ({ __col: col, __where: whereClause }),
-    where: (campo, op, valor) => ({ campo, op, valor }),
-    getDocs: async (q) => {
-      const prefijo = q.__col.__path + "/";
-      const encontrados = Object.keys(docs)
-        .filter((path) => path.startsWith(prefijo) && docs[path][q.__where.campo] === q.__where.valor)
-        .map((path) => ({ id: path.slice(prefijo.length), data: () => docs[path] }));
-      return { empty: encontrados.length === 0, docs: encontrados };
-    },
-    doc: (db, ...partes) => ({ __path: partes.join("/") }),
-    setDoc: async (ref, data) => {
-      docs[ref.__path] = data;
-      if (ref.__path.includes("/auditLog/")) auditorias.push(data);
-    }
-  };
+// --- Mismo codificador/decodificador de valores tipados de Firestore que
+// usa firestore-writer.js, duplicado aquí a propósito (archivo de prueba
+// autocontenido, sin importar nada del archivo bajo prueba más que su API
+// pública). ---
+function toFirestoreValue(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === "string") return { stringValue: v };
+  if (typeof v === "boolean") return { booleanValue: v };
+  if (typeof v === "number") return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(toFirestoreValue) } };
+  if (typeof v === "object") return { mapValue: { fields: toFirestoreFields(v) } };
+  return { stringValue: String(v) };
+}
+function toFirestoreFields(obj) {
+  const fields = {};
+  Object.keys(obj || {}).forEach((k) => { if (obj[k] !== undefined) fields[k] = toFirestoreValue(obj[k]); });
+  return fields;
+}
+function fromFirestoreValue(v) {
+  if (!v) return null;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return v.doubleValue;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("nullValue" in v) return null;
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(fromFirestoreValue);
+  if ("mapValue" in v) return fromFirestoreFields(v.mapValue.fields);
+  return null;
+}
+function fromFirestoreFields(fields) {
+  const obj = {};
+  Object.keys(fields || {}).forEach((k) => { obj[k] = fromFirestoreValue(fields[k]); });
+  return obj;
 }
 
-function cargarFirestoreWriterConFake(fake) {
-  const rutaFirebaseFirestore = require.resolve("firebase/firestore");
-  const rutaFirebaseApp = require.resolve("firebase/app");
-  const rutaFirebaseAuth = require.resolve("firebase/auth");
-  const rutaFirestoreWriter = require.resolve("../firestore-writer.js");
-  [rutaFirebaseFirestore, rutaFirebaseApp, rutaFirebaseAuth, rutaFirestoreWriter].forEach((p) => delete require.cache[p]);
+// --- "https" falso: una sola colección de documentos en memoria por path
+// (ej. "tenants/demo/orders/ord1"), suficiente para lo que usa
+// firestore-writer.js (inicio de sesión, runQuery por numeroOrden, y
+// PATCH para guardar). Responde según el "path" del pedido, igual que
+// haría el servidor real. ---
+function crearHttpsFalso(ordenesSeed) {
+  const docs = {};
+  Object.keys(ordenesSeed).forEach((id) => { docs["tenants/demo/orders/" + id] = ordenesSeed[id]; });
+  const auditorias = [];
 
-  const modFirestore = new Module(rutaFirebaseFirestore);
-  modFirestore.exports = {
-    getFirestore: () => ({}), collection: fake.collection, query: fake.query, where: fake.where,
-    getDocs: fake.getDocs, doc: fake.doc, setDoc: fake.setDoc
+  function responder(options, bodyStr) {
+    const body = bodyStr ? JSON.parse(bodyStr) : {};
+    if (options.path.includes("signInWithPassword")) {
+      return { status: 200, json: { idToken: "FAKE_TOKEN", localId: "uid1", email: "test@test.com" } };
+    }
+    if (options.path.endsWith(":runQuery")) {
+      // ".../tenants/demo/orders:runQuery" -> prefijo "tenants/demo/orders/"
+      const prefijo = options.path.split("/v1/projects/")[1].split("/databases/(default)/documents/")[1].replace(/:runQuery$/, "") + "/";
+      const valorBuscado = body.structuredQuery.where.fieldFilter.value.stringValue;
+      const campo = body.structuredQuery.where.fieldFilter.field.fieldPath;
+      const encontrado = Object.keys(docs).find((path) => path.startsWith(prefijo) && docs[path][campo] === valorBuscado);
+      if (!encontrado) return { status: 200, json: [{ readTime: "now" }] };
+      return { status: 200, json: [{ document: { name: "projects/x/databases/(default)/documents/" + encontrado, fields: toFirestoreFields(docs[encontrado]) } }] };
+    }
+    if (options.method === "PATCH") {
+      // ".../tenants/demo/orders/ord1" -> "tenants/demo/orders/ord1"
+      const path = options.path.split("/v1/projects/")[1].split("/databases/(default)/documents/")[1];
+      const data = fromFirestoreFields(body.fields);
+      docs[path] = data;
+      if (path.includes("/auditLog/")) auditorias.push(data);
+      return { status: 200, json: {} };
+    }
+    return { status: 404, json: { error: "ruta no simulada: " + options.path } };
+  }
+
+  const https = {
+    request: (options, callback) => {
+      let bodyStr = "";
+      const req = {
+        write: (chunk) => { bodyStr += chunk; },
+        end: () => {
+          const { status, json } = responder(options, bodyStr);
+          const texto = JSON.stringify(json);
+          const res = {
+            statusCode: status,
+            on: (evento, cb) => {
+              if (evento === "data") cb(texto);
+              if (evento === "end") cb();
+              return res;
+            }
+          };
+          callback(res);
+        },
+        on: () => req
+      };
+      return req;
+    }
   };
-  modFirestore.loaded = true;
-  require.cache[rutaFirebaseFirestore] = modFirestore;
+  return { https, docs, auditorias };
+}
 
-  const modApp = new Module(rutaFirebaseApp);
-  modApp.exports = { initializeApp: () => ({}) };
-  modApp.loaded = true;
-  require.cache[rutaFirebaseApp] = modApp;
+function cargarFirestoreWriterConFake(fakeHttps) {
+  const rutaHttps = require.resolve("https");
+  const rutaFirestoreWriter = require.resolve("../firestore-writer.js");
+  [rutaHttps, rutaFirestoreWriter].forEach((p) => delete require.cache[p]);
 
-  const modAuth = new Module(rutaFirebaseAuth);
-  modAuth.exports = { getAuth: () => ({}), signInWithEmailAndPassword: async () => ({ user: {} }) };
-  modAuth.loaded = true;
-  require.cache[rutaFirebaseAuth] = modAuth;
+  const modHttps = new Module(rutaHttps);
+  modHttps.exports = fakeHttps;
+  modHttps.loaded = true;
+  require.cache[rutaHttps] = modHttps;
 
   return require("../firestore-writer.js");
 }
 
 (async () => {
   await correr("rechaza un examen que ya está \"preliminar\" (no lo sobrescribe)", async () => {
-    const fake = crearFirestoreFalso({
+    const fake = crearHttpsFalso({
       ord1: { numeroOrden: "2026093001", fechaOrden: new Date().toISOString(), examenes: [{ examId: "QUI-001", estado: "preliminar" }] }
     });
-    const fw = cargarFirestoreWriterConFake(fake);
-    const r = await fw.recibirResultadoEquipo(fw.crearClienteBiosoft().db, {
+    const fw = cargarFirestoreWriterConFake(fake.https);
+    const cliente = fw.crearClienteBiosoft();
+    await fw.iniciarSesion(cliente.auth, "test@test.com", "clave");
+    const r = await fw.recibirResultadoEquipo(cliente.db, {
       tenantId: "demo", numeroOrden: "2026093001", examId: "QUI-001", valoresPorCodigo: { GLU: "999" }, equipoNombre: "Test"
     });
     assert.strictEqual(r.ok, false);
@@ -86,11 +146,13 @@ function cargarFirestoreWriterConFake(fake) {
 
   await correr("rechaza una orden de más de 96 horas de antigüedad", async () => {
     const fechaVieja = new Date(Date.now() - 10 * 24 * 3600 * 1000).toISOString(); // 10 días atrás
-    const fake = crearFirestoreFalso({
+    const fake = crearHttpsFalso({
       ord2: { numeroOrden: "2026091501", fechaOrden: fechaVieja, examenes: [{ examId: "QUI-001", estado: "en_proceso" }] }
     });
-    const fw = cargarFirestoreWriterConFake(fake);
-    const r = await fw.recibirResultadoEquipo(fw.crearClienteBiosoft().db, {
+    const fw = cargarFirestoreWriterConFake(fake.https);
+    const cliente = fw.crearClienteBiosoft();
+    await fw.iniciarSesion(cliente.auth, "test@test.com", "clave");
+    const r = await fw.recibirResultadoEquipo(cliente.db, {
       tenantId: "demo", numeroOrden: "2026091501", examId: "QUI-001", valoresPorCodigo: { GLU: "95" }, equipoNombre: "Test"
     });
     assert.strictEqual(r.ok, false);
@@ -99,11 +161,13 @@ function cargarFirestoreWriterConFake(fake) {
   });
 
   await correr("SÍ acepta una orden reciente y sin cerrar (caso normal, no debe romperse)", async () => {
-    const fake = crearFirestoreFalso({
+    const fake = crearHttpsFalso({
       ord3: { numeroOrden: "2026093002", fechaOrden: new Date().toISOString(), examenes: [{ examId: "QUI-001", estado: "en_proceso" }] }
     });
-    const fw = cargarFirestoreWriterConFake(fake);
-    const r = await fw.recibirResultadoEquipo(fw.crearClienteBiosoft().db, {
+    const fw = cargarFirestoreWriterConFake(fake.https);
+    const cliente = fw.crearClienteBiosoft();
+    await fw.iniciarSesion(cliente.auth, "test@test.com", "clave");
+    const r = await fw.recibirResultadoEquipo(cliente.db, {
       tenantId: "demo", numeroOrden: "2026093002", examId: "QUI-001", valoresPorCodigo: { GLU: "95" }, equipoNombre: "Test"
     });
     assert.strictEqual(r.ok, true);
@@ -112,17 +176,19 @@ function cargarFirestoreWriterConFake(fake) {
   });
 
   await correr("un panel que llega en VARIOS mensajes separados (ej. Electrolitos: Na, luego K, luego Cl) no se borra entre sí", async () => {
-    const fake = crearFirestoreFalso({
+    const fake = crearHttpsFalso({
       ord4: { numeroOrden: "2026100101", fechaOrden: new Date().toISOString(), examenes: [{ examId: "GAS-002", estado: "en_proceso" }] }
     });
-    const fw = cargarFirestoreWriterConFake(fake);
-    await fw.recibirResultadoEquipo(fw.crearClienteBiosoft().db, {
+    const fw = cargarFirestoreWriterConFake(fake.https);
+    const cliente = fw.crearClienteBiosoft();
+    await fw.iniciarSesion(cliente.auth, "test@test.com", "clave");
+    await fw.recibirResultadoEquipo(cliente.db, {
       tenantId: "demo", numeroOrden: "2026100101", examId: "GAS-002", valoresPorCodigo: { NA: "140" }, equipoNombre: "Test"
     });
-    await fw.recibirResultadoEquipo(fw.crearClienteBiosoft().db, {
+    await fw.recibirResultadoEquipo(cliente.db, {
       tenantId: "demo", numeroOrden: "2026100101", examId: "GAS-002", valoresPorCodigo: { K: "4.00" }, equipoNombre: "Test"
     });
-    const r3 = await fw.recibirResultadoEquipo(fw.crearClienteBiosoft().db, {
+    const r3 = await fw.recibirResultadoEquipo(cliente.db, {
       tenantId: "demo", numeroOrden: "2026100101", examId: "GAS-002", valoresPorCodigo: { CL: "104.00" }, equipoNombre: "Test"
     });
     assert.strictEqual(r3.ok, true);
@@ -133,24 +199,39 @@ function cargarFirestoreWriterConFake(fake) {
   });
 
   await correr("un parámetro reenviado CORRIGE solo ese valor, sin tocar los demás del mismo panel", async () => {
-    const fake = crearFirestoreFalso({
+    const fake = crearHttpsFalso({
       ord5: { numeroOrden: "2026100102", fechaOrden: new Date().toISOString(), examenes: [{ examId: "GAS-002", estado: "en_proceso" }] }
     });
-    const fw = cargarFirestoreWriterConFake(fake);
-    await fw.recibirResultadoEquipo(fw.crearClienteBiosoft().db, {
+    const fw = cargarFirestoreWriterConFake(fake.https);
+    const cliente = fw.crearClienteBiosoft();
+    await fw.iniciarSesion(cliente.auth, "test@test.com", "clave");
+    await fw.recibirResultadoEquipo(cliente.db, {
       tenantId: "demo", numeroOrden: "2026100102", examId: "GAS-002", valoresPorCodigo: { NA: "140" }, equipoNombre: "Test"
     });
-    await fw.recibirResultadoEquipo(fw.crearClienteBiosoft().db, {
+    await fw.recibirResultadoEquipo(cliente.db, {
       tenantId: "demo", numeroOrden: "2026100102", examId: "GAS-002", valoresPorCodigo: { K: "4.00" }, equipoNombre: "Test"
     });
     // El equipo reenvía K corregido (ej. repitió la lectura)
-    await fw.recibirResultadoEquipo(fw.crearClienteBiosoft().db, {
+    await fw.recibirResultadoEquipo(cliente.db, {
       tenantId: "demo", numeroOrden: "2026100102", examId: "GAS-002", valoresPorCodigo: { K: "4.20" }, equipoNombre: "Test"
     });
     const valoresFinales = fake.docs["tenants/demo/orders/ord5"].examenes[0].valores;
     const mapa = {};
     valoresFinales.forEach((v) => { mapa[v.codigo] = v.valor; });
     assert.deepStrictEqual(mapa, { NA: "140", K: "4.20" }, "K debe quedar con el valor corregido, NA no debió tocarse, y no debe haber un K duplicado");
+  });
+
+  await correr("iniciarSesion() guarda el idToken y buscarOrdenPorNumero() lo usa para autenticar el pedido", async () => {
+    const fake = crearHttpsFalso({
+      ord6: { numeroOrden: "2026100200", fechaOrden: new Date().toISOString(), examenes: [] }
+    });
+    const fw = cargarFirestoreWriterConFake(fake.https);
+    const cliente = fw.crearClienteBiosoft();
+    assert.strictEqual(cliente.auth, cliente.db, "auth y db deben ser el mismo objeto compartido");
+    await fw.iniciarSesion(cliente.auth, "test@test.com", "clave");
+    assert.strictEqual(cliente.db.idToken, "FAKE_TOKEN");
+    const encontrada = await fw.buscarOrdenPorNumero(cliente.db, "demo", "2026100200");
+    assert.strictEqual(encontrada.id, "ord6");
   });
 
   if (process.exitCode) { console.error("\nHay pruebas fallidas."); process.exit(1); }
