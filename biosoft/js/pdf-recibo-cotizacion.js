@@ -17,7 +17,7 @@
     var dec = Math.round(n) === n ? 0 : 2;
     return "$" + n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
   }
-  var METODO_PAGO_LABEL = { efectivo: "Efectivo", transferencia: "Transferencia", tarjeta: "Tarjeta Débito/Crédito", otro: "Otro" };
+  var METODO_PAGO_LABEL = { efectivo: "Efectivo", transferencia: "Transferencia", tarjeta: "Tarjeta Débito/Crédito", mixto: "Mixto (ver detalle)", otro: "Otro" };
 
   function numeroRecibo(cotizacion) {
     var fecha = new Date((cotizacion.pago && cotizacion.pago.fecha) || cotizacion.creadoEn);

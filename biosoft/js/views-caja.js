@@ -24,17 +24,6 @@
     return "$" + n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
   }
   var METODO_PAGO_LABEL = window.BIO_PDF_RECIBO_ORDEN ? window.BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL : {};
-  // Convierte un monto en MONEDA ADICIONAL (ej. lo que el cajero recibió
-  // en bolívares) de vuelta a la moneda base del laboratorio (ej. USD) —
-  // el inverso de C.convertirMonedaAdicional (que solo convierte base ->
-  // adicional), necesario para la Calculadora de Cambio cuando el pago
-  // llega mezclado en las dos monedas. Devuelve 0 si no hay tasa
-  // configurada (nunca divide por cero).
-  function convertirDesdeAdicional(tenant, montoAdicional) {
-    var unidad = C.convertirMonedaAdicional(tenant, 1);
-    if (!unidad) return 0;
-    return (montoAdicional || 0) / unidad;
-  }
 
   window.BIO_VIEWS.caja = function (root) {
     var session = BIO_AUTH.getSession();
@@ -251,48 +240,32 @@
     // Adicional configurada (Cotizador → Lista de Precios), el segundo
     // campo de moneda no aparece y la calculadora solo suma/resta en la
     // moneda base, igual de útil para cualquier país.
+    // Usa el mismo componente de la Súper Caja que "Registrar Pago" /
+    // "Agregar Abono" (ver BIO_UI.pagoMultiMoneda en ui.js), así que admite
+    // TODAS las monedas que el laboratorio configuró en Cotizador -> Lista
+    // de Precios -> "Monedas para la Súper Caja" (no solo una moneda
+    // adicional) — útil en zona de frontera donde un mismo cliente paga
+    // combinando, por ejemplo, dólares + bolívares + pesos colombianos.
+    // Sigue siendo solo una calculadora: no registra ningún pago.
     function abrirCalculadoraCambio(montoInicial) {
       var monedaBase = C.monedaBaseLabel(tenant);
-      var tieneAdicional = !!(tenant.monedaAdicional && tenant.monedaAdicional.codigo && tenant.monedaAdicional.tasa);
-      var codigoAdicional = tieneAdicional ? tenant.monedaAdicional.codigo : "";
       var wrap = U.openModal(
         '<h3 class="modal-title">🧮 Calculadora de Cambio</h3>' +
         '<p class="text-muted" style="margin-top:0">Solo calcula — no registra ningún pago. Para eso, usa "Registrar Pago" / "Agregar Abono" como siempre.</p>' +
         '<div class="field"><label>Total a Cobrar (' + U.esc(monedaBase) + ")</label><input type='text' inputmode='decimal' id='cc-total' value='" + (montoInicial || 0) + "'/></div>" +
-        '<div class="form-grid">' +
-        '<div class="field"><label>Recibido en ' + U.esc(monedaBase) + '</label><input type="text" inputmode="decimal" id="cc-recibido-base" value="0"/></div>' +
-        (tieneAdicional ? '<div class="field"><label>Recibido en ' + U.esc(codigoAdicional) + '</label><input type="text" inputmode="decimal" id="cc-recibido-adicional" value="0"/></div>' : "") +
-        "</div>" +
-        '<div id="cc-resultado" style="background:var(--surface-2);border-radius:10px;padding:14px 16px;margin-top:4px;font-size:14px"></div>' +
+        U.htmlPagoMultiMoneda("cc") +
         '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-primary" data-modal-close>Listo</button></div>',
         { lg: true }
       );
       var inpTotal = wrap.querySelector("#cc-total");
-      var inpRecibidoBase = wrap.querySelector("#cc-recibido-base");
-      var inpRecibidoAdicional = wrap.querySelector("#cc-recibido-adicional");
-      var elResultado = wrap.querySelector("#cc-resultado");
-      function recalcular() {
-        var total = U.parseMonto(inpTotal.value) || 0;
-        var recibidoBase = U.parseMonto(inpRecibidoBase.value) || 0;
-        var recibidoAdicional = inpRecibidoAdicional ? (U.parseMonto(inpRecibidoAdicional.value) || 0) : 0;
-        var recibidoAdicionalEnBase = tieneAdicional ? convertirDesdeAdicional(tenant, recibidoAdicional) : 0;
-        var totalRecibido = recibidoBase + recibidoAdicionalEnBase;
-        var diferencia = Math.round((totalRecibido - total) * 100) / 100;
-        var html = '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><span>Total recibido (en ' + U.esc(monedaBase) + ')</span><b>' + fmtMoneda(totalRecibido) + "</b></div>";
-        if (diferencia < -0.009) {
-          html += '<div style="margin-top:8px;color:var(--danger,#b91c1c);font-weight:700">Falta por cobrar: ' + fmtMoneda(Math.abs(diferencia)) + (equivTexto(Math.abs(diferencia)) ? " (" + equivTexto(Math.abs(diferencia)) + ")" : "") + "</div>";
-        } else if (diferencia > 0.009) {
-          html += '<div style="margin-top:8px;color:var(--success,#0b8a4a);font-weight:700">Vuelto a entregar: ' + fmtMoneda(diferencia) + "</div>";
-          if (tieneAdicional) {
-            html += '<div class="text-muted" style="font-size:12.5px">— o su equivalente: ' + equivTexto(diferencia) + " —</div>";
-          }
-        } else {
-          html += '<div style="margin-top:8px;color:var(--success,#0b8a4a);font-weight:700">Exacto — no hay que dar vuelto.</div>';
-        }
-        elResultado.innerHTML = html;
-      }
-      [inpTotal, inpRecibidoBase, inpRecibidoAdicional].forEach(function (inp) { if (inp) inp.addEventListener("input", recalcular); });
-      recalcular();
+      var pagoMulti = U.wirePagoMultiMoneda("cc", {
+        tenant: tenant,
+        metodosHtml: window.BIO_ORDER_PAGOS.opcionesMetodoPagoHtml(tenant),
+        montoObjetivoBase: function () { return U.parseMonto(inpTotal.value) || 0; },
+        pctRecargoCashea: 0,
+        fmtMonto: function (n) { return fmtMoneda(n) + (equivTexto(n) ? ' <span class="text-muted" style="font-size:11px">(' + equivTexto(n) + ")</span>" : ""); }
+      });
+      inpTotal.addEventListener("input", function () { pagoMulti.refrescar(); });
     }
 
     function abrirModalApertura() {

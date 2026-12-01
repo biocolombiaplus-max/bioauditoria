@@ -1624,6 +1624,47 @@
     return "~ " + valor.toLocaleString("es-CO", { maximumFractionDigits: 2 }) + " " + tenant.monedaAdicional.codigo;
   }
 
+  /* "Súper Caja": varias monedas de pago configurables por laboratorio
+     (tenant.monedasCaja = [{codigo, tasa}]), pensadas para laboratorios de
+     Venezuela donde el cliente paga UNA misma orden combinando bolívares +
+     dólares + pesos colombianos + varios métodos de pago en un solo cobro
+     (ver el componente de pago en ui.js y su uso en "Registrar Pago" /
+     "Agregar Abono" en views-orders.js, que la pantalla de Caja reutiliza
+     tal cual). Es independiente de tenant.monedaAdicional (el equivalente
+     informativo de siempre en cotizaciones/PDFs, que sigue funcionando
+     igual) — un laboratorio puede tener solo una, solo la otra, o ambas.
+     Misma convención de "tasa" que monedaAdicional, para no obligar al
+     laboratorio a aprender dos reglas distintas: cuántas unidades de esa
+     moneda equivalen a 1 unidad de la moneda DURA (USD/EUR) entre ella y
+     la moneda base (tenant.monedaBase). */
+  function monedasCajaEfectivas(tenant) {
+    var lista = (tenant && Array.isArray(tenant.monedasCaja)) ? tenant.monedasCaja : [];
+    return lista.filter(function (m) { return m && m.codigo && m.tasa > 0; });
+  }
+  // Monto en la moneda BASE del laboratorio que equivale a 1 unidad de
+  // "moneda" — reutiliza la MISMA fórmula ya probada de
+  // convertirMonedaAdicional (tratando temporalmente a "moneda" como si
+  // fuera la moneda adicional del tenant), para no duplicar en dos sitios
+  // la lógica de cuál de las dos es la moneda "dura".
+  function convertirBaseAMonedaCaja(tenant, moneda, montoEnBase) {
+    if (!moneda || !moneda.codigo) return null;
+    var base = monedaBaseLabel(tenant);
+    if (moneda.codigo === base) return montoEnBase;
+    if (!moneda.tasa) return null;
+    return convertirMonedaAdicional({ monedaBase: base, monedaAdicional: moneda }, montoEnBase);
+  }
+  // La operación inversa: cuánto es, en la moneda base del laboratorio, un
+  // monto recibido en "moneda" — lo que en realidad necesita la Súper Caja
+  // para sumar en una sola unidad los abonos recibidos en varias monedas.
+  function convertirMonedaCajaABase(tenant, moneda, montoEnEsaMoneda) {
+    if (!moneda || !moneda.codigo) return montoEnEsaMoneda;
+    var base = monedaBaseLabel(tenant);
+    if (moneda.codigo === base) return montoEnEsaMoneda;
+    if (!moneda.tasa) return null;
+    var unoEnEsaMoneda = convertirBaseAMonedaCaja(tenant, moneda, 1);
+    return unoEnEsaMoneda ? montoEnEsaMoneda / unoEnEsaMoneda : null;
+  }
+
   /* Copago: la parte del valor de una orden que, aunque pertenezca a un
      convenio (empresa aliada, EPS, etc.), el PACIENTE paga directamente de
      su bolsillo — el resto queda a cargo del convenio (a crédito, ver
@@ -2468,6 +2509,7 @@
   global.BIO_CATALOG = {
     PAISES: PAISES,
     MONEDAS_PAGO: MONEDAS_PAGO, monedaPagoLabel: monedaPagoLabel,
+    monedasCajaEfectivas: monedasCajaEfectivas, convertirBaseAMonedaCaja: convertirBaseAMonedaCaja, convertirMonedaCajaABase: convertirMonedaCajaABase,
     evaluarFormula: evaluarFormula, variablesDeFormula: variablesDeFormula,
     rolLabel: rolLabel,
     tituloFirmaProfesional: tituloFirmaProfesional,

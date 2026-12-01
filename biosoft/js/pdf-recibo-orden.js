@@ -14,7 +14,11 @@
   // etiqueta vive aquí, en el mismo diccionario que todos los demás
   // métodos, para que un pago ya guardado con "cashea" siempre se pueda
   // mostrar bien (recibo, detalle de la orden) sin importar el país.
-  var METODO_PAGO_LABEL = { efectivo: "Efectivo", transferencia: "Transferencia", tarjeta: "Tarjeta Débito/Crédito", zelle: "Zelle", pago_movil: "Pago Móvil", cashea: "Cashea", otro: "Otro" };
+  // "mixto": el pago se recibió combinando más de un método (y/o más de
+  // una moneda) en una sola transacción — ver el componente de pago de la
+  // Súper Caja en ui.js (pago.detalleMultiMoneda / abono.detalleMultiMoneda
+  // trae el desglose real línea por línea).
+  var METODO_PAGO_LABEL = { efectivo: "Efectivo", transferencia: "Transferencia", tarjeta: "Tarjeta Débito/Crédito", zelle: "Zelle", pago_movil: "Pago Móvil", cashea: "Cashea", mixto: "Mixto (ver detalle)", otro: "Otro" };
 
   function hexToRgb(hex) {
     hex = (hex || "#f97316").replace("#", "");

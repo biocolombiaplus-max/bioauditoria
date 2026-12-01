@@ -585,6 +585,187 @@
     });
   }
 
+  /* "Súper Caja" — componente de pago con varias monedas y métodos en una
+     sola transacción. Nació para laboratorios de Venezuela donde el
+     cliente paga una misma orden combinando bolívares + dólares + pesos
+     colombianos + varios métodos de pago (ver tenant.monedasCaja en
+     catalog.js), pero sirve igual para cualquier laboratorio que solo
+     tenga su moneda base: en ese caso simplemente no muestra el selector
+     de moneda y queda como varias líneas de MÉTODO + monto, útil cuando
+     el cliente paga, por ejemplo, una parte en efectivo y otra con
+     tarjeta. Reemplaza el campo único "Monto Recibido" + "Método de Pago"
+     en abrirReciboOrden/abrirAgregarAbono (views-orders.js) — y por lo
+     tanto también en Caja, que reutiliza esas mismas funciones.
+
+     htmlPagoMultiMoneda(idPrefix) -> el HTML a insertar en el modal.
+     wirePagoMultiMoneda(idPrefix, opts) -> lo conecta y devuelve un
+     controlador { obtenerResultado(), refrescar() }.
+
+     opts: {
+       tenant,
+       metodosHtml: string de <option> (la misma lista que ya usa
+         opcionesMetodoPagoHtml en views-orders.js, para que la Súper Caja
+         respete siempre las mismas reglas de métodos disponibles),
+       montoObjetivoBase: function() -> number (lo que hace falta cobrar en
+         la moneda base, SIN el recargo Cashea — se pide como función y no
+         como número fijo porque puede cambiar si el usuario edita algo
+         mientras la Súper Caja ya está abierta, ej. el recargo),
+       pctRecargoCashea: number (0 si no aplica),
+       montoInicial: number (prellena la primera línea, en la moneda base
+         — mismo comportamiento de siempre del campo único),
+       fmtMonto: function(number) -> string (formato de moneda del
+         laboratorio; si no se pasa, usa un formato genérico),
+       onChange: function() (se llama cada vez que algo cambia, para que
+         quien abrió el modal pueda, por ejemplo, habilitar/deshabilitar
+         su botón de confirmar según corresponda)
+     }
+
+     obtenerResultado() devuelve:
+       { montoRecibidoBase: lo que de verdad entregó el cliente en total
+           (convertido a la moneda base),
+         montoAplicadoBase: lo mismo pero topado al monto que se le debe —
+           ESTO es lo que hay que guardar como pago.monto/abono.monto,
+           nunca montoRecibidoBase (un pago de más es vuelto a entregar,
+           no un abono de más),
+         vueltoBase: cuánto hay que devolverle en efectivo (0 si no sobró),
+         faltaBase: cuánto sigue faltando (0 si ya completó o pagó de más),
+         metodoPago: el código de método a guardar — el único usado si
+           todas las líneas con monto comparten el mismo, o "mixto" si se
+           usó más de uno,
+         detalle: arreglo [{moneda, metodoPago, monto, montoBase}] de cada
+           línea con monto > 0 — para guardar en pago.detalleMultiMoneda /
+           abono.detalleMultiMoneda y poder mostrarlo después,
+         casheaRecargoPorcentaje, casheaRecargoValor: igual que siempre,
+           calculados sobre montoObjetivoBase() (nunca sobre lo editado a
+           mano), solo que ahora detectan Cashea en cualquier línea, no
+           solo en un selector único. } */
+  function monedasDisponiblesPago(tenant) {
+    var C = global.BIO_CATALOG;
+    var base = C.monedaBaseLabel(tenant);
+    var extra = C.monedasCajaEfectivas(tenant).filter(function (m) { return m.codigo !== base; });
+    // La "Moneda Adicional" de siempre (Cotizador -> Lista de Precios,
+    // tenant.monedaAdicional en catalog.js) se suma aquí también si no está
+    // ya en la lista de la Súper Caja — así un laboratorio que ya la tenía
+    // funcionando (ej. Bs) no la pierde solo por no haberla reconfigurado
+    // también en "Monedas para la Súper Caja".
+    var yaIncluida = {};
+    extra.forEach(function (m) { yaIncluida[m.codigo] = true; });
+    var adicional = tenant && tenant.monedaAdicional;
+    if (adicional && adicional.codigo && adicional.tasa && adicional.codigo !== base && !yaIncluida[adicional.codigo]) {
+      extra = extra.concat([{ codigo: adicional.codigo, tasa: adicional.tasa }]);
+    }
+    return [{ codigo: base, tasa: 1 }].concat(extra);
+  }
+  function htmlPagoMultiMoneda(idPrefix) {
+    return '<div id="' + idPrefix + '-filas"></div>' +
+      '<button type="button" class="btn btn-outline btn-sm" id="' + idPrefix + '-agregar" style="margin-top:4px">' + icon("plus") + " Agregar otra moneda o método</button>" +
+      '<div id="' + idPrefix + '-resumen" style="margin-top:10px"></div>';
+  }
+  function wirePagoMultiMoneda(idPrefix, opts) {
+    var C = global.BIO_CATALOG;
+    var tenant = opts.tenant;
+    var monedas = monedasDisponiblesPago(tenant);
+    var monedaBaseCod = C.monedaBaseLabel(tenant);
+    var varias = monedas.length > 1;
+    var pct = opts.pctRecargoCashea || 0;
+    var fmtMonto = opts.fmtMonto || function (n) { return "$" + (n || 0).toLocaleString("es-CO", { maximumFractionDigits: 2 }); };
+    var filasEl = document.getElementById(idPrefix + "-filas");
+    var resumenEl = document.getElementById(idPrefix + "-resumen");
+    var seq = 0;
+    var filas = [{ id: seq++, moneda: monedaBaseCod, metodo: "", monto: opts.montoInicial || 0 }];
+
+    function montoBaseDe(fila) {
+      if (fila.moneda === monedaBaseCod) return fila.monto || 0;
+      var moneda = monedas.filter(function (m) { return m.codigo === fila.moneda; })[0];
+      var v = moneda ? C.convertirMonedaCajaABase(tenant, moneda, fila.monto || 0) : null;
+      return v === null || isNaN(v) ? 0 : v;
+    }
+    function usaCashea() { return filas.some(function (f) { return f.metodo === "cashea" && f.monto > 0; }); }
+    function recargoActual() {
+      return (pct > 0 && usaCashea()) ? Math.round(opts.montoObjetivoBase() * pct / 100) : 0;
+    }
+    function objetivoConRecargo() { return opts.montoObjetivoBase() + recargoActual(); }
+    function totalRecibidoBase() { return filas.reduce(function (a, f) { return a + montoBaseDe(f); }, 0); }
+
+    function render() {
+      filasEl.innerHTML = filas.map(function (f, i) {
+        return '<div class="flex gap-2 wrap" style="align-items:end;margin-bottom:6px" data-fila="' + f.id + '">' +
+          (varias ? '<div class="field" style="flex:1 1 90px"><label>' + (i === 0 ? "Moneda" : "") + '</label><select data-f-moneda>' +
+            monedas.map(function (m) { return '<option value="' + esc(m.codigo) + '">' + esc(m.codigo) + "</option>"; }).join("") +
+            "</select></div>" : "") +
+          '<div class="field" style="flex:1 1 160px"><label>' + (i === 0 ? "Método" : "") + '</label><select data-f-metodo>' + opts.metodosHtml + "</select></div>" +
+          '<div class="field" style="flex:1 1 140px"><label>' + (i === 0 ? "Monto recibido" : "") + '</label><input type="text" inputmode="decimal" data-f-monto value="' + (f.monto || "") + '" placeholder="0"/></div>' +
+          (filas.length > 1 ? '<button type="button" class="btn btn-ghost btn-sm" data-f-quitar title="Quitar esta línea" style="flex:0 0 auto">' + icon("x") + "</button>" : "") +
+          "</div>";
+      }).join("");
+      filas.forEach(function (f) {
+        var row = filasEl.querySelector('[data-fila="' + f.id + '"]');
+        var selMoneda = row.querySelector("[data-f-moneda]");
+        if (selMoneda) { selMoneda.value = f.moneda; selMoneda.addEventListener("change", function (e) { f.moneda = e.target.value; renderResumen(); }); }
+        var selMetodo = row.querySelector("[data-f-metodo]");
+        selMetodo.value = f.metodo || selMetodo.options[0].value;
+        f.metodo = selMetodo.value;
+        selMetodo.addEventListener("change", function (e) { f.metodo = e.target.value; renderResumen(); });
+        row.querySelector("[data-f-monto]").addEventListener("input", function (e) { f.monto = parseMonto(e.target.value); renderResumen(); });
+        var btnQuitar = row.querySelector("[data-f-quitar]");
+        if (btnQuitar) btnQuitar.addEventListener("click", function () { filas = filas.filter(function (x) { return x.id !== f.id; }); render(); });
+      });
+      renderResumen();
+    }
+    function renderResumen() {
+      var recibido = totalRecibidoBase();
+      var objetivo = objetivoConRecargo();
+      var dif = Math.round((recibido - objetivo) * 100) / 100;
+      var recargo = recargoActual();
+      var notaRecargo = recargo > 0 ? ('<div class="text-muted" style="font-size:12px;margin-top:2px">Incluye recargo Cashea: +' + fmtMonto(recargo) + ".</div>") : "";
+      var estado = recibido <= 0
+        ? '<span style="color:var(--danger,#b91c1c);font-weight:700">Escribe cuánto pagó realmente.</span>'
+        : dif < -0.009
+        ? '<span style="color:var(--danger,#b91c1c);font-weight:700">Falta ' + fmtMonto(Math.abs(dif)) + "</span>"
+        : dif > 0.009
+        ? '<span style="color:var(--warning,#c97d0d);font-weight:700">Sobra — entregar de vuelto ' + fmtMonto(dif) + "</span>"
+        : '<span style="color:var(--success,#15803d);font-weight:700">✓ Pago exacto</span>';
+      var tasas = monedas.filter(function (m) { return m.codigo !== monedaBaseCod; }).map(function (m) {
+        var equivUno = C.convertirBaseAMonedaCaja(tenant, m, 1);
+        return equivUno ? ("1 " + monedaBaseCod + " ≈ " + equivUno.toLocaleString("es-CO", { maximumFractionDigits: 4 }) + " " + m.codigo) : "";
+      }).filter(Boolean).join("  ·  ");
+      resumenEl.innerHTML =
+        '<div style="background:var(--surface-2);border-radius:10px;padding:10px 14px">' +
+        '<div>Total a cobrar: <b>' + fmtMonto(objetivo) + "</b> &nbsp;·&nbsp; Total recibido: <b>" + fmtMonto(recibido) + "</b></div>" +
+        '<div style="margin-top:4px">' + estado + "</div>" +
+        notaRecargo +
+        (tasas ? '<div class="text-muted" style="font-size:11px;margin-top:6px">Tasa del día: ' + esc(tasas) + "</div>" : "") +
+        "</div>";
+      if (opts.onChange) opts.onChange({ recibidoBase: recibido, objetivoBase: objetivo });
+    }
+    document.getElementById(idPrefix + "-agregar").addEventListener("click", function () {
+      filas.push({ id: seq++, moneda: monedaBaseCod, metodo: "", monto: 0 });
+      render();
+    });
+    render();
+
+    function obtenerResultado() {
+      var detalle = filas.filter(function (f) { return f.monto > 0; }).map(function (f) { return { moneda: f.moneda, metodoPago: f.metodo, monto: f.monto, montoBase: montoBaseDe(f) }; });
+      var recibido = totalRecibidoBase();
+      var objetivo = objetivoConRecargo();
+      var aplicado = Math.min(recibido, objetivo);
+      var metodosUsados = detalle.reduce(function (a, d) { a[d.metodoPago] = true; return a; }, {});
+      var metodos = Object.keys(metodosUsados);
+      var recargo = recargoActual();
+      return {
+        montoRecibidoBase: recibido,
+        montoAplicadoBase: aplicado,
+        vueltoBase: Math.max(0, Math.round((recibido - objetivo) * 100) / 100),
+        faltaBase: Math.max(0, Math.round((objetivo - recibido) * 100) / 100),
+        metodoPago: metodos.length === 1 ? metodos[0] : (metodos.length > 1 ? "mixto" : ""),
+        detalle: detalle,
+        casheaRecargoPorcentaje: recargo > 0 ? pct : 0,
+        casheaRecargoValor: recargo
+      };
+    }
+    return { obtenerResultado: obtenerResultado, refrescar: renderResumen };
+  }
+
   global.BIO_UI = {
     icon: icon, esc: esc, toast: toast, openModal: openModal, closeModal: closeModal,
     calcEdad: calcEdad, edadTexto: edadTexto, fmtFecha: fmtFecha, fmtFechaCorta: fmtFechaCorta, nombreCompleto: nombreCompleto,
@@ -595,6 +776,7 @@
     indicativoPais: indicativoPais, numeroWhatsapp: numeroWhatsapp,
     soportaCompartirArchivos: soportaCompartirArchivos, compartirPDF: compartirPDF, botonCompartirPDFHtml: botonCompartirPDFHtml,
     parseMonto: parseMonto, passwordToggleBtnHtml: passwordToggleBtnHtml,
-    telefonoInputHtml: telefonoInputHtml, leerTelefonoCompuesto: leerTelefonoCompuesto, parsearTelefono: parsearTelefono
+    telefonoInputHtml: telefonoInputHtml, leerTelefonoCompuesto: leerTelefonoCompuesto, parsearTelefono: parsearTelefono,
+    htmlPagoMultiMoneda: htmlPagoMultiMoneda, wirePagoMultiMoneda: wirePagoMultiMoneda
   };
 })(window);

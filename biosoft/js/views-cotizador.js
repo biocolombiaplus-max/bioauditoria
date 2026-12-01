@@ -478,6 +478,12 @@
 
     var MONEDAS_COMUNES = ["COP", "Bs", "VES", "USD", "EUR"];
     var MONEDAS_DURAS = ["USD", "EUR"];
+    // Monedas de la Súper Caja (tenant.monedasCaja) — editadas en memoria
+    // como un arreglo simple [{codigo, tasa}], igual que preciosEditados,
+    // hasta que el laboratorio pulsa "Guardar Monedas de la Súper Caja".
+    // null significa "todavía no se cargó" (se inicializa la primera vez
+    // que se construye esta pantalla, desde lo que ya tenía guardado).
+    var monedasCajaEditadas = null;
     // Reutiliza SIEMPRE el mismo cálculo que ya usa C.fmtMonedaAdicional
     // (el que se muestra de verdad junto a cada precio) — así este ejemplo
     // nunca se puede desincronizar de lo que el laboratorio va a ver en la
@@ -585,6 +591,12 @@
         '<button type="button" class="btn btn-outline btn-sm" id="btn-actualizar-tasa-ahora">' + U.icon("history") + " Actualizar tasa ahora</button>" +
         "</div>" +
         "</fieldset>" +
+        '<fieldset style="margin-bottom:14px"><legend>Monedas para la Súper Caja (cobro con varias monedas y métodos)</legend>' +
+        '<p class="text-muted" style="margin-top:0;font-size:12.5px">Además de ' + U.esc(monedaBaseActual) + ' (tu moneda principal), agrega aquí las otras monedas que tus cajeros puedan recibir al cobrar una orden — típico en Venezuela: dólares, bolívares y/o pesos colombianos en un mismo cobro. Con esto activo, "Registrar Pago" y la Caja muestran varias líneas de moneda + método + monto, y calculan solas el total, cuánto falta y cuánto sobra según la tasa de cada una.</p>' +
+        '<div id="monedas-caja-lista"></div>' +
+        '<button type="button" class="btn btn-outline btn-sm" id="btn-agregar-moneda-caja" style="margin-top:4px">' + U.icon("plus") + " Agregar otra moneda</button>" +
+        '<button type="button" class="btn btn-primary btn-sm" id="btn-guardar-monedas-caja" style="margin-top:8px;margin-left:8px">' + U.icon("check") + " Guardar Monedas de la Súper Caja</button>" +
+        "</fieldset>" +
         '<div class="field" style="margin-bottom:12px"><input id="precio-search" placeholder="Buscar examen por nombre o código CUPS…"/></div>' +
         '<div class="table-wrap" style="max-height:480px;overflow-y:auto"><table><thead><tr><th>Examen</th><th>Sección</th><th>CUPS</th><th style="min-width:150px">Precio (' + U.esc(monedaBaseActual) + ')</th></tr></thead><tbody id="precios-tbody"></tbody></table></div>' +
         '<button class="btn btn-primary" id="btn-guardar-precios" style="margin-top:14px">' + U.icon("check") + " Guardar Cambios</button>";
@@ -633,8 +645,65 @@
       return extra || "";
     }
 
+    function renderMonedasCajaLista() {
+      var monedaBaseActual = C.monedaBaseLabel(tenant);
+      var cont = document.getElementById("monedas-caja-lista");
+      if (!cont) return;
+      if (!monedasCajaEditadas.length) {
+        cont.innerHTML = '<p class="text-muted" style="font-size:12.5px;margin:4px 0">Todavía no agregaste ninguna moneda adicional — por ahora la Súper Caja solo ofrece ' + U.esc(monedaBaseActual) + '.</p>';
+        return;
+      }
+      cont.innerHTML = monedasCajaEditadas.map(function (m, i) {
+        return '<div class="form-grid" style="align-items:end;margin-bottom:6px" data-mc-row="' + i + '">' +
+          '<div class="field"><label>Código</label><input type="text" maxlength="6" data-mc-codigo value="' + U.esc(m.codigo || "") + '" placeholder="Ej: USD"/></div>' +
+          '<div class="field"><label data-mc-label>' + U.esc(etiquetaTasa(monedaBaseActual, m.codigo || "")) + '</label><input type="number" step="any" min="0" data-mc-tasa value="' + (m.tasa || "") + '" placeholder="Tasa del día"/></div>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-mc-quitar="' + i + '" title="Quitar esta moneda">' + U.icon("x") + "</button>" +
+          "</div>";
+      }).join("");
+      monedasCajaEditadas.forEach(function (m, i) {
+        var row = cont.querySelector('[data-mc-row="' + i + '"]');
+        var inpCodigo = row.querySelector("[data-mc-codigo]");
+        var lbl = row.querySelector("[data-mc-label]");
+        inpCodigo.addEventListener("input", function (e) {
+          m.codigo = e.target.value.trim().toUpperCase();
+          lbl.textContent = etiquetaTasa(monedaBaseActual, m.codigo);
+        });
+        row.querySelector("[data-mc-tasa]").addEventListener("input", function (e) { m.tasa = parseFloat(e.target.value) || 0; });
+        row.querySelector("[data-mc-quitar]").addEventListener("click", function () {
+          monedasCajaEditadas.splice(i, 1);
+          renderMonedasCajaLista();
+        });
+      });
+    }
+    function wireMonedasCaja() {
+      if (monedasCajaEditadas === null) monedasCajaEditadas = (tenant.monedasCaja || []).map(function (m) { return { codigo: m.codigo, tasa: m.tasa }; });
+      renderMonedasCajaLista();
+      document.getElementById("btn-agregar-moneda-caja").addEventListener("click", function () {
+        monedasCajaEditadas.push({ codigo: "", tasa: 0 });
+        renderMonedasCajaLista();
+      });
+      document.getElementById("btn-guardar-monedas-caja").addEventListener("click", function () {
+        var monedaBaseActual = C.monedaBaseLabel(tenant);
+        var vistos = {};
+        for (var i = 0; i < monedasCajaEditadas.length; i++) {
+          var m = monedasCajaEditadas[i];
+          if (!m.codigo && !m.tasa) continue;
+          if (!m.codigo || m.tasa <= 0) { U.toast("Revisa la moneda #" + (i + 1) + ": falta el código o la tasa.", "error"); return; }
+          if (m.codigo === monedaBaseActual) { U.toast('"' + m.codigo + '" ya es tu moneda principal — no hace falta agregarla aparte.', "error"); return; }
+          if (vistos[m.codigo]) { U.toast('La moneda "' + m.codigo + '" está repetida.', "error"); return; }
+          vistos[m.codigo] = true;
+        }
+        var limpio = monedasCajaEditadas.filter(function (m) { return m.codigo && m.tasa > 0; });
+        tenant.monedasCaja = limpio;
+        S.updateTenant(tenantId, { monedasCaja: limpio });
+        monedasCajaEditadas = limpio.map(function (m) { return { codigo: m.codigo, tasa: m.tasa }; });
+        U.toast("Monedas de la Súper Caja guardadas.", "success");
+        renderMonedasCajaLista();
+      });
+    }
     function wirePrecios() {
       renderPreciosTabla();
+      wireMonedasCaja();
       document.getElementById("precio-search").addEventListener("input", function (e) { precioSearchTerm = e.target.value; renderPreciosTabla(); });
       // Cambiar la moneda base o la moneda adicional actualiza al instante
       // la etiqueta de la tasa y el ejemplo, para que quede claro el sentido
@@ -1220,7 +1289,7 @@
     // regla de que "Cashea" solo aplica en Venezuela.
     function opcionesMetodoPagoConvenioHtml() {
       return Object.keys(BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL)
-        .filter(function (k) { return k !== "cashea" || tenant.pais === "VE"; })
+        .filter(function (k) { return k !== "mixto" && (k !== "cashea" || tenant.pais === "VE"); })
         .map(function (k) { return '<option value="' + k + '">' + BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[k] + "</option>"; }).join("");
     }
 

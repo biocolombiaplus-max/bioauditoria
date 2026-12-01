@@ -20,7 +20,10 @@
   // selector, aunque su etiqueta sigue existiendo en METODO_PAGO_LABEL por
   // si algún pago ya guardado la usa.
   function metodosPagoDisponibles(tenant) {
-    return Object.keys(BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL).filter(function (k) { return k !== "cashea" || (tenant && tenant.pais === "VE"); });
+    // "mixto" nunca se ofrece para elegir a mano — es solo la etiqueta que
+    // toma un pago ya guardado cuando se recibió combinando varias
+    // monedas/métodos en la Súper Caja (ver BIO_UI.pagoMultiMoneda).
+    return Object.keys(BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL).filter(function (k) { return k !== "mixto" && (k !== "cashea" || (tenant && tenant.pais === "VE")); });
   }
   // Recargo configurable por laboratorio (Configuración → Operación →
   // "Cashea") que se le suma al valor a pagar cuando el cliente elige
@@ -1377,22 +1380,11 @@
     // usuario haya terminado escribiendo a mano en "Monto Recibido" (un
     // abono parcial no cambia cuánto se le debe en total por el recargo).
     var pctCashea = pctRecargoCashea(tenant);
-    function metodoSeleccionadoActual() {
-      var sel = wrapConfirm.querySelector("#rec-ord-metodo");
-      return sel ? sel.value : "";
-    }
-    function recargoCasheaActual() {
-      return (pctCashea > 0 && metodoSeleccionadoActual() === "cashea") ? Math.round(montoDebido * pctCashea / 100) : 0;
-    }
     var wrapConfirm = U.openModal(
       tieneCopago
         ? '<h3 class="modal-title">Copago — Orden ' + order.numeroOrden + '</h3>' +
           '<p class="text-muted" style="margin-top:0">El convenio <b>' + U.esc(order.convenioNombre || "—") + "</b> maneja copago: el paciente paga <b>" + fmtMoneda(valorCopago) + fmtMonedaEquiv(tenant, valorCopago) + "</b> y el resto (<b>" + fmtMoneda(valorConvenio) + fmtMonedaEquiv(tenant, valorConvenio) + "</b>) queda a crédito del convenio.</p>" +
-          '<div class="field"><label>Método de Pago del Copago</label><select id="rec-ord-metodo">' +
-          opcionesMetodoPagoHtml(tenant) +
-          "</select></div>" +
-          '<div class="field"><label>Monto Recibido del Copago</label><input type="text" inputmode="decimal" id="rec-ord-monto" value="' + valorCopago + '"/>' +
-          '<span class="text-muted" style="font-size:11px" id="rec-ord-monto-hint"></span></div>' +
+          '<div style="margin:10px 0">' + U.htmlPagoMultiMoneda("rec-ord") + "</div>" +
           '<label class="checkbox-row" style="margin-top:10px"><input type="checkbox" id="rec-ord-confirmo"/> Confirmo que el paciente pagó lo indicado arriba y se genera el cargo a crédito del resto al convenio ' + U.esc(order.convenioNombre || "—") + "</label>" +
           '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="rec-ord-confirmar" disabled>Confirmar y Generar Recibo</button></div>'
         : esCargoConvenio
@@ -1401,55 +1393,35 @@
           '<label class="checkbox-row" style="margin-top:10px"><input type="checkbox" id="rec-ord-confirmo"/> Confirmo generar el cargo a crédito de ' + fmtMoneda(order.valorCobrar) + fmtMonedaEquiv(tenant, order.valorCobrar) + " al convenio " + U.esc(order.convenioNombre || "—") + "</label>" +
           '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="rec-ord-confirmar" disabled>Generar Cargo a Convenio</button></div>'
         : '<h3 class="modal-title">Recibo de Pago — Orden ' + order.numeroOrden + '</h3>' +
-          '<p class="text-muted" style="margin-top:0">Antes de generar el recibo, confirma cuánto pagó el cliente. Si paga menos del valor total, la orden queda con saldo pendiente y podrás agregar el resto más adelante desde "Agregar Abono".</p>' +
-          '<div class="field"><label>Método de Pago</label><select id="rec-ord-metodo">' +
-          opcionesMetodoPagoHtml(tenant) +
-          "</select></div>" +
-          '<div class="field"><label>Monto Recibido (Valor Total: ' + fmtMoneda(order.valorCobrar) + fmtMonedaEquiv(tenant, order.valorCobrar) + ')</label><input type="text" inputmode="decimal" id="rec-ord-monto" value="' + order.valorCobrar + '"/>' +
-          '<span class="text-muted" style="font-size:11px" id="rec-ord-monto-hint"></span></div>' +
+          '<p class="text-muted" style="margin-top:0">Antes de generar el recibo, confirma cuánto pagó el cliente. Si paga menos del valor total, la orden queda con saldo pendiente y podrás agregar el resto más adelante desde "Agregar Abono". Valor total: ' + fmtMoneda(order.valorCobrar) + fmtMonedaEquiv(tenant, order.valorCobrar) + "</p>" +
+          '<div style="margin:10px 0">' + U.htmlPagoMultiMoneda("rec-ord") + "</div>" +
           '<label class="checkbox-row" style="margin-top:10px"><input type="checkbox" id="rec-ord-confirmo"/> Confirmo que el cliente pagó el monto indicado arriba</label>' +
           '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="rec-ord-confirmar" disabled>Confirmar Pago y Generar Recibo</button></div>'
     );
     var chk = wrapConfirm.querySelector("#rec-ord-confirmo");
     var btnConfirmar = wrapConfirm.querySelector("#rec-ord-confirmar");
     chk.addEventListener("change", function () { btnConfirmar.disabled = !chk.checked; });
-    var inpMonto = wrapConfirm.querySelector("#rec-ord-monto");
-    var hintMonto = wrapConfirm.querySelector("#rec-ord-monto-hint");
-    if (inpMonto) {
-      var actualizarHintMonto = function () {
-        var recargo = recargoCasheaActual();
-        var debidoConRecargo = montoDebido + recargo;
-        var notaRecargo = recargo > 0 ? ("Incluye recargo Cashea del " + pctCashea + "%: +" + fmtMoneda(recargo) + ". ") : "";
-        var v = U.parseMonto(inpMonto.value);
-        if (v <= 0) { hintMonto.textContent = notaRecargo + "Escribe cuánto pagó realmente."; hintMonto.style.color = "var(--danger, #b91c1c)"; }
-        else if (v < debidoConRecargo) { hintMonto.textContent = notaRecargo + "Abono parcial — queda un saldo pendiente de " + fmtMoneda(debidoConRecargo - v) + fmtMonedaEquiv(tenant, debidoConRecargo - v) + "."; hintMonto.style.color = "var(--warning, #c97d0d)"; }
-        else { hintMonto.textContent = notaRecargo + "Pago completo."; hintMonto.style.color = ""; }
-      };
-      inpMonto.addEventListener("input", function () { montoEditadoManualmente = true; actualizarHintMonto(); });
-      actualizarHintMonto();
-    }
-    // Al elegir "Cashea", el Monto Recibido se ajusta solo para incluir el
-    // recargo configurado (ver pctCashea arriba) — igual que el Valor a
-    // Cobrar se recalcula solo en Nueva Orden, respeta si el usuario ya
-    // escribió un monto a mano (ej. un abono parcial), para no pisárselo.
-    var montoEditadoManualmente = false;
-    var selMetodo = wrapConfirm.querySelector("#rec-ord-metodo");
-    if (selMetodo && inpMonto && pctCashea > 0) {
-      selMetodo.addEventListener("change", function () {
-        if (montoEditadoManualmente) return;
-        inpMonto.value = montoDebido + recargoCasheaActual();
-        actualizarHintMonto();
-      });
-    }
+    // La Súper Caja (varias monedas/métodos en un solo cobro) no aplica en
+    // el cargo 100% a crédito de un convenio (sin copago): ahí no se
+    // recibe ningún pago, nada que registrar.
+    var pagoMulti = (esCargoConvenio && !tieneCopago) ? null : U.wirePagoMultiMoneda("rec-ord", {
+      tenant: tenant,
+      metodosHtml: opcionesMetodoPagoHtml(tenant),
+      montoObjetivoBase: function () { return montoDebido; },
+      pctRecargoCashea: pctCashea,
+      montoInicial: montoDebido,
+      fmtMonto: function (n) { return fmtMoneda(n) + fmtMonedaEquiv(tenant, n); }
+    });
     btnConfirmar.addEventListener("click", async function () {
       var session = BIO_AUTH.getSession();
-      var montoRecibido = inpMonto ? U.parseMonto(inpMonto.value) : order.valorCobrar;
+      var resultadoPago = pagoMulti ? pagoMulti.obtenerResultado() : { montoAplicadoBase: order.valorCobrar, metodoPago: "", detalle: [], casheaRecargoValor: 0 };
+      var montoRecibido = resultadoPago.montoAplicadoBase;
       // El recargo se calcula SIEMPRE sobre montoDebido (el valor original
       // antes del recargo), sin importar qué haya terminado escribiendo el
-      // usuario en "Monto Recibido" — es un monto fijo que se le suma a lo
+      // usuario en la Súper Caja — es un monto fijo que se le suma a lo
       // que la orden realmente vale al elegir Cashea, no algo que dependa
       // de si el pago fue parcial.
-      var recargoAplicado = recargoCasheaActual();
+      var recargoAplicado = resultadoPago.casheaRecargoValor;
       // El recargo SIEMPRE debe terminar reflejado en order.valorCobrar (el
       // valor total de la orden) — si no, "VALOR TOTAL DE LA ORDEN" en el
       // recibo (y en el Informe Cashea) queda por debajo de la suma real de
@@ -1461,10 +1433,10 @@
       if (!esCargoConvenio || tieneCopago) order.valorCobrar += recargoAplicado;
       if (tieneCopago) valorCopago += recargoAplicado;
       var pago = tieneCopago
-        ? { fecha: new Date().toISOString(), metodoPago: wrapConfirm.querySelector("#rec-ord-metodo").value, monto: montoRecibido, valorCopago: valorCopago, valorConvenio: valorConvenio, tieneCopago: true, esCredito: true, confirmadoPor: session.nombre, casheaRecargoPorcentaje: recargoAplicado > 0 ? pctCashea : 0, casheaRecargoValor: recargoAplicado }
+        ? { fecha: new Date().toISOString(), metodoPago: resultadoPago.metodoPago, monto: montoRecibido, valorCopago: valorCopago, valorConvenio: valorConvenio, tieneCopago: true, esCredito: true, confirmadoPor: session.nombre, casheaRecargoPorcentaje: recargoAplicado > 0 ? pctCashea : 0, casheaRecargoValor: recargoAplicado, detalleMultiMoneda: resultadoPago.detalle }
         : esCargoConvenio
         ? { fecha: new Date().toISOString(), monto: order.valorCobrar, confirmadoPor: session.nombre, esCredito: true }
-        : { fecha: new Date().toISOString(), metodoPago: wrapConfirm.querySelector("#rec-ord-metodo").value, monto: montoRecibido, confirmadoPor: session.nombre, casheaRecargoPorcentaje: recargoAplicado > 0 ? pctCashea : 0, casheaRecargoValor: recargoAplicado };
+        : { fecha: new Date().toISOString(), metodoPago: resultadoPago.metodoPago, monto: montoRecibido, confirmadoPor: session.nombre, casheaRecargoPorcentaje: recargoAplicado > 0 ? pctCashea : 0, casheaRecargoValor: recargoAplicado, detalleMultiMoneda: resultadoPago.detalle };
       order.pago = pago;
       // El primer abono es este mismo pago recién confirmado — de aquí en
       // adelante order.abonos es la fuente de verdad de cuánto se ha
@@ -1473,7 +1445,7 @@
       // convenio (sin copago) no genera ningún abono: ese día no entró
       // nada de efectivo, todo queda pendiente de cobrarle al convenio.
       if (!esCargoConvenio || tieneCopago) {
-        order.abonos = [{ id: S.uid("abono"), fecha: pago.fecha, monto: montoRecibido, metodoPago: pago.metodoPago, confirmadoPor: session.nombre }];
+        order.abonos = [{ id: S.uid("abono"), fecha: pago.fecha, monto: montoRecibido, metodoPago: pago.metodoPago, confirmadoPor: session.nombre, detalleMultiMoneda: pago.detalleMultiMoneda }];
       }
       S.saveOrder(order);
       S.addAudit(order.tenantId, session.nombre, session.rol, "CONFIRMAR_PAGO_ORDEN", "orden", order.id,
@@ -1498,33 +1470,36 @@
     var wrap = U.openModal(
       '<h3 class="modal-title">Agregar Abono — Orden ' + order.numeroOrden + '</h3>' +
       '<p class="text-muted" style="margin-top:0">Saldo pendiente actual: <b>' + fmtMoneda(saldo) + fmtMonedaEquiv(tenant, saldo) + '</b>.</p>' +
-      '<div class="field"><label>Método de Pago</label><select id="ab-metodo">' +
-      opcionesMetodoPagoHtml(tenant) +
-      "</select></div>" +
-      '<div class="field"><label>Monto del Abono</label><input type="text" inputmode="decimal" id="ab-monto" value="' + saldo + '"/>' +
-      '<span class="text-muted" style="font-size:11px" id="ab-monto-hint"></span></div>' +
+      '<div style="margin:10px 0">' + U.htmlPagoMultiMoneda("ab") + "</div>" +
       '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="ab-confirmar">Registrar Abono y Generar Recibo</button></div>'
     );
-    var inpMonto = wrap.querySelector("#ab-monto");
-    var hint = wrap.querySelector("#ab-monto-hint");
     var btnConfirmar = wrap.querySelector("#ab-confirmar");
-    function actualizarHint() {
-      var v = U.parseMonto(inpMonto.value);
-      if (v <= 0) { hint.textContent = "Escribe cuánto abonó el cliente."; hint.style.color = "var(--danger, #b91c1c)"; btnConfirmar.disabled = true; }
-      else if (v > saldo + 0.009) { hint.textContent = "No puede ser mayor al saldo pendiente (" + fmtMoneda(saldo) + ")."; hint.style.color = "var(--danger, #b91c1c)"; btnConfirmar.disabled = true; }
-      else if (v < saldo) { hint.textContent = "Quedará un nuevo saldo pendiente de " + fmtMoneda(saldo - v) + "."; hint.style.color = "var(--warning, #c97d0d)"; btnConfirmar.disabled = false; }
-      else { hint.textContent = "Con este abono la orden queda totalmente pagada."; hint.style.color = ""; btnConfirmar.disabled = false; }
-    }
-    inpMonto.addEventListener("input", actualizarHint);
-    actualizarHint();
+    // El recargo Cashea no aplica aquí (ya se fijó, si correspondía, en el
+    // pago original de la orden — un abono posterior no recalcula nada de
+    // eso, igual que antes de la Súper Caja). Lo que SÍ cambia respecto a
+    // antes: ya no se rechaza un abono que exceda el saldo — si el cliente
+    // entrega más de lo que debe (ej. paga con un billete grande), se
+    // registra como abono solo el saldo y el resto queda como vuelto a
+    // entregar (ver obtenerResultado().vueltoBase), tal como funciona una
+    // caja de verdad.
+    var pagoMulti = U.wirePagoMultiMoneda("ab", {
+      tenant: tenant,
+      metodosHtml: opcionesMetodoPagoHtml(tenant),
+      montoObjetivoBase: function () { return saldo; },
+      pctRecargoCashea: 0,
+      montoInicial: saldo,
+      fmtMonto: function (n) { return fmtMoneda(n) + fmtMonedaEquiv(tenant, n); },
+      onChange: function (info) { btnConfirmar.disabled = !info || info.recibidoBase <= 0; }
+    });
     btnConfirmar.addEventListener("click", async function () {
       var session = BIO_AUTH.getSession();
-      var monto = U.parseMonto(inpMonto.value);
-      if (monto <= 0 || monto > saldo + 0.009) return;
-      var metodoPago = wrap.querySelector("#ab-metodo").value;
+      var resultado = pagoMulti.obtenerResultado();
+      var monto = resultado.montoAplicadoBase;
+      if (monto <= 0) return;
+      var metodoPago = resultado.metodoPago;
       var fecha = new Date().toISOString();
       order.abonos = order.abonos || [];
-      order.abonos.push({ id: S.uid("abono"), fecha: fecha, monto: monto, metodoPago: metodoPago, confirmadoPor: session.nombre });
+      order.abonos.push({ id: S.uid("abono"), fecha: fecha, monto: monto, metodoPago: metodoPago, confirmadoPor: session.nombre, detalleMultiMoneda: resultado.detalle });
       S.saveOrder(order);
       var nuevoSaldo = C.saldoPendienteOrden(order);
       S.addAudit(order.tenantId, session.nombre, session.rol, "AGREGAR_ABONO_ORDEN", "orden", order.id,
@@ -2334,5 +2309,5 @@
   // acceso del rol "cajero" — ver router.js) pueda cobrar una orden sin
   // duplicar toda la lógica de recibos/facturas/Cashea/convenios que ya
   // vive aquí — "ordenes" tampoco está permitida para ese rol.
-  window.BIO_ORDER_PAGOS = { abrirReciboOrden: abrirReciboOrden, abrirAgregarAbono: abrirAgregarAbono };
+  window.BIO_ORDER_PAGOS = { abrirReciboOrden: abrirReciboOrden, abrirAgregarAbono: abrirAgregarAbono, opcionesMetodoPagoHtml: opcionesMetodoPagoHtml };
 })();
