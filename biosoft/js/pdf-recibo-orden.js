@@ -24,6 +24,29 @@
     hex = (hex || "#f97316").replace("#", "");
     return [parseInt(hex.substring(0, 2), 16), parseInt(hex.substring(2, 4), 16), parseInt(hex.substring(4, 6), 16)];
   }
+
+  // Mismo generador de QR que pdf-codigo-consulta.js (duplicado a propósito,
+  // igual que hexToRgb/fmtMoneda — cada PDF de BIOsoft vive independiente,
+  // sin depender de que otro archivo haya cargado antes).
+  function buildQrDataUrl(texto, sizePx) {
+    if (!window.qrcode) return null;
+    var qr = window.qrcode(0, "M");
+    qr.addData(texto);
+    qr.make();
+    var count = qr.getModuleCount();
+    var canvas = document.createElement("canvas");
+    canvas.width = sizePx; canvas.height = sizePx;
+    var ctx = canvas.getContext("2d");
+    var cell = sizePx / count;
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, sizePx, sizePx);
+    ctx.fillStyle = "#0f172a";
+    for (var r = 0; r < count; r++) {
+      for (var c = 0; c < count; c++) {
+        if (qr.isDark(r, c)) ctx.fillRect(Math.round(c * cell), Math.round(r * cell), Math.ceil(cell), Math.ceil(cell));
+      }
+    }
+    return canvas.toDataURL("image/png");
+  }
   // Con decimales cuando el precio los tiene (típico en dólares, ej.
   // "$4,50") pero sin ",00" de sobra en precios redondos.
   function fmtMoneda(n) {
@@ -385,25 +408,49 @@
     // ---- Consulta de resultados en línea (Página Web real del laboratorio,
     // ver "Página Web" en Configuración) — solo aparece si esta orden
     // generó código (tenant.paginaWeb.activo al momento de crearla, ver
-    // views-orders.js). Recuadro aparte, bien visible, con el paso a paso
-    // para que el paciente nunca tenga que llamar a preguntar "¿ya están
-    // mis resultados?".
+    // views-orders.js). Recuadro grande, con QR y el código en letras
+    // grandes — igual de "premium" que el documento aparte de Código de
+    // Consulta (ver pdf-codigo-consulta.js), para que el laboratorio ya no
+    // tenga que imprimir/enviar dos documentos distintos: con este recibo
+    // solo, el paciente ya tiene todo lo que necesita para ver sus
+    // resultados él mismo, sin llamar.
     if (order.codigoConsulta) {
       var externaSitio = tenant.paginaWeb && tenant.paginaWeb.urlExterna ? tenant.paginaWeb.urlExterna.trim() : "";
       var dominioSitio = tenant.paginaWeb && tenant.paginaWeb.dominio ? tenant.paginaWeb.dominio.trim().replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
       var urlSitio = externaSitio ? externaSitio.replace(/^https?:\/\//i, "") : (dominioSitio ? dominioSitio : "bioauditoria.com/biosoft/sitio-web.html?t=" + tenant.id);
-      var cardRW = 300, cardRH = 70, cardRX = margin, cardRY = y;
-      doc.setFillColor(255, 247, 237); doc.setDrawColor(rgb[0], rgb[1], rgb[2]); doc.setLineWidth(1.1);
-      doc.roundedRect(cardRX, cardRY, cardRW, cardRH, 6, 6, "FD");
-      doc.setFont("helvetica", "bold"); doc.setFontSize(8.5); doc.setTextColor(rgb[0], rgb[1], rgb[2]);
-      doc.text("🔐 CONSULTA TUS RESULTADOS EN LÍNEA", cardRX + 14, cardRY + 16);
-      doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(60, 60, 60);
-      doc.text("Ingresa a " + urlSitio, cardRX + 14, cardRY + 31);
-      doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(40, 40, 40);
-      doc.text("Documento: " + (pac ? pac.numeroDocumento : "—") + "   ·   Código: " + order.codigoConsulta, cardRX + 14, cardRY + 46);
-      doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(120, 120, 120);
-      doc.text("Disponibles apenas tu laboratorio valide tus resultados.", cardRX + 14, cardRY + 60);
-      y = cardRY + cardRH + 18;
+      var urlCompleta = "https://" + urlSitio;
+      var qrLado = 76;
+      var cardRW = pageW - margin * 2, cardRH = 112, cardRX = margin, cardRY = y;
+      doc.setFillColor(255, 251, 243); doc.setDrawColor(rgb[0], rgb[1], rgb[2]); doc.setLineWidth(1.4);
+      doc.roundedRect(cardRX, cardRY, cardRW, cardRH, 10, 10, "FD");
+
+      var anchoTexto = cardRW - qrLado - 56;
+      doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(rgb[0], rgb[1], rgb[2]);
+      doc.text("🔐 CONSULTA TUS RESULTADOS EN LÍNEA", cardRX + 16, cardRY + 20);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(100, 100, 100);
+      doc.text("Escanea el código QR, o ingresa a " + urlSitio + " con tu documento y este código:", cardRX + 16, cardRY + 33, { maxWidth: anchoTexto });
+
+      // Caja del código, en letras grandes y espaciadas (mismo lenguaje
+      // visual que el documento aparte de Código de Consulta).
+      var codigo = String(order.codigoConsulta);
+      var codBoxW = anchoTexto, codBoxH = 36, codBoxX = cardRX + 16, codBoxY = cardRY + 42;
+      doc.setFillColor(255, 255, 255); doc.setDrawColor(rgb[0], rgb[1], rgb[2]); doc.setLineWidth(1);
+      doc.roundedRect(codBoxX, codBoxY, codBoxW, codBoxH, 7, 7, "FD");
+      doc.setFont("helvetica", "bold"); doc.setFontSize(19); doc.setTextColor(rgb[0], rgb[1], rgb[2]);
+      doc.text(codigo.split("").join(" "), codBoxX + codBoxW / 2, codBoxY + codBoxH / 2 + 6, { align: "center" });
+
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(100, 100, 100);
+      doc.text("Documento: " + (pac ? pac.numeroDocumento : "—") + "   ·   Disponible apenas tu laboratorio valide tus resultados.",
+        codBoxX, cardRY + cardRH - 14, { maxWidth: anchoTexto });
+
+      var qrDataUrl = buildQrDataUrl(urlCompleta, 200);
+      var qrX = cardRX + cardRW - qrLado - 16, qrY = cardRY + (cardRH - qrLado) / 2;
+      if (qrDataUrl) {
+        doc.addImage(qrDataUrl, "PNG", qrX, qrY, qrLado, qrLado);
+        doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.8);
+        doc.rect(qrX - 2, qrY - 2, qrLado + 4, qrLado + 4);
+      }
+      y = cardRY + cardRH + 20;
     }
 
     // ---- Insignia de estado ---------------------------------------------
