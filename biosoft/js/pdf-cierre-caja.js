@@ -101,6 +101,40 @@
     return doc.lastAutoTable.finalY + 14;
   }
 
+  /* Tabla del arqueo final — "con cuánto quedó la caja", moneda por
+     moneda: lo esperado (según lo recibido en el turno), lo que el
+     cajero contó físicamente, y la diferencia. Solo se incluye cuando
+     el cierre viene con ese dato (ver views-caja.js -> abrirModalCierre);
+     el reporte de "Cierre de Caja" de Reportes Administrativos, que
+     cubre un rango de fechas libre y no un turno puntual, no lo trae. */
+  function tablaArqueo(doc, y, margin, pageW, rgb, arqueo) {
+    var monedas = Object.keys(arqueo.porMoneda || {});
+    if (!monedas.length) return y;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(30, 30, 30);
+    doc.text("ARQUEO AL CIERRE", margin, y);
+    y += 12;
+    doc.autoTable({
+      startY: y, margin: { left: margin, right: margin },
+      head: [["Moneda", "Esperado", "Contado", "Diferencia"]],
+      body: monedas.map(function (m) {
+        var d = arqueo.porMoneda[m];
+        var dif = d.diferencia || 0;
+        var texto = Math.abs(dif) < 0.01 ? "Cuadra" : (dif > 0 ? "Sobrante " + fmtMoneda(dif) : "Faltante " + fmtMoneda(Math.abs(dif)));
+        return [m, fmtMoneda(d.esperado), fmtMoneda(d.contado), texto];
+      }),
+      theme: "grid", styles: { fontSize: 8, cellPadding: 4 },
+      headStyles: { fillColor: [240, 244, 247], textColor: 40, fontStyle: "bold" },
+      columnStyles: { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right", fontStyle: "bold", textColor: rgb } }
+    });
+    y = doc.lastAutoTable.finalY + 10;
+    if (arqueo.observaciones) {
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(90, 90, 90);
+      doc.text("Observaciones: " + arqueo.observaciones, margin, y, { maxWidth: pageW - margin * 2 });
+      y += 16;
+    }
+    return y + 10;
+  }
+
   function tablaDetalle(doc, y, margin, pageW, filasMoneda) {
     doc.autoTable({
       startY: y, margin: { left: margin, right: margin },
@@ -119,7 +153,7 @@
      convenio, sin copago, no entra aquí porque ese día no entró nada a
      caja). monedaFiltro (opcional): si el reporte ya viene restringido a
      una sola moneda, se muestra en el subtítulo. */
-  function buildCierreCajaPDF(filas, tenant, desde, hasta, monedaFiltro) {
+  function buildCierreCajaPDF(filas, tenant, desde, hasta, monedaFiltro, arqueo) {
     var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
     var doc = new jsPDFCtor({ unit: "pt", format: "letter" });
     var ctx = encabezado(doc, tenant, "CIERRE DE CAJA" + (monedaFiltro ? " — " + monedaFiltro : ""));
@@ -128,6 +162,8 @@
     doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(60, 60, 60);
     doc.text("Periodo: " + fmtFecha(desde) + " — " + fmtFecha(hasta) + "   ·   Solo pagos con dinero recibido (no incluye cargos 100% a crédito de convenio)", margin, y, { maxWidth: pageW - margin * 2 });
     y += 22;
+
+    if (arqueo) y = tablaArqueo(doc, y, margin, pageW, rgb, arqueo);
 
     if (!filas.length) {
       doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(120, 120, 120);

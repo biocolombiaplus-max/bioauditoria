@@ -23,6 +23,15 @@
     var dec = Math.round(n) === n ? 0 : 2;
     return "$" + n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
   }
+  // Para montos en una moneda específica (no necesariamente la base del
+  // laboratorio) — se antepone el código de la moneda en vez de "$", para
+  // no sugerir que todo está en la moneda base cuando se mezclan varias
+  // (ej. "USD 65.00", "VES 2.340,00").
+  function fmtEnMoneda(codigo, n) {
+    n = n || 0;
+    return (codigo || "") + " " + n.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function round2(n) { return Math.round((n || 0) * 100) / 100; }
   var METODO_PAGO_LABEL = window.BIO_PDF_RECIBO_ORDEN ? window.BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL : {};
 
   window.BIO_VIEWS.caja = function (root) {
@@ -41,10 +50,47 @@
       return C.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false; });
     }
 
+    function monedaObj(codigo) {
+      if (codigo === C.monedaBaseLabel(tenant)) return { codigo: codigo, tasa: 1 };
+      return C.monedasCajaEfectivas(tenant).filter(function (m) { return m.codigo === codigo; })[0] ||
+        (tenant.monedaAdicional && tenant.monedaAdicional.codigo === codigo ? tenant.monedaAdicional : null);
+    }
+
+    // Separa un abono en sus líneas por moneda/método (ver
+    // abono.detalleMultiMoneda, que guarda la Súper Caja — ui.js) para
+    // poder mostrar "cuánto se recibió en cada moneda", no solo el total
+    // ya convertido. Un abono viejo (de antes de la Súper Caja) no tiene
+    // detalle — se trata como una sola línea en la moneda base.
+    // Si el cliente pagó de más y le dieron vuelto (abono.monto, lo que de
+    // verdad quedó aplicado a la orden, es MENOR a lo recibido), cada línea
+    // se escala proporcionalmente para que la suma siga cuadrando exacto
+    // con abono.monto — el vuelto no se registra en qué moneda se devolvió,
+    // así que no hay forma de restarlo de una moneda en particular.
+    function lineasAbono(abono) {
+      var detalle = (abono.detalleMultiMoneda && abono.detalleMultiMoneda.length)
+        ? abono.detalleMultiMoneda
+        : [{ moneda: C.monedaBaseLabel(tenant), metodoPago: abono.metodoPago, monto: abono.monto, montoBase: abono.monto }];
+      var recibidoTotalBase = detalle.reduce(function (a, d) { return a + (d.montoBase != null ? d.montoBase : d.monto || 0); }, 0);
+      var factor = (recibidoTotalBase > 0 && (abono.monto || 0) < recibidoTotalBase - 0.009) ? (abono.monto / recibidoTotalBase) : 1;
+      return detalle.map(function (d) {
+        var base = d.montoBase != null ? d.montoBase : (d.monto || 0);
+        return {
+          moneda: d.moneda || C.monedaBaseLabel(tenant),
+          metodoPago: d.metodoPago || abono.metodoPago,
+          monto: round2((d.monto || 0) * factor),
+          montoBase: round2(base * factor)
+        };
+      }).filter(function (l) { return l.montoBase > 0.009; });
+    }
+
     // Todos los pagos (abonos) realmente recibidos en órdenes de esta sede
     // entre "desde" y "hasta" (ISO completos) — la MISMA fuente de verdad
     // que ya usa "Cierre de Caja" en Reportes Administrativos (ver
-    // views-reports.js), aquí acotada a la ventana exacta de un turno.
+    // views-reports.js), aquí acotada a la ventana exacta de un turno. Una
+    // fila por cada línea de moneda/método (un solo abono mixto, ej. 1 USD
+    // + 100 COP + 200 Bs, genera 3 filas), con "monto" en SU moneda
+    // original y "montoBase" ya convertido a la moneda base del
+    // laboratorio (esta última es la que cuadra la caja).
     function pagosOrdenesEnVentana(desde, hasta) {
       var filas = [];
       var ordenes = BIO_AUTH.filtrarPorSedeActual(S.listOrders(tenant.id));
@@ -53,11 +99,14 @@
         (o.abonos || []).forEach(function (abono) {
           if (abono.fecha < desde || (hasta && abono.fecha > hasta)) return;
           var pac = S.getPatient(o.patientId);
-          filas.push({
-            numeroOrden: o.numeroOrden, fecha: abono.fecha, paciente: pac ? U.nombreCompleto(pac) : "—",
-            metodoPago: METODO_PAGO_LABEL[abono.metodoPago] || abono.metodoPago || "—",
-            moneda: o.monedaPago ? C.monedaPagoLabel(o.monedaPago) : C.monedaBaseLabel(tenant),
-            monto: abono.monto
+          lineasAbono(abono).forEach(function (linea) {
+            filas.push({
+              numeroOrden: o.numeroOrden, fecha: abono.fecha, paciente: pac ? U.nombreCompleto(pac) : "—",
+              metodoPago: METODO_PAGO_LABEL[linea.metodoPago] || linea.metodoPago || "—",
+              moneda: linea.moneda,
+              monto: linea.monto,
+              montoBase: linea.montoBase
+            });
           });
         });
       });
@@ -66,14 +115,37 @@
 
     function resumenTurno(turno) {
       var filas = pagosOrdenesEnVentana(turno.fechaApertura, turno.fechaCierre || new Date().toISOString());
-      var porMetodo = {};
-      filas.forEach(function (f) { porMetodo[f.metodoPago] = (porMetodo[f.metodoPago] || 0) + f.monto; });
-      var efectivoOrdenes = 0;
-      Object.keys(porMetodo).forEach(function (m) { if (m === (METODO_PAGO_LABEL.efectivo || "Efectivo")) efectivoOrdenes = porMetodo[m]; });
+      var porMetodo = {}, porMoneda = {}, efectivoPorMoneda = {};
+      var etqEfectivo = METODO_PAGO_LABEL.efectivo || "Efectivo";
+      filas.forEach(function (f) {
+        porMetodo[f.metodoPago] = (porMetodo[f.metodoPago] || 0) + f.montoBase;
+        porMoneda[f.moneda] = (porMoneda[f.moneda] || 0) + f.monto;
+        if (f.metodoPago === etqEfectivo) efectivoPorMoneda[f.moneda] = (efectivoPorMoneda[f.moneda] || 0) + f.monto;
+      });
+      var efectivoOrdenes = porMetodo[etqEfectivo] || 0;
       var ingresosManual = 0, egresosManual = 0;
       (turno.movimientos || []).forEach(function (m) { if (m.tipo === "ingreso") ingresosManual += m.monto; else egresosManual += m.monto; });
       var esperado = (turno.baseInicial || 0) + efectivoOrdenes + ingresosManual - egresosManual;
-      return { filas: filas, porMetodo: porMetodo, efectivoOrdenes: efectivoOrdenes, ingresosManual: ingresosManual, egresosManual: egresosManual, esperado: esperado };
+      // Monedas en las que puede haber quedado efectivo físico en la caja:
+      // siempre la moneda base del laboratorio (aunque todavía no se haya
+      // recibido nada en ella — ahí vive la base inicial), más cualquier
+      // otra moneda en la que sí se recibió efectivo este turno. El fondo
+      // inicial y los movimientos manuales siempre se registran en la
+      // moneda base (no hay selector de moneda para ellos), así que solo
+      // entran en el "esperado" de la moneda base.
+      var monedaBase = C.monedaBaseLabel(tenant);
+      var monedasEfectivo = [monedaBase].concat(Object.keys(efectivoPorMoneda).filter(function (m) { return m !== monedaBase; }));
+      var esperadoPorMoneda = {};
+      monedasEfectivo.forEach(function (m) {
+        esperadoPorMoneda[m] = (m === monedaBase)
+          ? (turno.baseInicial || 0) + (efectivoPorMoneda[m] || 0) + ingresosManual - egresosManual
+          : (efectivoPorMoneda[m] || 0);
+      });
+      return {
+        filas: filas, porMetodo: porMetodo, porMoneda: porMoneda, efectivoPorMoneda: efectivoPorMoneda,
+        monedasEfectivo: monedasEfectivo, esperadoPorMoneda: esperadoPorMoneda,
+        efectivoOrdenes: efectivoOrdenes, ingresosManual: ingresosManual, egresosManual: egresosManual, esperado: esperado
+      };
     }
 
     function ordenesConCobroPendiente() {
@@ -130,6 +202,7 @@
         kpi(fmtMoneda(r.ingresosManual - r.egresosManual), "Movimientos Manuales (neto)", equivTexto(r.ingresosManual - r.egresosManual)) +
         kpi(fmtMoneda(r.esperado), "Esperado en Caja Ahora", equivTexto(r.esperado)) +
         "</div>" +
+        htmlChipsMoneda(r) +
         (Object.keys(r.porMetodo).length ? '<p class="text-muted" style="margin:0 0 14px;font-size:12.5px">Recibido en el turno por método: ' +
           Object.keys(r.porMetodo).map(function (m) { return "<b>" + U.esc(m) + "</b> " + fmtMoneda(r.porMetodo[m]); }).join("   ·   ") + "</p>" : "") +
         '<div class="flex gap-2 wrap" style="margin-bottom:18px">' +
@@ -163,6 +236,24 @@
       return C.fmtMonedaAdicional(tenant, n || 0);
     }
 
+    // Tarjetas "muy pro" con lo recibido en CADA moneda durante el turno
+    // (todos los métodos juntos) — solo aparecen si de verdad se usó más
+    // de una moneda; un laboratorio con una sola moneda sigue viendo la
+    // pantalla de siempre, sin nada nuevo que le estorbe.
+    function htmlChipsMoneda(r) {
+      var monedas = Object.keys(r.porMoneda);
+      if (monedas.length <= 1) return "";
+      monedas.sort();
+      return '<div class="flex gap-2 wrap" style="margin:0 0 14px">' +
+        monedas.map(function (m) {
+          return '<div style="background:linear-gradient(135deg,var(--surface-2),var(--surface));border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:10px 16px;min-width:130px">' +
+            '<div class="text-muted" style="font-size:10.5px;letter-spacing:.04em;text-transform:uppercase">' + U.esc(m) + " recibidos</div>" +
+            '<div style="font-weight:800;font-size:16px;margin-top:2px">' + fmtEnMoneda(m, r.porMoneda[m]) + "</div>" +
+            "</div>";
+        }).join("") +
+        "</div>";
+    }
+
     function htmlCobrosPendientes() {
       var ordenes = ordenesConCobroPendiente();
       return '<div class="card"><div class="card-header"><h3 class="card-title">Cobros Pendientes (' + ordenes.length + ")</h3></div>" +
@@ -184,8 +275,8 @@
     function htmlHistorial() {
       var turnos = S.caja.listTurnos(tenant.id, sedeId).filter(function (t) { return t.estado === "cerrada"; }).slice(0, 20);
       return '<div class="card"><div class="card-header"><h3 class="card-title">Historial de Cierres</h3></div>' +
-        '<div class="table-wrap"><table><thead><tr><th>Apertura</th><th>Cierre</th><th>Abierta/Cerrada por</th><th>Esperado</th><th>Contado</th><th>Diferencia</th></tr></thead><tbody>' +
-        (turnos.length ? turnos.map(rowHistorial).join("") : '<tr><td colspan="6" class="text-muted">Todavía no hay ningún cierre de caja registrado.</td></tr>') +
+        '<div class="table-wrap"><table><thead><tr><th>Apertura</th><th>Cierre</th><th>Abierta/Cerrada por</th><th>Esperado</th><th>Contado</th><th>Diferencia</th><th>Por Moneda</th></tr></thead><tbody>' +
+        (turnos.length ? turnos.map(rowHistorial).join("") : '<tr><td colspan="7" class="text-muted">Todavía no hay ningún cierre de caja registrado.</td></tr>') +
         "</tbody></table></div></div>";
     }
 
@@ -194,9 +285,18 @@
       var badge = Math.abs(dif) < 0.01 ? '<span class="badge badge-validado">Cuadrada</span>'
         : dif > 0 ? '<span class="badge badge-preliminar">Sobrante ' + fmtMoneda(dif) + "</span>"
         : '<span class="badge badge-pendiente">Faltante ' + fmtMoneda(Math.abs(dif)) + "</span>";
+      var monedas = t.desglosePorMoneda ? Object.keys(t.desglosePorMoneda) : [];
+      var porMoneda = monedas.length > 1
+        ? monedas.map(function (m) {
+            var d = t.desglosePorMoneda[m];
+            var dm = d.diferencia || 0;
+            var color = Math.abs(dm) < 0.01 ? "var(--success,#0b8a4a)" : (dm > 0 ? "var(--warning,#c97d0d)" : "var(--danger,#b91c1c)");
+            return '<div style="font-size:11px"><b>' + U.esc(m) + "</b> " + fmtEnMoneda(m, d.contado) + ' <span style="color:' + color + '">(' + (dm >= 0 ? "+" : "") + round2(dm) + ")</span></div>";
+          }).join("")
+        : '<span class="text-muted" style="font-size:12px">—</span>';
       return "<tr><td>" + new Date(t.fechaApertura).toLocaleString("es-CO") + "</td><td>" + new Date(t.fechaCierre).toLocaleString("es-CO") + "</td>" +
         "<td>" + U.esc(t.abiertoPor) + " / " + U.esc(t.cerradoPor) + "</td>" +
-        "<td>" + fmtMoneda(t.montoEsperadoEfectivo) + "</td><td>" + fmtMoneda(t.montoContado) + "</td><td>" + badge + "</td></tr>";
+        "<td>" + fmtMoneda(t.montoEsperadoEfectivo) + "</td><td>" + fmtMoneda(t.montoContado) + "</td><td>" + badge + "</td><td>" + porMoneda + "</td></tr>";
     }
 
     function wireEvents(turno) {
@@ -312,6 +412,28 @@
 
     function abrirModalCierre(turno) {
       var r = resumenTurno(turno);
+      var monedaBase = C.monedaBaseLabel(tenant);
+      var multiMoneda = r.monedasEfectivo.length > 1;
+
+      function enBase(moneda, monto) {
+        if (moneda === monedaBase) return monto || 0;
+        var mo = monedaObj(moneda);
+        var v = mo ? C.convertirMonedaCajaABase(tenant, mo, monto || 0) : null;
+        return v === null || isNaN(v) ? 0 : v;
+      }
+
+      var filasContadoHtml = multiMoneda
+        ? '<h4 style="margin:4px 0 6px">Conteo físico por moneda</h4>' +
+          '<p class="text-muted" style="margin:0 0 10px;font-size:12px">Se recibió efectivo en más de una moneda este turno — cuenta cada una por separado y el sistema calcula la diferencia total en ' + U.esc(monedaBase) + " con la tasa del día.</p>" +
+          r.monedasEfectivo.map(function (m) {
+            return '<div class="flex gap-2 wrap" style="align-items:end;margin-bottom:8px">' +
+              '<div class="field" style="flex:1 1 220px;margin-bottom:0"><label>Contado en <b>' + U.esc(m) + '</b> <span class="text-muted">(esperado ' + fmtEnMoneda(m, r.esperadoPorMoneda[m]) + ")</span></label>" +
+              '<input type="text" inputmode="decimal" data-ci-moneda="' + U.esc(m) + '" value="' + round2(r.esperadoPorMoneda[m]) + '"/></div>' +
+              '<div class="text-muted" style="font-size:12.5px;padding-bottom:9px;min-width:160px;font-weight:700" data-ci-dif-moneda="' + U.esc(m) + '"></div>' +
+              "</div>";
+          }).join("")
+        : '<div class="field"><label>Monto Contado en Efectivo (conteo físico)</label><input type="text" inputmode="decimal" data-ci-moneda="' + U.esc(monedaBase) + '" value="' + round2(r.esperado) + '"/></div>';
+
       var wrap = U.openModal(
         '<h3 class="modal-title">Cerrar Caja — Arqueo</h3>' +
         '<div class="table-wrap" style="margin-bottom:12px"><table><tbody>' +
@@ -319,39 +441,72 @@
         "<tr><td>+ Efectivo recibido en órdenes</td><td style='text-align:right'>" + fmtMoneda(r.efectivoOrdenes) + "</td></tr>" +
         "<tr><td>+ Ingresos manuales</td><td style='text-align:right'>" + fmtMoneda(r.ingresosManual) + "</td></tr>" +
         "<tr><td>− Egresos manuales</td><td style='text-align:right'>" + fmtMoneda(r.egresosManual) + "</td></tr>" +
-        "<tr style='font-weight:700'><td>= Esperado en Efectivo</td><td style='text-align:right'>" + fmtMoneda(r.esperado) + "</td></tr>" +
+        "<tr style='font-weight:700'><td>= Esperado en Efectivo" + (multiMoneda ? " (equivalente en " + U.esc(monedaBase) + ")" : "") + "</td><td style='text-align:right'>" + fmtMoneda(r.esperado) + "</td></tr>" +
         "</tbody></table></div>" +
         (Object.keys(r.porMetodo).length ? '<p class="text-muted" style="margin:0 0 12px;font-size:12.5px">Recibido por otros métodos (no afecta el efectivo): ' +
           Object.keys(r.porMetodo).filter(function (m) { return m !== (METODO_PAGO_LABEL.efectivo || "Efectivo"); }).map(function (m) { return "<b>" + U.esc(m) + "</b> " + fmtMoneda(r.porMetodo[m]); }).join("   ·   ") + "</p>" : "") +
-        '<div class="field"><label>Monto Contado en Efectivo (conteo físico)</label><input type="text" inputmode="decimal" id="ci-contado" value="' + r.esperado + '"/></div>' +
-        '<p id="ci-diferencia" class="text-muted" style="margin:-6px 0 10px;font-weight:700"></p>' +
+        filasContadoHtml +
+        '<p id="ci-diferencia" class="text-muted" style="margin:8px 0 10px;font-weight:700"></p>' +
         '<div class="field"><label>Observaciones (opcional)</label><textarea id="ci-observaciones" rows="2" placeholder="Ej. Faltante por vuelto mal dado en la mañana"></textarea></div>' +
         '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="ci-confirmar">Cerrar Caja y Descargar PDF</button></div>',
         { lg: true }
       );
-      var inpContado = wrap.querySelector("#ci-contado");
+      var inputsMoneda = wrap.querySelectorAll("[data-ci-moneda]");
       var elDif = wrap.querySelector("#ci-diferencia");
-      function actualizarDiferencia() {
-        var contado = U.parseMonto(inpContado.value) || 0;
-        var dif = Math.round((contado - r.esperado) * 100) / 100;
-        if (Math.abs(dif) < 0.01) { elDif.textContent = "La caja cuadra exacto."; elDif.style.color = "var(--success, #0b8a4a)"; }
-        else if (dif > 0) { elDif.textContent = "Sobrante de " + fmtMoneda(dif) + "."; elDif.style.color = "var(--warning, #c97d0d)"; }
-        else { elDif.textContent = "Faltante de " + fmtMoneda(Math.abs(dif)) + "."; elDif.style.color = "var(--danger, #b91c1c)"; }
+
+      function leerContados() {
+        var contados = {};
+        inputsMoneda.forEach(function (inp) { contados[inp.dataset.ciMoneda] = U.parseMonto(inp.value) || 0; });
+        return contados;
       }
-      inpContado.addEventListener("input", actualizarDiferencia);
+      function actualizarDiferencia() {
+        var contados = leerContados();
+        var totalDifBase = 0;
+        r.monedasEfectivo.forEach(function (m) {
+          var contado = contados[m] || 0;
+          var esperadoM = r.esperadoPorMoneda[m] || 0;
+          var dif = round2(contado - esperadoM);
+          totalDifBase += enBase(m, dif);
+          if (multiMoneda) {
+            var elLinea = wrap.querySelector('[data-ci-dif-moneda="' + m + '"]');
+            if (elLinea) {
+              if (Math.abs(dif) < 0.01) { elLinea.textContent = "Cuadra exacto."; elLinea.style.color = "var(--success, #0b8a4a)"; }
+              else if (dif > 0) { elLinea.textContent = "Sobrante de " + fmtEnMoneda(m, dif); elLinea.style.color = "var(--warning, #c97d0d)"; }
+              else { elLinea.textContent = "Faltante de " + fmtEnMoneda(m, Math.abs(dif)); elLinea.style.color = "var(--danger, #b91c1c)"; }
+            }
+          }
+        });
+        totalDifBase = round2(totalDifBase);
+        var prefijo = multiMoneda ? "Diferencia total (equivalente en " + monedaBase + "): " : "";
+        if (Math.abs(totalDifBase) < 0.01) { elDif.textContent = prefijo + "La caja cuadra exacto."; elDif.style.color = "var(--success, #0b8a4a)"; }
+        else if (totalDifBase > 0) { elDif.textContent = prefijo + "Sobrante de " + fmtMoneda(totalDifBase) + "."; elDif.style.color = "var(--warning, #c97d0d)"; }
+        else { elDif.textContent = prefijo + "Faltante de " + fmtMoneda(Math.abs(totalDifBase)) + "."; elDif.style.color = "var(--danger, #b91c1c)"; }
+        return totalDifBase;
+      }
+      inputsMoneda.forEach(function (inp) { inp.addEventListener("input", actualizarDiferencia); });
       actualizarDiferencia();
 
       wrap.querySelector("#ci-confirmar").addEventListener("click", function () {
-        var contado = U.parseMonto(inpContado.value) || 0;
+        var contados = leerContados();
         var observaciones = wrap.querySelector("#ci-observaciones").value.trim();
+        var desglosePorMoneda = {};
+        var montoContadoBaseTotal = 0;
+        r.monedasEfectivo.forEach(function (m) {
+          var contado = contados[m] || 0;
+          var esperadoM = r.esperadoPorMoneda[m] || 0;
+          desglosePorMoneda[m] = { esperado: round2(esperadoM), contado: round2(contado), diferencia: round2(contado - esperadoM) };
+          montoContadoBaseTotal += enBase(m, contado);
+        });
+        montoContadoBaseTotal = round2(montoContadoBaseTotal);
         var cerrado = S.caja.cerrarTurno(turno.id, {
-          usuario: session.nombre, usuarioId: session.userId || session.id, montoContado: contado,
-          montoEsperadoEfectivo: r.esperado, desglosePorMetodoPago: r.porMetodo, observaciones: observaciones
+          usuario: session.nombre, usuarioId: session.userId || session.id, montoContado: montoContadoBaseTotal,
+          montoEsperadoEfectivo: r.esperado, desglosePorMetodoPago: r.porMetodo, desglosePorMoneda: desglosePorMoneda, observaciones: observaciones
         });
         if (!cerrado) { U.toast("No se pudo cerrar la caja — intenta de nuevo.", "error"); return; }
         S.addAudit(session.tenantId, session.nombre, session.rol, "CERRAR_CAJA", "caja", turno.id,
-          "Cerró la caja — esperado " + fmtMoneda(r.esperado) + ", contado " + fmtMoneda(contado) + (cerrado.diferencia ? ", diferencia " + fmtMoneda(cerrado.diferencia) : ", sin diferencia") + ".");
-        var bytes = window.BIO_PDF_CIERRE_CAJA.buildCierreCajaPDF(r.filas, tenant, turno.fechaApertura, turno.fechaCierre);
+          "Cerró la caja — esperado " + fmtMoneda(r.esperado) + ", contado " + fmtMoneda(montoContadoBaseTotal) + (cerrado.diferencia ? ", diferencia " + fmtMoneda(cerrado.diferencia) : ", sin diferencia") + ".");
+        var bytes = window.BIO_PDF_CIERRE_CAJA.buildCierreCajaPDF(r.filas, tenant, turno.fechaApertura, turno.fechaCierre, null,
+          { baseInicial: turno.baseInicial, porMoneda: desglosePorMoneda, observaciones: observaciones });
         U.downloadBytes(bytes, "Cierre_Caja_" + new Date(turno.fechaCierre).toISOString().slice(0, 10) + ".pdf");
         U.closeModal(wrap);
         U.toast("Caja cerrada.", "success");

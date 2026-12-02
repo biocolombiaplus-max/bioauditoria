@@ -439,6 +439,7 @@
         '<button class="btn btn-primary btn-sm" id="btn-nuevo-examen">' + U.icon("plus") + " Agregar Examen Nuevo</button>" +
         "</div></div>" +
         '<p class="text-muted" style="margin-top:0">Cada laboratorio puede usar equipos o metodologías distintas, por lo que los valores normales pueden variar. Ajusta aquí los rangos de tu laboratorio sin afectar el catálogo general de BIOsoft; los cambios se aplican de inmediato en la captura de resultados y en los informes. Elige una sección específica para poder ordenar tus exámenes como los trabajas normalmente. Si tu laboratorio procesa una prueba que el catálogo no trae, agrégala con "Agregar Examen Nuevo", o súbelas todas de una vez con "Subir Excel de Exámenes" si son muchas — el catálogo de fábrica de BIOsoft sigue intacto, tus exámenes propios aparecen aparte, con una insignia "📊 Excel" para los que vinieron de tu archivo.</p>' +
+        bannerModoCatalogoHtml(tenant) +
         bannerDuplicadosHtml(tenant) +
         '<div class="flex gap-2 wrap" style="margin-bottom:14px">' +
         '<input id="cat-busqueda" placeholder="Buscar examen por nombre o código CUPS…" style="max-width:320px" value="' + U.esc(busqueda) + '"/>' +
@@ -469,7 +470,40 @@
       root.querySelectorAll(".link-duplicado-examen").forEach(function (b) {
         b.addEventListener("click", function () { filtroSeccion = "todas"; busqueda = b.dataset.nombre; build(); });
       });
+      var btnToggleCatalogo = document.getElementById("btn-toggle-catalogo-solo-propios");
+      if (btnToggleCatalogo) btnToggleCatalogo.addEventListener("click", function () {
+        var activar = !tenant.catalogoSoloPropios;
+        if (activar && !confirm('¿Mostrar en tu laboratorio SOLO tus exámenes propios (creados a mano o subidos por Excel) y ocultar todo el catálogo de fábrica de BIOsoft en órdenes/cotizaciones nuevas? No se borra nada — puedes volver a "Mostrar todo" cuando quieras, de inmediato.')) return;
+        tenant.catalogoSoloPropios = activar;
+        S.updateTenant(tenant.id, { catalogoSoloPropios: activar });
+        S.addAudit(session.tenantId, session.nombre, session.rol, activar ? "CATALOGO_SOLO_PROPIOS_ON" : "CATALOGO_SOLO_PROPIOS_OFF", "catalogo", tenant.id,
+          activar ? "Activó mostrar solo el catálogo propio/Excel (ocultó el catálogo de fábrica)." : "Volvió a mostrar el catálogo de fábrica completo.");
+        U.toast(activar ? "Ahora solo se ofrece tu catálogo propio/Excel." : "El catálogo de fábrica está disponible de nuevo.", "success");
+        build();
+      });
       renderTabla();
+    }
+
+    // Interruptor "muy pro" para elegir entre ofrecer TODO el catálogo
+    // (fábrica + propio/Excel, de siempre) o SOLO lo propio del
+    // laboratorio — pensado para el laboratorio que subió su Excel
+    // completo de exámenes y precios y no quiere que sus pacientes o su
+    // personal vean, mezclado, el catálogo genérico de BIOsoft que no usan.
+    // Solo afecta qué se puede ELEGIR en órdenes/cotizaciones nuevas (ver
+    // examenesDisponibles en catalog.js) — no borra ni desconfigura nada,
+    // así que es 100% reversible con un solo clic.
+    function bannerModoCatalogoHtml(tenant) {
+      var soloPropios = !!tenant.catalogoSoloPropios;
+      return '<div style="background:linear-gradient(135deg,var(--surface-2),var(--surface));border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
+        '<div><div style="font-weight:700;font-size:13px">' + U.icon("layers") + ' Catálogo visible en órdenes y cotizaciones nuevas</div>' +
+        '<div class="text-muted" style="font-size:12px;margin-top:4px;margin-left:22px">' +
+        (soloPropios
+          ? "Mostrando <b>solo tus exámenes propios</b> (creados a mano o subidos por Excel) — el catálogo de fábrica de BIOsoft está oculto."
+          : "Mostrando <b>todo</b>: tu catálogo propio/Excel + el catálogo de fábrica de BIOsoft cargado automáticamente.") +
+        "</div></div>" +
+        '<button type="button" class="btn ' + (soloPropios ? "btn-outline" : "btn-primary") + ' btn-sm" id="btn-toggle-catalogo-solo-propios">' +
+        (soloPropios ? U.icon("eye") + " Mostrar también el catálogo de fábrica" : U.icon("eye") + " Mostrar solo mis exámenes (Excel/propios)") +
+        "</button></div>";
     }
 
     // Aviso de exámenes con el MISMO NOMBRE repetidos en el catálogo

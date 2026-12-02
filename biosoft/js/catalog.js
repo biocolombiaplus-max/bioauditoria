@@ -1565,9 +1565,22 @@
 
   /* Los exámenes que realmente se pueden elegir para una orden o cotización
      NUEVA: el catálogo efectivo, sin los exámenes de fábrica que el
-     laboratorio ocultó. */
+     laboratorio ocultó.
+
+     tenant.catalogoSoloPropios (interruptor en Configuración → Catálogo,
+     pensado para el laboratorio que subió su propio Excel de exámenes y
+     precios y no quiere que se mezcle con el catálogo de fábrica de
+     BIOsoft que todo laboratorio trae por defecto): si está activo, se
+     ignora el catálogo de fábrica COMPLETO (sin importar lo que cada
+     examen tenga en examenesOcultos) y solo quedan los exámenes propios
+     del laboratorio — los creados a mano y los que llegaron por Excel
+     (ver subirExcelExamenes en views-admin.js, que los marca con
+     e.origen = "excel"). Apagarlo vuelve a mostrar todo de inmediato, sin
+     perder ningún dato — ni el catálogo de fábrica ni los exámenes
+     propios se borran, solo se deja de ofrecer uno de los dos grupos. */
   function examenesDisponibles(tenant) {
     if (!tenant) return EXAMENES;
+    if (tenant.catalogoSoloPropios) return examenesEfectivos(tenant).filter(function (e) { return esExamenPropio(e.id, tenant); });
     return examenesEfectivos(tenant).filter(function (e) { return !examenOculto(tenant, e.id); });
   }
 

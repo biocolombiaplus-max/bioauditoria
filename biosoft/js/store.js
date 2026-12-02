@@ -3195,7 +3195,7 @@
       baseInicial: baseInicial || 0, abiertoPor: usuario || "", abiertoPorUserId: usuarioId || "", fechaApertura: nowISO(),
       movimientos: [],
       cerradoPor: "", cerradoPorUserId: "", fechaCierre: "", montoContado: null, montoEsperadoEfectivo: null, diferencia: null,
-      desglosePorMetodoPago: null, observacionesCierre: ""
+      desglosePorMetodoPago: null, desglosePorMoneda: null, observacionesCierre: ""
     };
     db.cajaTurnos.push(turno);
     saveDB(db);
@@ -3228,6 +3228,7 @@
     turno.montoEsperadoEfectivo = datos.montoEsperadoEfectivo || 0;
     turno.diferencia = round2(turno.montoContado - turno.montoEsperadoEfectivo);
     turno.desglosePorMetodoPago = datos.desglosePorMetodoPago || null;
+    turno.desglosePorMoneda = datos.desglosePorMoneda || null;
     turno.observacionesCierre = (datos.observaciones || "").trim();
     saveDB(db);
     fbWrite("cajaTurnos", turno.id, turno);
