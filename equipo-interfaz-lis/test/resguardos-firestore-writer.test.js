@@ -63,9 +63,19 @@ function crearHttpsFalso(ordenesSeed) {
   const auditorias = [];
 
   function responder(options, bodyStr) {
+    // La renovación de token (securetoken.googleapis.com) manda el cuerpo
+    // como application/x-www-form-urlencoded, no JSON — hay que detectarla
+    // ANTES de intentar JSON.parse(bodyStr), que si no revienta.
+    if (options.path.startsWith("/v1/token")) {
+      const params = new URLSearchParams(bodyStr || "");
+      if (params.get("grant_type") !== "refresh_token" || !params.get("refresh_token")) {
+        return { status: 400, json: { error: "refresh_token faltante o grant_type inválido" } };
+      }
+      return { status: 200, json: { id_token: "FAKE_TOKEN_RENOVADO", refresh_token: "FAKE_REFRESH_ROTADO", expires_in: "3600" } };
+    }
     const body = bodyStr ? JSON.parse(bodyStr) : {};
     if (options.path.includes("signInWithPassword")) {
-      return { status: 200, json: { idToken: "FAKE_TOKEN", localId: "uid1", email: "test@test.com" } };
+      return { status: 200, json: { idToken: "FAKE_TOKEN", refreshToken: "FAKE_REFRESH", localId: "uid1", email: "test@test.com" } };
     }
     if (options.path.endsWith(":runQuery")) {
       // ".../tenants/demo/orders:runQuery" -> prefijo "tenants/demo/orders/"
@@ -105,7 +115,13 @@ function crearHttpsFalso(ordenesSeed) {
           };
           callback(res);
         },
-        on: () => req
+        on: () => req,
+        // El código real usa req.setTimeout(ms, cb) para no quedarse
+        // colgado si internet falla (bug real detectado en sitio,
+        // 2/dic/2026) — esta prueba resuelve todo de forma síncrona e
+        // inmediata, así que nunca dispara el timeout, pero el método
+        // tiene que existir para que no reviente con "no es una función".
+        setTimeout: () => req
       };
       return req;
     }
@@ -232,6 +248,30 @@ function cargarFirestoreWriterConFake(fakeHttps) {
     assert.strictEqual(cliente.db.idToken, "FAKE_TOKEN");
     const encontrada = await fw.buscarOrdenPorNumero(cliente.db, "demo", "2026100200");
     assert.strictEqual(encontrada.id, "ord6");
+  });
+
+  await correr("renovarToken() reemplaza el idToken (y rota el refreshToken) sin pedir contraseña de nuevo", async () => {
+    const fake = crearHttpsFalso({
+      ord7: { numeroOrden: "2026100300", fechaOrden: new Date().toISOString(), examenes: [] }
+    });
+    const fw = cargarFirestoreWriterConFake(fake.https);
+    const cliente = fw.crearClienteBiosoft();
+    await fw.iniciarSesion(cliente.auth, "test@test.com", "clave");
+    assert.strictEqual(cliente.auth.refreshToken, "FAKE_REFRESH", "iniciarSesion() debe guardar el refreshToken");
+    await fw.renovarToken(cliente.auth);
+    assert.strictEqual(cliente.auth.idToken, "FAKE_TOKEN_RENOVADO", "debe quedar con el idToken nuevo");
+    assert.strictEqual(cliente.auth.refreshToken, "FAKE_REFRESH_ROTADO", "debe guardar el refreshToken rotado que mandó Google");
+    // Con el token "vencido" reemplazado, un pedido normal debe seguir
+    // funcionando (prueba que el nuevo idToken sí se usa de verdad).
+    const encontrada = await fw.buscarOrdenPorNumero(cliente.db, "demo", "2026100300");
+    assert.strictEqual(encontrada.id, "ord7");
+  });
+
+  await correr("renovarToken() sin refreshToken previo falla con un error claro (nunca se cuelga ni revienta silenciosamente)", async () => {
+    const fake = crearHttpsFalso({});
+    const fw = cargarFirestoreWriterConFake(fake.https);
+    const cliente = fw.crearClienteBiosoft();
+    await assert.rejects(() => fw.renovarToken(cliente.auth), /refreshToken/);
   });
 
   if (process.exitCode) { console.error("\nHay pruebas fallidas."); process.exit(1); }

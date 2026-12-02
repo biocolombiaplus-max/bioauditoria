@@ -341,6 +341,27 @@ no está probado:
   interfaz bidireccional (host query), a lo que los LIS grandes logran
   dejando que el propio equipo solo pueda resultar lo que el LIS le
   confirmó como pendiente del día.
+- **Renovación automática de sesión** (`programarRenovacionSesion` en
+  `firestore-writer.js`, probado en `test/resguardos-firestore-writer.test.js`):
+  el idToken de Firebase vence a los 60 minutos, y estos middleware están
+  pensados para quedar corriendo TODO EL DÍA sin que nadie los reinicie.
+  **Bug real detectado en sitio** (Divina Misericordia, 2/dic/2026): se dejó
+  `index-hl7.js` corriendo toda la noche y a la mañana siguiente todo
+  fallaba con `HTTP 401 Missing or invalid authentication` — nadie se dio
+  cuenta hasta que llegaron resultados que nunca aparecieron en BIOsoft.
+  Ahora, cada middleware (`index.js`, `index-hl7.js`, `index-tcp.js`)
+  renueva la sesión solo cada 50 minutos (antes de que vuelva a vencer), y
+  si una renovación falla (ej. caída momentánea de internet) reintenta a
+  los 2 minutos en vez de esperar otros 50 con el token ya vencido.
+  - **⚠️ Segundo bug real relacionado, mismo día:** ninguna petición HTTP
+    de este archivo tenía límite de tiempo — si internet fallaba justo al
+    conectar, la ventana se quedaba trabada para siempre en "Conectando
+    con BIOsoft..." sin avisar ningún error. Ahora toda petición
+    (`httpsJSON`/`httpsForm`) se cancela sola a los 20 segundos con un
+    error claro, y el primer inicio de sesión (`iniciarSesionConReintentos`)
+    reintenta cada 5 segundos sin límite si eso pasa, para que un corte de
+    internet momentáneo (ej. al prender la PC en la mañana) no obligue a
+    nadie a volver a abrir la ventana a mano.
 
 ### ❌ NO validado — requiere el equipo real, uno por uno
 1. **Formato exacto de los mensajes de CADA equipo.** El estándar ASTM

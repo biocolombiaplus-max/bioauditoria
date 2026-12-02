@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 const { SerialPort } = require("serialport");
 const astm = require("./astm");
-const { crearClienteBiosoft, iniciarSesion, recibirResultadoEquipo } = require("./firestore-writer");
+const { crearClienteBiosoft, iniciarSesionConReintentos, programarRenovacionSesion, recibirResultadoEquipo } = require("./firestore-writer");
 
 /* El nombre del archivo de configuración se puede pasar como argumento,
  * para poder tener un archivo por equipo (ej. config-dirui.json,
@@ -158,8 +158,12 @@ async function main() {
 
   console.log("[BIOsoft-LIS] Conectando con BIOsoft...");
   const { auth, db } = crearClienteBiosoft();
-  await iniciarSesion(auth, config.usuarioEmail, config.usuarioPassword);
+  await iniciarSesionConReintentos(auth, config.usuarioEmail, config.usuarioPassword, (msg) => console.warn("[BIOsoft-LIS]", msg));
   console.log("[BIOsoft-LIS] Sesión iniciada como", config.usuarioEmail);
+  // El idToken vence a los 60 minutos — este middleware queda corriendo
+  // todo el día, así que hay que renovarlo solo antes de que eso pase (ver
+  // programarRenovacionSesion en firestore-writer.js).
+  programarRenovacionSesion(auth, (msg) => console.log("[BIOsoft-LIS]", msg), (msg) => console.error("[BIOsoft-LIS]", msg));
 
   console.log(`[BIOsoft-LIS] Abriendo puerto serial ${config.puertoSerial} (${config.baudRate} baudios${config.rtscts ? ", RTS/CTS activado" : ""})...`);
   const port = new SerialPort({ path: config.puertoSerial, baudRate: config.baudRate || 9600, dataBits: 8, parity: "none", stopBits: 1, rtscts: !!config.rtscts });

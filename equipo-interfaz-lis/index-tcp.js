@@ -26,7 +26,7 @@ const path = require("path");
 const net = require("net");
 const astm = require("./astm");
 const { extraerNumeroOrden, agruparPorExamen, procesarMensaje, cargarMapeo } = require("./index.js");
-const { crearClienteBiosoft, iniciarSesion } = require("./firestore-writer");
+const { crearClienteBiosoft, iniciarSesionConReintentos, programarRenovacionSesion } = require("./firestore-writer");
 
 function cargarConfig() {
   const nombreArchivo = process.argv[2] || "config-tcp.json";
@@ -90,8 +90,12 @@ async function main() {
 
   console.log("[BIOsoft-LIS-TCP] Conectando con BIOsoft...");
   const { auth, db } = crearClienteBiosoft();
-  await iniciarSesion(auth, config.usuarioEmail, config.usuarioPassword);
+  await iniciarSesionConReintentos(auth, config.usuarioEmail, config.usuarioPassword, (msg) => console.warn("[BIOsoft-LIS-TCP]", msg));
   console.log("[BIOsoft-LIS-TCP] Sesión iniciada como", config.usuarioEmail);
+  // El idToken vence a los 60 minutos — este middleware queda corriendo
+  // todo el día, así que hay que renovarlo solo antes de que eso pase (ver
+  // programarRenovacionSesion en firestore-writer.js).
+  programarRenovacionSesion(auth, (msg) => console.log("[BIOsoft-LIS-TCP]", msg), (msg) => console.error("[BIOsoft-LIS-TCP]", msg));
 
   abrirConexion(config, (socket, etiqueta) => wireSocket(config, mapeo, db, socket, etiqueta));
 }

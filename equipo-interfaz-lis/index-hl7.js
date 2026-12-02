@@ -15,7 +15,7 @@
 const fs = require("fs");
 const path = require("path");
 const net = require("net");
-const { crearClienteBiosoft, iniciarSesion, recibirResultadoEquipo } = require("./firestore-writer");
+const { crearClienteBiosoft, iniciarSesionConReintentos, programarRenovacionSesion, recibirResultadoEquipo } = require("./firestore-writer");
 
 const VT = 0x0b, FS = 0x1c, CR = 0x0d;
 
@@ -232,8 +232,12 @@ async function main() {
 
   console.log("[BIOsoft-HL7] Conectando con BIOsoft...");
   const { auth, db } = crearClienteBiosoft();
-  await iniciarSesion(auth, config.usuarioEmail, config.usuarioPassword);
+  await iniciarSesionConReintentos(auth, config.usuarioEmail, config.usuarioPassword, (msg) => console.warn("[BIOsoft-HL7]", msg));
   console.log("[BIOsoft-HL7] Sesión iniciada como", config.usuarioEmail);
+  // El idToken vence a los 60 minutos — este middleware queda corriendo
+  // todo el día, así que hay que renovarlo solo antes de que eso pase (ver
+  // programarRenovacionSesion en firestore-writer.js).
+  programarRenovacionSesion(auth, (msg) => console.log("[BIOsoft-HL7]", msg), (msg) => console.error("[BIOsoft-HL7]", msg));
 
   abrirConexion(config, (socket) => wireSocket(config, mapeo, db, socket));
 }

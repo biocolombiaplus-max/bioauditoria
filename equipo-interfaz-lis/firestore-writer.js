@@ -36,6 +36,16 @@ const FIREBASE_CONFIG = {
   projectId: "biosoft-produccion"
 };
 
+// Sin esto, si internet falla justo en el momento de la conexión (o se
+// queda a medias), la petición se queda esperando PARA SIEMPRE sin avisar
+// ningún error — bug real detectado en sitio (Divina Misericordia,
+// 2/dic/2026): la ventana se quedó trabada en "Conectando con BIOsoft..."
+// sin avanzar ni fallar. Con esto, a los 20 segundos sin respuesta se
+// cancela sola y avisa un error claro, para que quien esté mirando la
+// ventana sepa que algo pasó (y, en la renovación automática de sesión,
+// para que el reintento de 2 minutos pueda hacer su trabajo).
+const TIMEOUT_PETICION_MS = 20000;
+
 /** POST/PATCH genérico por HTTPS con el módulo nativo de Node (nunca
  * fetch/undici — ver nota arriba sobre por qué). Devuelve el cuerpo ya
  * parseado como JSON (objeto o arreglo, según lo que responda la API). */
@@ -58,6 +68,7 @@ function httpsJSON(options, bodyObj) {
       });
     });
     req.on("error", reject);
+    req.setTimeout(TIMEOUT_PETICION_MS, () => req.destroy(new Error(`Se agotó el tiempo de espera (${TIMEOUT_PETICION_MS / 1000}s) conectando a ${options.hostname}${options.path} — revisa la conexión a internet.`)));
     if (bodyStr) req.write(bodyStr);
     req.end();
   });
@@ -115,7 +126,61 @@ async function iniciarSesion(auth, email, password) {
   }, { email, password, returnSecureToken: true });
   if (!resp.idToken) throw new Error("Firebase no devolvió un idToken al iniciar sesión: " + JSON.stringify(resp));
   auth.idToken = resp.idToken;
+  // Necesario para renovar la sesión más adelante sin volver a pedir la
+  // contraseña — ver renovarToken() más abajo.
+  auth.refreshToken = resp.refreshToken;
   return { uid: resp.localId, email: resp.email };
+}
+
+/** POST con cuerpo application/x-www-form-urlencoded — la API de
+ * renovación de token (securetoken.googleapis.com) exige este formato, a
+ * diferencia de Identity Toolkit y Firestore (que usan JSON) — por eso no
+ * reutiliza httpsJSON(). */
+function httpsForm(options, bodyStr) {
+  return new Promise((resolve, reject) => {
+    const headers = Object.assign({
+      Accept: "application/json",
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Content-Length": Buffer.byteLength(bodyStr)
+    }, options.headers);
+    const req = https.request(Object.assign({}, options, { headers }), (res) => {
+      let data = "";
+      res.on("data", (chunk) => { data += chunk; });
+      res.on("end", () => {
+        let parsed;
+        try { parsed = data ? JSON.parse(data) : {}; } catch (e) { parsed = { _raw: data }; }
+        if (res.statusCode >= 200 && res.statusCode < 300) resolve(parsed);
+        else reject(new Error(`HTTP ${res.statusCode} en ${options.path} -> ${JSON.stringify(parsed)}`));
+      });
+    });
+    req.on("error", reject);
+    req.setTimeout(TIMEOUT_PETICION_MS, () => req.destroy(new Error(`Se agotó el tiempo de espera (${TIMEOUT_PETICION_MS / 1000}s) conectando a ${options.hostname}${options.path} — revisa la conexión a internet.`)));
+    req.write(bodyStr);
+    req.end();
+  });
+}
+
+/** El idToken de Firebase vence a los 60 minutos — sin esto, un middleware
+ * que se deja corriendo todo el día (como está pensado: "no cierres esta
+ * ventana") empieza a fallar con "HTTP 401 Missing or invalid
+ * authentication" apenas pasa esa hora. Bug real detectado en sitio
+ * (Divina Misericordia, 2/dic/2026): quedó corriendo toda la noche y dejó
+ * de transmitir resultados sin que nadie se diera cuenta hasta la mañana
+ * siguiente. index-hl7.js llama a esto cada 50 minutos (ver
+ * programarRenovacionSesion) para que el token nunca llegue a vencer. */
+async function renovarToken(auth) {
+  if (!auth.refreshToken) throw new Error("No hay refreshToken guardado — hace falta volver a iniciarSesion().");
+  const bodyStr = `grant_type=refresh_token&refresh_token=${encodeURIComponent(auth.refreshToken)}`;
+  const resp = await httpsForm({
+    hostname: "securetoken.googleapis.com",
+    path: `/v1/token?key=${encodeURIComponent(auth.apiKey)}`,
+    method: "POST"
+  }, bodyStr);
+  if (!resp.id_token) throw new Error("La renovación de sesión no devolvió id_token: " + JSON.stringify(resp));
+  auth.idToken = resp.id_token;
+  // Google puede rotar el refreshToken en cada renovación — si no viene uno
+  // nuevo, se mantiene el que ya se tenía.
+  auth.refreshToken = resp.refresh_token || auth.refreshToken;
 }
 
 async function buscarOrdenPorNumero(db, tenantId, numeroOrden) {
@@ -253,4 +318,51 @@ async function recibirResultadoEquipo(db, { tenantId, numeroOrden, examId, valor
   return { ok: true };
 }
 
-module.exports = { crearClienteBiosoft, iniciarSesion, buscarOrdenPorNumero, recibirResultadoEquipo };
+// El idToken de Firebase vence a los 60 minutos — todo middleware de esta
+// carpeta (index.js, index-hl7.js, index-tcp.js) está pensado para quedar
+// corriendo TODO EL DÍA sin que nadie lo reinicie, así que hay que
+// renovarlo solo antes de que eso pase. Bug real detectado en sitio
+// (Divina Misericordia, 2/dic/2026): se dejó la ventana abierta toda la
+// noche y a la mañana siguiente todo fallaba con "HTTP 401 Missing or
+// invalid authentication" — nadie se dio cuenta hasta que llegaron
+// resultados que nunca aparecieron en BIOsoft. Centralizado aquí (en vez
+// de repetirlo en cada index-*.js) para que un futuro middleware nuevo
+// (ej. para otro equipo) no tenga que acordarse de reinventarlo.
+//
+// Usa setTimeout recursivo (no setInterval) para que, si una renovación
+// falla (ej. caída momentánea de internet), se reintente pronto (2
+// minutos) en vez de esperar otros 50 minutos con el token ya vencido.
+// onOk/onError son opcionales — cada index-*.js decide cómo loguear.
+// Reintenta el inicio de sesión cada 5 segundos, sin límite, si internet
+// falla justo en ese momento (ej. al prender la PC en la mañana antes de
+// que termine de conectarse el router) — antes, un solo fallo aquí tumbaba
+// el proceso entero (con el límite de tiempo de arriba, en 20 segundos) y
+// obligaba a alguien a volver a abrir la ventana a mano.
+async function iniciarSesionConReintentos(auth, email, password, onReintento) {
+  for (var intento = 1; ; intento++) {
+    try {
+      return await iniciarSesion(auth, email, password);
+    } catch (e) {
+      if (onReintento) onReintento(`No se pudo conectar con BIOsoft (intento ${intento}): ${e.message} — reintentando en 5 segundos...`);
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+  }
+}
+
+const INTERVALO_RENOVACION_OK_MS = 50 * 60 * 1000;
+const INTERVALO_RENOVACION_REINTENTO_MS = 2 * 60 * 1000;
+function programarRenovacionSesion(auth, onOk, onError) {
+  setTimeout(function intentar() {
+    renovarToken(auth)
+      .then(() => {
+        if (onOk) onOk("Sesión renovada automáticamente (antes de que venciera).");
+        setTimeout(intentar, INTERVALO_RENOVACION_OK_MS);
+      })
+      .catch((e) => {
+        if (onError) onError("No se pudo renovar la sesión automáticamente, reintentando en 2 minutos -> " + e.message);
+        setTimeout(intentar, INTERVALO_RENOVACION_REINTENTO_MS);
+      });
+  }, INTERVALO_RENOVACION_OK_MS);
+}
+
+module.exports = { crearClienteBiosoft, iniciarSesion, iniciarSesionConReintentos, renovarToken, programarRenovacionSesion, buscarOrdenPorNumero, recibirResultadoEquipo };
