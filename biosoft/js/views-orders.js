@@ -10,9 +10,15 @@
     var dec = Math.round(n) === n ? 0 : 2;
     return "$" + n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
   }
+  // Igual que en Caja/Súper Caja: el equivalente de un monto en TODAS las
+  // monedas configuradas para recibir pago (tenant.monedasCaja), no solo
+  // en una — se usa en todos los textos de ayuda alrededor de un cobro
+  // (Valor a Cobrar, saldo pendiente, copago, etc.) para que un laboratorio
+  // con varias monedas vea siempre la misma información en Caja y en
+  // Orden, sin tener que adivinar ni sacar cuentas.
   function fmtMonedaEquiv(tenant, n) {
-    var extra = C.fmtMonedaAdicional(tenant, n || 0);
-    return extra ? ' <span class="text-muted" style="font-size:11px">(' + extra + ')</span>' : "";
+    var extra = equivalentesTodasMonedasTexto(tenant, n);
+    return extra ? ' <span class="text-muted" style="font-size:11px">(' + U.esc(extra) + ')</span>' : "";
   }
   // Mismo criterio que la Súper Caja (ver monedasDisponiblesPago en ui.js):
   // el equivalente de un monto en TODAS las monedas configuradas para
@@ -28,6 +34,35 @@
       return (v === null || v === undefined || isNaN(v)) ? null : (m.codigo + " " + v.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     }).filter(Boolean);
     return partes.length ? "≈ " + partes.join("  ·  ") : "";
+  }
+  // Igual estilo que Caja (ver lineasAbono en views-caja.js): cuánto se
+  // recibió realmente en CADA moneda a lo largo de todos los abonos de
+  // esta orden (el pago inicial también queda como el primer abono — ver
+  // abrirReciboOrden), en SU moneda original, no ya convertido a la
+  // moneda base — para que la pantalla de la orden muestre el mismo
+  // desglose por moneda que ya ve el cajero en Caja. Si un abono tuvo
+  // vuelto (se recibió más de lo que quedó aplicado), cada línea se
+  // escala proporcionalmente para que la suma siga cuadrando exacto.
+  function recibidoPorMonedaOrden(tenant, order) {
+    var porMoneda = {};
+    (order.abonos || []).forEach(function (abono) {
+      var detalle = (abono.detalleMultiMoneda && abono.detalleMultiMoneda.length)
+        ? abono.detalleMultiMoneda
+        : [{ moneda: C.monedaBaseLabel(tenant), monto: abono.monto, montoBase: abono.monto }];
+      var recibidoTotalBase = detalle.reduce(function (a, d) { return a + (d.montoBase != null ? d.montoBase : d.monto || 0); }, 0);
+      var factor = (recibidoTotalBase > 0 && (abono.monto || 0) < recibidoTotalBase - 0.009) ? (abono.monto / recibidoTotalBase) : 1;
+      detalle.forEach(function (d) {
+        var moneda = d.moneda || C.monedaBaseLabel(tenant);
+        var monto = Math.round((d.monto || 0) * factor * 100) / 100;
+        if (monto > 0.009) porMoneda[moneda] = Math.round(((porMoneda[moneda] || 0) + monto) * 100) / 100;
+      });
+    });
+    return porMoneda;
+  }
+  function fmtPorMonedaTexto(porMoneda) {
+    var monedas = Object.keys(porMoneda);
+    if (!monedas.length) return "";
+    return monedas.map(function (m) { return m + " " + porMoneda[m].toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }).join("  ·  ");
   }
   // "Cashea" (financiera de compra-ahora-paga-después muy usada en
   // Venezuela) solo se ofrece como opción de método de pago en
@@ -1715,7 +1750,15 @@
             (puedeReciboOrden(tenant) ? field("Estado de Pago", !order.pago ? "Pendiente de confirmar"
               : (order.pago.esCredito && !order.pago.tieneCopago) ? "🤝 A Crédito de Convenio — Pendiente de cobrar a " + (order.convenioNombre || "—")
               : saldoOrden > 0 ? "Parcial — Abonado " + fmtMoneda(C.totalAbonado(order)) + " de " + fmtMoneda(C.montoAdeudarPaciente(order)) + " — Saldo " + fmtMoneda(saldoOrden)
-              : "✓ Pagado (" + (BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[order.pago.metodoPago] || order.pago.metodoPago) + ") — " + U.fmtFecha(order.pago.fecha)) : "")
+              : "✓ Pagado (" + (BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[order.pago.metodoPago] || order.pago.metodoPago) + ") — " + U.fmtFecha(order.pago.fecha)) : "") +
+            // Igual que en Caja: si el laboratorio maneja varias monedas,
+            // aquí se ve de un vistazo cuánto falta por cobrar en cada una
+            // (con la tasa del día) y cuánto se recibió ya, moneda por
+            // moneda — para no tener que ir a Caja solo para saberlo.
+            (puedeReciboOrden(tenant) && saldoOrden > 0.009 && equivalentesTodasMonedasTexto(tenant, saldoOrden)
+              ? field("💱 Saldo Pendiente en otras monedas", equivalentesTodasMonedasTexto(tenant, saldoOrden)) : "") +
+            (puedeReciboOrden(tenant) && Object.keys(recibidoPorMonedaOrden(tenant, order)).length > 1
+              ? field("💱 Recibido por Moneda", fmtPorMonedaTexto(recibidoPorMonedaOrden(tenant, order))) : "")
           ) +
           (order.correccionesPago && order.correccionesPago.length ? '<p class="text-muted" style="font-size:12px;margin-top:10px">' + U.icon("history") + " Este pago tiene " + order.correccionesPago.length + " corrección(es) de monto registrada(s) en la trazabilidad." : "") +
           "</div>" +
