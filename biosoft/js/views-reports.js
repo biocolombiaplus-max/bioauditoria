@@ -161,7 +161,7 @@
       return '<h4 style="margin-top:14px">Órdenes Listas para Reportar (' + orders.length + (term ? " de " + todasLasOrdenes.length : "") + ")</h4>" +
         '<p class="text-muted" style="margin-top:0">Desde aquí puedes descargar el PDF profesional o enviarlo por correo al paciente/médico remitente. El envío abre Gmail, Outlook/Hotmail o tu correo predeterminado ya redactado — solo debes adjuntar el PDF que se descarga automáticamente.</p>' +
         '<div class="field" style="max-width:340px"><input type="text" id="env-buscar" placeholder="🔎 Buscar por nombre o documento del paciente…" value="' + U.esc(enviosSearchTerm) + '"/></div>' +
-        '<div class="table-wrap"><table><thead><tr><th>N° Orden</th><th>Paciente</th><th>Estado</th><th>Enviado</th><th>Acciones</th></tr></thead><tbody>' +
+        '<div class="table-wrap"><table><thead><tr><th>N° Orden</th><th>Paciente</th><th>Estado</th><th>Página Web / WhatsApp</th><th>Acciones</th></tr></thead><tbody>' +
         (orders.length ? orders.map(function (o) { return rowHtml(o, pacientesPorId[o.patientId]); }).join("") : '<tr><td colspan="5" class="text-muted">' + (term ? "Ningún resultado coincide con tu búsqueda." : "Aún no hay resultados validados o preliminares para reportar.") + "</td></tr>") +
         "</tbody></table></div>";
     }
@@ -189,24 +189,50 @@
     // Seguimiento de a quién se le envió el resultado y por cuál canal (ver
     // order.canalesEnvio, que va acumulando una entrada por cada envío real
     // — WhatsApp, correo, o la publicación automática/manual en la Página
-    // Web — sin pisar los anteriores). Antes solo existía un único
-    // "enviado sí/no" genérico, que no decía SI de verdad se le avisó al
-    // paciente por algún canal o si solo quedó publicado en el portal para
-    // que él mismo lo busque — con varios canales mezclados, el laboratorio
-    // no tenía forma de saber a quién todavía le falta un seguimiento real.
+    // Web — sin pisar los anteriores).
+    //
+    // Para un laboratorio con la Página Web activa, el resultado queda
+    // publicado ahí de forma AUTOMÁTICA apenas se valida (ver
+    // publicarAutomaticamenteSiCorresponde) — eso es un canal totalmente
+    // aparte de avisarle de verdad al paciente por WhatsApp. Antes esta
+    // celda solo mostraba los canales que YA se hubieran usado, en
+    // cualquier orden; si el único canal usado era "Página Web", el
+    // bioanalista veía un badge verde "✓" y fácilmente lo confundía con
+    // "ya quedó enviado", sin darse cuenta de que a ese paciente nunca se
+    // le avisó por WhatsApp — bug real reportado por un cliente. Ahora
+    // SIEMPRE se muestran, como dos indicadores aparte:
+    //   🌐 Página Web: disponible / aún no disponible (solo si el
+    //      laboratorio la tiene activa — si no, ni se menciona)
+    //   💬 WhatsApp: enviado (con fecha) / pendiente — SIEMPRE visible,
+    //      sin importar qué otro canal se haya usado, porque es el que
+    //      más usan los bioanalistas/auxiliares para avisarle al paciente.
+    // Cualquier otro canal (Correo, o "Compartir" cuando el envío fue
+    // desde el botón nativo de compartir del celular, que casi siempre
+    // también termina en WhatsApp) se sigue mostrando aparte, informativo.
     function celdaCanales(o) {
-      if (o.canalesEnvio && o.canalesEnvio.length) {
-        var porCanal = {};
-        o.canalesEnvio.forEach(function (c) { if (!porCanal[c.canal] || c.fecha > porCanal[c.canal]) porCanal[c.canal] = c.fecha; });
-        return '<div class="flex gap-1 wrap">' + Object.keys(porCanal).map(function (canal) {
-          return '<span class="badge badge-enviado" title="' + U.esc(U.fmtFecha(porCanal[canal])) + '">✓ ' + U.esc(canal) + " · " + U.fmtFechaCorta(porCanal[canal]) + "</span>";
-        }).join("") + "</div>";
+      var tenant = BIO_AUTH.currentTenant();
+      var porCanal = {};
+      (o.canalesEnvio || []).forEach(function (c) { if (!porCanal[c.canal] || c.fecha > porCanal[c.canal]) porCanal[c.canal] = c.fecha; });
+      var partes = [];
+      if (tenant && tenant.paginaWeb && tenant.paginaWeb.activo && o.codigoConsulta) {
+        partes.push(porCanal["Página Web"]
+          ? '<span class="badge badge-validado" title="Disponible en la Página Web desde ' + U.esc(U.fmtFecha(porCanal["Página Web"])) + '">🌐 En la Página Web</span>'
+          : '<span class="chip" style="background:#fef3c7;color:#92400e">🌐 Aún no en la Página Web</span>');
       }
+      var fechaWhatsapp = porCanal["WhatsApp"] || porCanal["Compartir"];
+      partes.push(fechaWhatsapp
+        ? '<span class="badge badge-enviado" title="' + U.esc(U.fmtFecha(fechaWhatsapp)) + '">💬 WhatsApp enviado · ' + U.fmtFechaCorta(fechaWhatsapp) + "</span>"
+        : '<span class="chip" style="background:#fef3c7;color:#92400e">💬 WhatsApp pendiente</span>');
+      Object.keys(porCanal).forEach(function (canal) {
+        if (canal === "Página Web" || canal === "WhatsApp" || canal === "Compartir") return;
+        partes.push('<span class="badge badge-enviado" title="' + U.esc(U.fmtFecha(porCanal[canal])) + '">✓ ' + U.esc(canal) + " · " + U.fmtFechaCorta(porCanal[canal]) + "</span>");
+      });
       // Compatibilidad con órdenes enviadas ANTES de que existiera el
-      // seguimiento por canal: solo se sabe que sí se envió algo, pero no por
-      // dónde ni distinguiéndolo de la publicación automática.
-      if (o.enviado) return '<span class="badge badge-enviado">Enviado ' + U.fmtFechaCorta(o.fechaEnvio) + "</span>";
-      return '<span class="chip" style="background:#fef3c7;color:#92400e">⏳ Pendiente de enviar</span>';
+      // seguimiento por canal (o.canalesEnvio no existía todavía): solo se
+      // sabe que algo se envió, sin poder decir si fue por WhatsApp — se
+      // deja aparte, sin pisar el badge de WhatsApp pendiente de arriba.
+      if (!o.canalesEnvio && o.enviado) partes.push('<span class="badge badge-enviado" title="Enviado antes de que existiera el seguimiento por canal">✓ Enviado ' + U.fmtFechaCorta(o.fechaEnvio) + "</span>");
+      return '<div class="flex gap-1 wrap">' + partes.join("") + "</div>";
     }
     function rowHtml(o, pac) {
       return "<tr><td><b>" + o.numeroOrden + "</b></td><td>" + (pac ? U.esc(U.nombreCompleto(pac)) : "—") + "</td><td>" + window.BIO_badgeEstado(o.estadoGeneral) + "</td>" +
