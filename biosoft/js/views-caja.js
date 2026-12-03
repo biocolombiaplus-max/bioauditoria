@@ -51,9 +51,7 @@
     }
 
     function monedaObj(codigo) {
-      if (codigo === C.monedaBaseLabel(tenant)) return { codigo: codigo, tasa: 1 };
-      return C.monedasCajaEfectivas(tenant).filter(function (m) { return m.codigo === codigo; })[0] ||
-        (tenant.monedaAdicional && tenant.monedaAdicional.codigo === codigo ? tenant.monedaAdicional : null);
+      return C.monedasPagoEfectivas(tenant).filter(function (m) { return m.codigo === codigo; })[0] || null;
     }
 
     // Separa un abono en sus líneas por moneda/método (ver

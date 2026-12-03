@@ -14,6 +14,21 @@
     var extra = C.fmtMonedaAdicional(tenant, n || 0);
     return extra ? ' <span class="text-muted" style="font-size:11px">(' + extra + ')</span>' : "";
   }
+  // Mismo criterio que la Súper Caja (ver monedasDisponiblesPago en ui.js):
+  // el equivalente de un monto en TODAS las monedas configuradas para
+  // recibir pago, no solo en una — así "Valor a Cobrar" en Nueva Orden se
+  // ve exactamente igual que lo que el cajero va a ver después al cobrar
+  // esa misma orden en Caja, y no hay sorpresas de "¿y los pesos?".
+  function equivalentesTodasMonedasTexto(tenant, montoBase) {
+    var base = C.monedaBaseLabel(tenant);
+    var otras = C.monedasPagoEfectivas(tenant).filter(function (m) { return m.codigo !== base; });
+    if (!otras.length) return "";
+    var partes = otras.map(function (m) {
+      var v = C.convertirBaseAMonedaCaja(tenant, m, montoBase || 0);
+      return (v === null || v === undefined || isNaN(v)) ? null : (m.codigo + " " + v.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    }).filter(Boolean);
+    return partes.length ? "≈ " + partes.join("  ·  ") : "";
+  }
   // "Cashea" (financiera de compra-ahora-paga-después muy usada en
   // Venezuela) solo se ofrece como opción de método de pago en
   // laboratorios de Venezuela — para el resto de países no aparece en el
@@ -498,19 +513,18 @@
           (tenant.mostrarPrecioOrden && tenant.cuotaAdministrativaValor > 0
             ? '<div class="field"><label class="flex gap-2" style="align-items:center;font-weight:400"><input type="checkbox" id="f_cuotaAdmin" style="width:auto"/> Incluir Cuota Administrativa (' + fmtMoneda(tenant.cuotaAdministrativaValor) + ')</label></div>'
             : "") +
-          // Solo Venezuela: ahí es normal que, según el paciente, el cobro
-          // termine en bolívares, dólares o pesos colombianos (frontera) —
-          // se deja elegir por orden para poder cuadrar caja al final del
-          // día, sin depender de la moneda base con la que el laboratorio
-          // tiene cargados sus precios (tenant.monedaBase). Por defecto se
-          // preselecciona según esa moneda base cuando coincide con USD o
-          // COP; cualquier otro caso (Bs/VES/EUR/sin configurar) cae en
-          // bolívares, la moneda oficial del país.
-          (tenant.pais === "VE" && tenant.mostrarPrecioOrden ? F.sel("monedaPago", "Moneda de Pago",
-            C.MONEDAS_PAGO.map(function (m) {
+          // Cuando el laboratorio recibe pago en más de una moneda (ver
+          // "Monedas para la Súper Caja" en Cotizador — tenant.monedasCaja
+          // — y/o la Moneda Adicional clásica), se deja elegir por orden en
+          // cuál piensa pagar el paciente, para poder cuadrar caja al final
+          // del día. Usa SIEMPRE la misma lista que ya ve el cajero en Caja
+          // / Recibo de Pago (C.monedasPagoEfectivas), nunca una lista fija
+          // aparte, para que esta pantalla y Caja jamás se vean distintas.
+          // Por defecto se preselecciona la moneda base del laboratorio.
+          (tenant.mostrarPrecioOrden && C.monedasPagoEfectivas(tenant).length > 1 ? F.sel("monedaPago", "Moneda de Pago",
+            C.monedasPagoEfectivas(tenant).map(function (m) {
               var base = C.monedaBaseLabel(tenant);
-              var sugerida = (base === "USD" || base === "COP") ? base : "VES";
-              return '<option value="' + m.id + '" ' + (m.id === sugerida ? "selected" : "") + ">" + m.nombre + "</option>";
+              return '<option value="' + m.codigo + '" ' + (m.codigo === base ? "selected" : "") + ">" + m.codigo + "</option>";
             }).join("")) : "") +
         "</div>" +
         '<div style="margin:6px 0 10px"><a class="btn btn-outline btn-sm" id="btn-new-patient-inline">' + U.icon("plus") + ' Registrar paciente nuevo</a></div>' +
@@ -805,13 +819,13 @@
       renderResumenCobro(subtotal, desc);
       var equiv = document.getElementById("valorCobrar-equiv");
       if (precioEditadoManualmente) {
-        if (equiv) equiv.textContent = C.fmtMonedaAdicional(tenant, U.parseMonto(document.getElementById("f_valorCobrar").value));
+        if (equiv) equiv.textContent = equivalentesTodasMonedasTexto(tenant, U.parseMonto(document.getElementById("f_valorCobrar").value));
         return;
       }
       var input = document.getElementById("f_valorCobrar");
       if (!input) return;
       input.value = total || "";
-      if (equiv) equiv.textContent = C.fmtMonedaAdicional(tenant, total);
+      if (equiv) equiv.textContent = equivalentesTodasMonedasTexto(tenant, total);
     }
 
     function renderChips() {
@@ -877,7 +891,7 @@
         var hint = document.getElementById("valorCobrar-hint");
         if (hint) hint.textContent = "Ajustado manualmente.";
         var equiv = document.getElementById("valorCobrar-equiv");
-        if (equiv) equiv.textContent = C.fmtMonedaAdicional(tenant, U.parseMonto(e.target.value));
+        if (equiv) equiv.textContent = equivalentesTodasMonedasTexto(tenant, U.parseMonto(e.target.value));
       });
       sugerirValorCobrar();
       var chkCuotaAdminNueva = document.getElementById("f_cuotaAdmin");
@@ -976,7 +990,7 @@
         // las órdenes/recibos ya emitidos no cambien retroactivamente.
         cuotaAdministrativaIncluida: !!(document.getElementById("f_cuotaAdmin") && document.getElementById("f_cuotaAdmin").checked),
         cuotaAdministrativaValor: (document.getElementById("f_cuotaAdmin") && document.getElementById("f_cuotaAdmin").checked) ? (tenant.cuotaAdministrativaValor || 0) : 0,
-        monedaPago: (tenant.pais === "VE" && tenant.mostrarPrecioOrden) ? document.getElementById("f_monedaPago").value : "",
+        monedaPago: (document.getElementById("f_monedaPago") ? document.getElementById("f_monedaPago").value : ""),
         examenes: idsExamenesFinal.map(function (id) {
           var exCat = C.examenEfectivo(id, tenant);
           return {

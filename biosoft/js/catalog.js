@@ -1654,6 +1654,25 @@
     var lista = (tenant && Array.isArray(tenant.monedasCaja)) ? tenant.monedasCaja : [];
     return lista.filter(function (m) { return m && m.codigo && m.tasa > 0; });
   }
+  // Todas las monedas en las que un laboratorio puede recibir pago: su
+  // moneda base, más las configuradas en "Monedas para la Súper Caja"
+  // (tenant.monedasCaja) y, si todavía no está ahí, la "moneda adicional"
+  // clásica del Cotizador (tenant.monedaAdicional) — exactamente la misma
+  // lista que arma monedasDisponiblesPago() en ui.js para el widget de
+  // pago multi-moneda, para que CUALQUIER pantalla que necesite mostrar
+  // "en qué monedas se puede pagar" (Nueva Orden, Caja, recibos) use
+  // siempre la misma fuente y nunca se vea distinta entre pantallas.
+  function monedasPagoEfectivas(tenant) {
+    var base = monedaBaseLabel(tenant);
+    var extra = monedasCajaEfectivas(tenant).filter(function (m) { return m.codigo !== base; });
+    var yaIncluida = {};
+    extra.forEach(function (m) { yaIncluida[m.codigo] = true; });
+    var adicional = tenant && tenant.monedaAdicional;
+    if (adicional && adicional.codigo && adicional.tasa && adicional.codigo !== base && !yaIncluida[adicional.codigo]) {
+      extra = extra.concat([{ codigo: adicional.codigo, tasa: adicional.tasa }]);
+    }
+    return [{ codigo: base, tasa: 1 }].concat(extra);
+  }
   // Monto en la moneda BASE del laboratorio que equivale a 1 unidad de
   // "moneda" — reutiliza la MISMA fórmula ya probada de
   // convertirMonedaAdicional (tratando temporalmente a "moneda" como si
@@ -2522,7 +2541,7 @@
   global.BIO_CATALOG = {
     PAISES: PAISES,
     MONEDAS_PAGO: MONEDAS_PAGO, monedaPagoLabel: monedaPagoLabel,
-    monedasCajaEfectivas: monedasCajaEfectivas, convertirBaseAMonedaCaja: convertirBaseAMonedaCaja, convertirMonedaCajaABase: convertirMonedaCajaABase,
+    monedasCajaEfectivas: monedasCajaEfectivas, monedasPagoEfectivas: monedasPagoEfectivas, convertirBaseAMonedaCaja: convertirBaseAMonedaCaja, convertirMonedaCajaABase: convertirMonedaCajaABase,
     evaluarFormula: evaluarFormula, variablesDeFormula: variablesDeFormula,
     rolLabel: rolLabel,
     tituloFirmaProfesional: tituloFirmaProfesional,

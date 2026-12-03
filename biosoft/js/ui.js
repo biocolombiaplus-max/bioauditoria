@@ -639,22 +639,13 @@
            calculados sobre montoObjetivoBase() (nunca sobre lo editado a
            mano), solo que ahora detectan Cashea en cualquier línea, no
            solo en un selector único. } */
+  // Delegado a BIO_CATALOG.monedasPagoEfectivas (catalog.js) — se dejó esta
+  // función envoltorio para no tener que tocar cada llamada ya existente
+  // en este archivo, pero la lista en sí vive en un solo lugar, para que
+  // Nueva Orden, Caja y la Súper Caja siempre muestren exactamente las
+  // mismas monedas, sin poder desincronizarse entre pantallas.
   function monedasDisponiblesPago(tenant) {
-    var C = global.BIO_CATALOG;
-    var base = C.monedaBaseLabel(tenant);
-    var extra = C.monedasCajaEfectivas(tenant).filter(function (m) { return m.codigo !== base; });
-    // La "Moneda Adicional" de siempre (Cotizador -> Lista de Precios,
-    // tenant.monedaAdicional en catalog.js) se suma aquí también si no está
-    // ya en la lista de la Súper Caja — así un laboratorio que ya la tenía
-    // funcionando (ej. Bs) no la pierde solo por no haberla reconfigurado
-    // también en "Monedas para la Súper Caja".
-    var yaIncluida = {};
-    extra.forEach(function (m) { yaIncluida[m.codigo] = true; });
-    var adicional = tenant && tenant.monedaAdicional;
-    if (adicional && adicional.codigo && adicional.tasa && adicional.codigo !== base && !yaIncluida[adicional.codigo]) {
-      extra = extra.concat([{ codigo: adicional.codigo, tasa: adicional.tasa }]);
-    }
-    return [{ codigo: base, tasa: 1 }].concat(extra);
+    return global.BIO_CATALOG.monedasPagoEfectivas(tenant);
   }
   function htmlPagoMultiMoneda(idPrefix) {
     return '<div id="' + idPrefix + '-filas"></div>' +
