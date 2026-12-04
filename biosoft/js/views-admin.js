@@ -2225,6 +2225,21 @@
         '<div class="flex gap-2"><a href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm" id="btn-pw-abrir">' + U.icon("eye") + ' Abrir</a>' +
         '<button type="button" class="btn btn-primary btn-sm" id="btn-pw-copiar">' + U.icon("clipboard") + " Copiar enlace</button></div>" +
         "</div>" +
+        // El código de consulta solo se genera al CREAR una orden con la
+        // Página Web ya activa — las órdenes de ANTES de activarla se
+        // quedan sin código para siempre, y sus pacientes nunca podrían
+        // consultar ahí un resultado que de hecho ya está validado. Este
+        // botón las recorre todas, les genera el código y las publica, de
+        // una sola vez (ver backfillCodigosYPublicarPaginaWeb en
+        // views-reports.js) — pensado sobre todo para el momento en que un
+        // laboratorio activa la Página Web por primera vez con órdenes
+        // atrasadas, pero puede volver a correrse cuando sea sin ningún
+        // riesgo (las que ya tienen código simplemente se saltan).
+        '<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
+        '<div><div style="font-weight:700;font-size:13px">📋 Resultados anteriores sin código de consulta</div>' +
+        '<div class="text-muted" style="font-size:12px" id="pw-backfill-texto">Genera el código y publica en tu Página Web las órdenes validadas que se crearon antes de activarla (o que por algún motivo se quedaron sin código).</div></div>' +
+        '<button type="button" class="btn btn-primary btn-sm" id="btn-pw-backfill">' + U.icon("send") + " Generar y publicar los pendientes</button>" +
+        "</div>" +
         '<div class="form-grid">' +
         '<div class="field"><label>Dominio propio (opcional)</label><input id="f_pw_dominio" placeholder="Ej. laboratoriodivinamisericordia.com" value="' + U.esc((tenant.paginaWeb && tenant.paginaWeb.dominio) || "") + '"/></div>' +
         "</div>" +
@@ -2404,6 +2419,34 @@
           U.toast("Enlace copiado.", "success");
         }).catch(function () {
           U.toast("No se pudo copiar — selecciona y copia el enlace a mano.", "error");
+        });
+      });
+      var btnPwBackfill = document.getElementById("btn-pw-backfill");
+      if (btnPwBackfill) btnPwBackfill.addEventListener("click", function () {
+        // La publicación solo funciona con tenant.paginaWeb.activo YA
+        // guardado de verdad (no basta con haber marcado el checkbox en
+        // esta misma pantalla sin guardar antes) — sin este aviso, el
+        // botón generaría igual los códigos pero no publicaría nada, sin
+        // ninguna pista de por qué.
+        if (!(tenant.paginaWeb && tenant.paginaWeb.activo)) {
+          U.toast('Primero guarda esta configuración con "Activar mi Página Web real" marcado — luego usa este botón.', "error");
+          return;
+        }
+        if (!confirm("Esto revisa TODAS las órdenes de tu laboratorio, genera el código de consulta a las que no tengan (y ya tengan al menos un examen validado) y las publica en tu Página Web. Puede tardar varios minutos si tienes muchas órdenes atrasadas — no cierres esta pantalla mientras tanto. ¿Continuar?")) return;
+        var textoOriginal = btnPwBackfill.innerHTML;
+        btnPwBackfill.disabled = true;
+        btnPwBackfill.innerHTML = "Buscando órdenes pendientes…";
+        window.BIO_REPORTS.backfillCodigosYPublicarPaginaWeb(tenant, function (hechas, total) {
+          btnPwBackfill.innerHTML = "Procesando " + hechas + " de " + total + "…";
+        }).then(function (r) {
+          btnPwBackfill.disabled = false; btnPwBackfill.innerHTML = textoOriginal;
+          if (!r.total) { U.toast("No había ninguna orden pendiente — tu historial ya está al día.", "success"); return; }
+          U.toast("Listo: " + r.hechas + " de " + r.total + " orden(es) generadas y publicadas" + (r.fallidas ? " (" + r.fallidas + " fallaron — revisa la consola)." : ".") , r.fallidas ? "error" : "success");
+          S.addAudit(session.tenantId, session.nombre, session.rol, "BACKFILL_PAGINA_WEB", "configuracion", tenant.id,
+            "Generó y publicó códigos de consulta para " + r.hechas + " de " + r.total + " orden(es) anteriores sin código.");
+        }).catch(function (err) {
+          btnPwBackfill.disabled = false; btnPwBackfill.innerHTML = textoOriginal;
+          U.toast("No se pudo completar: " + (err && err.message ? err.message : "error desconocido") + ".", "error");
         });
       });
     }

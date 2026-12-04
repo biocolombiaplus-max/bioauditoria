@@ -1129,16 +1129,29 @@
     var tenant = BIO_AUTH.currentTenant();
     var numeroPacienteWA = pac ? (pac.celular || pac.telefono || "") : "";
     var puedeEnviarCodigo = !!(order.codigoConsulta && numeroPacienteWA);
+    // Cuando el laboratorio cobra en el momento (tenant.mostrarPrecioOrden),
+    // el auxiliar que creó la orden casi siempre es el mismo que cobra —
+    // así que "Cobrar y Generar Recibo" pasa a ser la acción PRINCIPAL y
+    // el primer botón del modal, en vez de quedar como una opción más
+    // debajo de los stickers (bug real reportado: el cajero tenía que
+    // buscarlo entre varias opciones, sintiendo que debía "ir de un lado a
+    // otro"). Los stickers siguen disponibles, solo que como opción
+    // secundaria — y también quedan a un clic desde la propia pantalla del
+    // recibo/factura (ver generarYEnviar más abajo), para no tener que
+    // volver aquí ni a ningún otro lado después de cobrar.
+    var cobraYa = puedeReciboOrden(tenant);
     var wrap = U.openModal(
       '<h3 class="modal-title">Orden ' + order.numeroOrden + " creada</h3>" +
-      '<p class="text-muted">¿Deseas imprimir ahora los stickers para rotular los tubos de esta orden?</p>' +
+      (cobraYa
+        ? '<p class="text-muted">Ya puedes cobrar esta orden ahora mismo.</p>' +
+          '<button class="btn btn-primary btn-block" id="btn-recibo-orden" style="margin-bottom:12px">' + U.icon("send") + " Cobrar y Generar " + (tenant.pais === "VE" ? "Recibo / Factura" : "Recibo") + "</button>"
+        : '<p class="text-muted">¿Deseas imprimir ahora los stickers para rotular los tubos de esta orden?</p>') +
       (puedeEnviarCodigo ? '<button class="btn btn-whatsapp btn-block" id="btn-enviar-codigo-resultado" style="margin-bottom:12px">' + U.icon("send") + " Enviar código de resultados por WhatsApp</button>" : "") +
-      (puedeReciboOrden(tenant) ? '<button class="btn btn-outline btn-block" id="btn-recibo-orden" style="margin-bottom:12px">' + U.icon("send") + " Recibo de Pago (confirmar y enviar)</button>" : "") +
       '<div class="flex gap-2 justify-between">' +
       '<button class="btn btn-ghost" id="btn-skip">Continuar sin imprimir</button>' +
       '<div class="flex gap-2">' +
       '<button class="btn btn-outline btn-sm" id="btn-stickers-preview" title="Ver antes de imprimir o elegir otra impresora">Vista previa</button>' +
-      '<button class="btn btn-primary" id="btn-stickers-now">' + U.icon("printer") + " Imprimir Stickers</button>" +
+      '<button class="btn ' + (cobraYa ? "btn-outline" : "btn-primary") + '" id="btn-stickers-now">' + U.icon("printer") + " Imprimir Stickers</button>" +
       "</div></div>"
     );
     // Las otras 3 opciones de este modal (Continuar sin imprimir, Vista
@@ -1327,10 +1340,20 @@
     var pac = S.getPatient(order.patientId);
     var precios = {};
     S.cotizador.listPrecios(order.tenantId).forEach(function (p) { precios[p.examId] = p.precio; });
-    var formatoClasico = tenant.formatoFactura === "clasica";
+    // En Venezuela, el cajero elige por ORDEN si este cobro sale como
+    // Recibo o como Factura (ver el selector en el modal de abajo) — en
+    // vez de depender de un único formato fijo para todo el laboratorio
+    // (tenant.formatoFactura, Configuración → Operación). La elección
+    // queda guardada en order.tipoDocumentoVE para que reimprimir/reenviar
+    // más adelante use siempre la misma, sin volver a preguntar. El resto
+    // de países sigue exactamente con el formato fijo de siempre.
+    function formatoClasicoElegido() {
+      if (tenant.pais === "VE" && order.tipoDocumentoVE) return order.tipoDocumentoVE === "factura";
+      return tenant.formatoFactura === "clasica";
+    }
 
     async function generarYEnviar(pago) {
-      var esFacturaClasica = formatoClasico && order.facturaClasica;
+      var esFacturaClasica = formatoClasicoElegido() && order.facturaClasica;
       var bytes = esFacturaClasica
         ? await BIO_PDF_FACTURA_CLASICA.buildFacturaClasicaPDF(order, pac, tenant, order.facturaClasica)
         : await BIO_PDF_RECIBO_ORDEN.buildReciboOrdenPDF(order, pac, tenant, pago, precios);
@@ -1353,6 +1376,10 @@
         '<button class="btn btn-outline btn-sm" id="rec-ord-print">' + U.icon("printer") + " Imprimir</button>" +
         (pac && pac.celular ? '<button class="btn btn-whatsapp btn-sm" id="rec-ord-wa">' + U.icon("send") + " Enviar por WhatsApp</button>" : "") +
         U.botonCompartirPDFHtml("rec-ord-compartir") +
+        // Para que el mismo cajero pueda rotular los tubos sin salir de
+        // esta pantalla — justo después de cobrar, sin tener que volver a
+        // la orden ni a ningún otro lado a buscar el botón de stickers.
+        '<button class="btn btn-outline btn-sm" id="rec-ord-stickers">' + U.icon("printer") + " Imprimir Stickers</button>" +
         "</div>" +
         (pac && pac.email ? U.emailProviderButtonsHtml("rec-ord-mail") : '<p class="text-muted" style="font-size:12px;margin-top:10px">Este paciente no tiene correo ni WhatsApp guardados para enviarlo directo — descarga e imprime, o agrégalos a su ficha.</p>') +
         '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cerrar</button></div>'
@@ -1362,6 +1389,9 @@
         var url = URL.createObjectURL(blob);
         var w = window.open(url, "_blank");
         if (w) w.addEventListener("load", function () { w.print(); });
+      });
+      wrapEnvio.querySelector("#rec-ord-stickers").addEventListener("click", function () {
+        window.BIO_PDF.imprimirStickersRapido(order, pac, tenant);
       });
       var btnWa = wrapEnvio.querySelector("#rec-ord-wa");
       if (btnWa) btnWa.addEventListener("click", function () {
@@ -1380,7 +1410,7 @@
     // PRIMERA vez para esta orden; si ya se armó antes (order.facturaClasica),
     // se reutiliza tal cual, igual que order.pago ya se reutiliza siempre.
     function continuarConPago(pago) {
-      if (formatoClasico && !order.facturaClasica) {
+      if (formatoClasicoElegido() && !order.facturaClasica) {
         abrirEditorFacturaClasica(order, pac, tenant, precios, function (factura) {
           order.facturaClasica = factura;
           S.saveOrder(order);
@@ -1429,20 +1459,34 @@
     // usuario haya terminado escribiendo a mano en "Monto Recibido" (un
     // abono parcial no cambia cuánto se le debe en total por el recargo).
     var pctCashea = pctRecargoCashea(tenant);
+    // Solo Venezuela: elegir por ORDEN si este cobro sale como Recibo o
+    // como Factura — ver formatoClasicoElegido() más arriba. El resto de
+    // países no ve este selector y sigue con el formato fijo de siempre
+    // (tenant.formatoFactura).
+    var selectorTipoDocVE = tenant.pais === "VE"
+      ? '<div class="field" style="max-width:220px;margin:10px 0"><label>Tipo de Documento</label>' +
+        '<select id="rec-ord-tipo-doc">' +
+        '<option value="recibo"' + (formatoClasicoElegido() ? "" : " selected") + '>🧾 Recibo de Pago</option>' +
+        '<option value="factura"' + (formatoClasicoElegido() ? " selected" : "") + '>📄 Factura</option>' +
+        "</select></div>"
+      : "";
     var wrapConfirm = U.openModal(
       tieneCopago
         ? '<h3 class="modal-title">Copago — Orden ' + order.numeroOrden + '</h3>' +
           '<p class="text-muted" style="margin-top:0">El convenio <b>' + U.esc(order.convenioNombre || "—") + "</b> maneja copago: el paciente paga <b>" + fmtMoneda(valorCopago) + fmtMonedaEquiv(tenant, valorCopago) + "</b> y el resto (<b>" + fmtMoneda(valorConvenio) + fmtMonedaEquiv(tenant, valorConvenio) + "</b>) queda a crédito del convenio.</p>" +
+          selectorTipoDocVE +
           '<div style="margin:10px 0">' + U.htmlPagoMultiMoneda("rec-ord") + "</div>" +
           '<label class="checkbox-row" style="margin-top:10px"><input type="checkbox" id="rec-ord-confirmo"/> Confirmo que el paciente pagó lo indicado arriba y se genera el cargo a crédito del resto al convenio ' + U.esc(order.convenioNombre || "—") + "</label>" +
           '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="rec-ord-confirmar" disabled>Confirmar y Generar Recibo</button></div>'
         : esCargoConvenio
         ? '<h3 class="modal-title">Cargo a Convenio — Orden ' + order.numeroOrden + '</h3>' +
           '<p class="text-muted" style="margin-top:0">Esta orden pertenece al convenio <b>' + U.esc(order.convenioNombre || "—") + "</b> — todo convenio se maneja a crédito, así que este recibo queda como cargo a su cuenta, sin método de pago ni confirmación de pago recibido.</p>" +
+          selectorTipoDocVE +
           '<label class="checkbox-row" style="margin-top:10px"><input type="checkbox" id="rec-ord-confirmo"/> Confirmo generar el cargo a crédito de ' + fmtMoneda(order.valorCobrar) + fmtMonedaEquiv(tenant, order.valorCobrar) + " al convenio " + U.esc(order.convenioNombre || "—") + "</label>" +
           '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="rec-ord-confirmar" disabled>Generar Cargo a Convenio</button></div>'
         : '<h3 class="modal-title">Recibo de Pago — Orden ' + order.numeroOrden + '</h3>' +
           '<p class="text-muted" style="margin-top:0">Antes de generar el recibo, confirma cuánto pagó el cliente. Si paga menos del valor total, la orden queda con saldo pendiente y podrás agregar el resto más adelante desde "Agregar Abono". Valor total: ' + fmtMoneda(order.valorCobrar) + fmtMonedaEquiv(tenant, order.valorCobrar) + "</p>" +
+          selectorTipoDocVE +
           '<div style="margin:10px 0">' + U.htmlPagoMultiMoneda("rec-ord") + "</div>" +
           '<label class="checkbox-row" style="margin-top:10px"><input type="checkbox" id="rec-ord-confirmo"/> Confirmo que el cliente pagó el monto indicado arriba</label>' +
           '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="rec-ord-confirmar" disabled>Confirmar Pago y Generar Recibo</button></div>'
@@ -1463,6 +1507,8 @@
     });
     btnConfirmar.addEventListener("click", async function () {
       var session = BIO_AUTH.getSession();
+      var selTipoDoc = wrapConfirm.querySelector("#rec-ord-tipo-doc");
+      if (selTipoDoc) order.tipoDocumentoVE = selTipoDoc.value;
       var resultadoPago = pagoMulti ? pagoMulti.obtenerResultado() : { montoAplicadoBase: order.valorCobrar, metodoPago: "", detalle: [], casheaRecargoValor: 0 };
       var montoRecibido = resultadoPago.montoAplicadoBase;
       // El recargo se calcula SIEMPRE sobre montoDebido (el valor original

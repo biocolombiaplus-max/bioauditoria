@@ -118,7 +118,49 @@
     });
   }
 
-  window.BIO_REPORTS = { publicarAutomaticamenteSiCorresponde: publicarAutomaticamenteSiCorresponde };
+  // "Relleno" para un laboratorio que ACABA de activar la Página Web (o la
+  // activó hace tiempo pero nunca se hizo esto): el código de consulta solo
+  // se genera al CREAR una orden nueva con la Página Web ya activa (ver
+  // views-orders.js), así que todas las órdenes anteriores a esa fecha se
+  // quedan sin código para siempre — sus pacientes nunca podrían consultar
+  // un resultado que, de hecho, ya está validado y listo. Esta función
+  // recorre TODAS las órdenes del laboratorio (sin filtrar por sede: la
+  // Página Web es del laboratorio completo), les genera el código a las que
+  // les falte y tengan al menos un examen validado/remitido, y las publica
+  // en resultadosPublicos — una por una (nunca en paralelo, para no saturar
+  // la conexión ni trabar el navegador con muchos PDFs a la vez).
+  // onProgreso(hechas, total) se llama después de cada orden procesada
+  // (exitosa o no), para poder mostrar una barra/contador en vivo.
+  function backfillCodigosYPublicarPaginaWeb(tenant, onProgreso) {
+    var candidatas = S.listOrders(tenant.id).filter(function (o) {
+      return !o.codigoConsulta && o.examenes.some(function (ex) { return ex.estado === "validado" || ex.estado === "remitido"; });
+    });
+    var total = candidatas.length;
+    var hechas = 0, fallidas = 0;
+    function procesarDesde(i) {
+      if (i >= candidatas.length) return Promise.resolve({ total: total, hechas: hechas, fallidas: fallidas });
+      var o = candidatas[i];
+      return S.reservarCodigoConsulta(tenant.id, o.numeroOrden).then(function (codigo) {
+        o.codigoConsulta = codigo;
+        S.saveOrder(o);
+        return publicarAutomaticamenteSiCorresponde(o);
+      }).then(function () {
+        hechas++;
+      }).catch(function (err) {
+        fallidas++;
+        console.warn("BIOsoft: no se pudo generar/publicar el código de consulta de la orden " + o.numeroOrden + " ->", err);
+      }).then(function () {
+        if (onProgreso) onProgreso(hechas + fallidas, total);
+        return procesarDesde(i + 1);
+      });
+    }
+    return procesarDesde(0);
+  }
+
+  window.BIO_REPORTS = {
+    publicarAutomaticamenteSiCorresponde: publicarAutomaticamenteSiCorresponde,
+    backfillCodigosYPublicarPaginaWeb: backfillCodigosYPublicarPaginaWeb
+  };
 
   window.BIO_VIEWS.reportes = function (root) {
     var session = BIO_AUTH.getSession();
