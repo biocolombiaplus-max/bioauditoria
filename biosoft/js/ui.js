@@ -755,17 +755,25 @@
       var dif = Math.round((recibido - objetivo) * 100) / 100;
       var recargo = recargoActual();
       var notaRecargo = recargo > 0 ? ('<div class="text-muted" style="font-size:12px;margin-top:10px">Incluye recargo Cashea: +' + fmtBaseSolo(recargo) + ".</div>") : "";
-      var estadoTexto, estadoColor, desglose = "";
+      var estadoTexto, estadoColor, estadoFondo, estadoBorde, desglose = "", notaAplicado = "";
       if (recibido <= 0) {
-        estadoTexto = "Escribe cuánto pagó realmente."; estadoColor = "var(--danger,#b91c1c)";
+        estadoTexto = "Escribe cuánto pagó realmente."; estadoColor = "#b91c1c"; estadoFondo = "#fef2f2"; estadoBorde = "#fecaca";
       } else if (dif < -0.009) {
-        estadoTexto = "⚠️ Falta " + fmtBaseSolo(Math.abs(dif)); estadoColor = "var(--danger,#b91c1c)";
+        estadoTexto = "⚠️ Falta " + fmtBaseSolo(Math.abs(dif)); estadoColor = "#b91c1c"; estadoFondo = "#fef2f2"; estadoBorde = "#fecaca";
         desglose = htmlDesglose(Math.abs(dif), "Puede cobrar el faltante en cualquiera de estas monedas:");
       } else if (dif > 0.009) {
-        estadoTexto = "💰 Sobra " + fmtBaseSolo(dif) + " — entregar de vuelto"; estadoColor = "var(--warning,#c97d0d)";
+        estadoTexto = "💰 Sobra " + fmtBaseSolo(dif) + " — entregar de vuelto"; estadoColor = "#92400e"; estadoFondo = "#fffbeb"; estadoBorde = "#fde68a";
         desglose = htmlDesglose(dif, "Puede entregar el vuelto en cualquiera de estas monedas:");
+        // El vuelto NUNCA se suma a lo que de verdad queda abonado a la
+        // orden (ver montoAplicadoBase = Math.min(recibido, objetivo) en
+        // obtenerResultado) — esta nota lo deja explícito en pantalla para
+        // que el cajero nunca dude si el "Total recibido" de arriba (que SÍ
+        // incluye el vuelto) es lo que se registra como pago.
+        notaAplicado = '<div style="margin-top:10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px 12px;font-size:12.5px;color:#166534">' +
+          "✅ A la orden solo se le abona " + fmtBaseSolo(objetivo) + " — el vuelto no hace parte del pago." +
+          "</div>";
       } else {
-        estadoTexto = "✓ Pago exacto"; estadoColor = "var(--success,#15803d)";
+        estadoTexto = "✓ Pago exacto"; estadoColor = "#15803d"; estadoFondo = "#f0fdf4"; estadoBorde = "#bbf7d0";
       }
       var tasas = monedas.filter(function (m) { return m.codigo !== monedaBaseCod; }).map(function (m) {
         var equivUno = C.convertirBaseAMonedaCaja(tenant, m, 1);
@@ -773,19 +781,29 @@
       }).filter(Boolean).join("   ·   ");
       var equivObjetivo = equivalentesTexto(objetivo);
       var equivRecibido = equivalentesTexto(recibido);
+      // Dos "casillas" lado a lado (mismo lenguaje visual de las tarjetas
+      // KPI que ya se usa en Caja: número grande + etiqueta chica en
+      // mayúsculas) para que "cuánto se debe" y "cuánto entregó" se vean
+      // de un vistazo, cada uno en su propio recuadro — en vez de dos
+      // líneas de texto corrido fáciles de confundir entre sí.
+      function casilla(etiqueta, valor, equiv) {
+        return '<div style="background:#fff;border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:10px 12px;flex:1 1 0;min-width:0">' +
+          '<div class="text-muted" style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em">' + etiqueta + "</div>" +
+          '<div style="font-size:19px;font-weight:800;margin-top:3px;white-space:nowrap">' + valor + "</div>" +
+          (equiv ? '<div class="text-muted" style="font-size:10.5px;margin-top:2px">' + esc(equiv) + "</div>" : "") +
+          "</div>";
+      }
       resumenEl.innerHTML =
-        '<div style="background:var(--surface-2);border-radius:12px;padding:14px 16px">' +
-        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">' +
-        '<span class="text-muted" style="font-size:12.5px">Total a cobrar</span>' +
-        '<span style="font-weight:700;font-size:16px">' + fmtBaseSolo(objetivo) + "</span></div>" +
-        (equivObjetivo ? '<div style="text-align:right;font-size:11px;color:var(--text-muted,#64748b);margin-top:1px">' + esc(equivObjetivo) + "</div>" : "") +
-        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:8px">' +
-        '<span class="text-muted" style="font-size:12.5px">Total recibido</span>' +
-        '<span style="font-weight:700;font-size:16px">' + fmtBaseSolo(recibido) + "</span></div>" +
-        (equivRecibido ? '<div style="text-align:right;font-size:11px;color:var(--text-muted,#64748b);margin-top:1px">' + esc(equivRecibido) + "</div>" : "") +
-        '<div style="border-top:1px solid var(--border,#e2e8f0);margin:12px 0"></div>' +
-        '<div style="font-weight:700;font-size:16px;color:' + estadoColor + '">' + estadoTexto + "</div>" +
+        '<div style="background:var(--surface-2);border-radius:12px;padding:14px">' +
+        '<div style="display:flex;gap:10px">' +
+        casilla("Total a Cobrar", fmtBaseSolo(objetivo), equivObjetivo) +
+        casilla("Total Recibido", fmtBaseSolo(recibido), equivRecibido) +
+        "</div>" +
+        '<div style="margin-top:10px;background:' + estadoFondo + ";border:1px solid " + estadoBorde + ';border-radius:10px;padding:12px 14px">' +
+        '<div style="font-weight:800;font-size:16.5px;color:' + estadoColor + '">' + estadoTexto + "</div>" +
         desglose +
+        notaAplicado +
+        "</div>" +
         notaRecargo +
         (tasas ? '<div class="text-muted" style="font-size:11px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--border,#e2e8f0)">Tasa del día: ' + esc(tasas) + "</div>" : "") +
         "</div>";
