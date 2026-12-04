@@ -389,12 +389,24 @@
       U.downloadBytes(bytes, nombreArchivo);
       var mensaje = "Hola " + (nombre ? nombre.split(" ")[0] : "") + " 👋 Aquí tienes la cotización de " + tenant.nombre + " por " + fmtMoneda(total) + textoMonedaExtra(total) + ". Cualquier duda, quedamos atentos.";
       U.toast("Cotización generada y descargada.", "success");
+      // Cuando el celular admite compartir el archivo directamente
+      // (soportaCompartirArchivos), ESE botón pasa a ser el principal: es
+      // el único que de verdad adjunta el PDF — "Enviar por WhatsApp" solo
+      // manda el texto y obliga a adjuntar el PDF a mano después, que es
+      // justo el paso donde algunos celulares (al compartir el archivo ya
+      // descargado desde notificaciones/Descargas) terminan mandando un
+      // enlace "blob:" roto en vez del PDF — bug real reportado por un
+      // cliente. En computador (sin esa opción) todo sigue exactamente
+      // igual que antes.
+      var htmlCompartirPDF = U.botonCompartirPDFHtml("cot-compartir", "btn-whatsapp btn-block");
       var wrap = U.openModal(
         '<h3 class="modal-title">Cotización lista — ' + fmtMoneda(total) + fmtMonedaExtra(total) + '</h3>' +
         '<p class="text-muted" style="margin-top:0">Ya se descargó el PDF. Ahora elige por dónde enviarlo.</p>' +
         '<p class="text-muted" style="margin:0 0 12px;font-size:12.5px">Queda guardada como <b>pendiente de pago</b> en la pestaña Historial — cuando el cliente pague, entra ahí y usa "Registrar Pago" para generar su recibo.</p>' +
-        '<button class="btn btn-whatsapp btn-block" id="cot-send-wa">' + U.icon("send") + " Enviar por WhatsApp</button>" +
-        (U.botonCompartirPDFHtml("cot-compartir") ? '<div style="margin-top:8px">' + U.botonCompartirPDFHtml("cot-compartir") + "</div>" : "") +
+        (htmlCompartirPDF
+          ? '<p class="text-muted" style="margin:0 0 8px;font-size:12.5px">Un solo clic: se abre el menú para compartir el PDF ya adjunto — puedes elegir WhatsApp ahí mismo.</p>' + htmlCompartirPDF +
+            '<button class="btn btn-outline btn-block" id="cot-send-wa" style="margin-top:8px">' + U.icon("send") + " ¿No aparece WhatsApp arriba? Ábrelo tú mismo(a)</button>"
+          : '<button class="btn btn-whatsapp btn-block" id="cot-send-wa">' + U.icon("send") + " Enviar por WhatsApp</button>") +
         (correo ? U.emailProviderButtonsHtml("cot-mail") : "") +
         '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cerrar</button></div>'
       );
@@ -2209,11 +2221,19 @@
       var montoRecibo = (cot.pago && cot.pago.monto) || cot.total;
       var mensaje = "Hola " + (cliente.nombre ? cliente.nombre.split(" ")[0] : "") + " 👋 Adjunto el recibo de pago de tu compra en " + tenant.nombre + " por " + fmtMoneda(montoRecibo) + textoMonedaExtra(montoRecibo) + ". ¡Gracias por tu confianza! Cualquier duda, quedamos atentos.";
       U.toast("Recibo generado y descargado.", "success");
+      // Igual que en "Cotización lista": cuando el celular admite compartir
+      // el archivo directamente, ese botón pasa a ser el principal (adjunta
+      // el PDF de verdad) y "Enviar por WhatsApp" queda como alternativa de
+      // solo texto — evita el enlace "blob:" roto que mandan algunos
+      // celulares al compartir un PDF ya descargado desde Notificaciones.
+      var htmlCompartirPDF = U.botonCompartirPDFHtml("rec-compartir", "btn-whatsapp btn-block");
       var wrap = U.openModal(
         '<h3 class="modal-title">Recibo listo</h3>' +
         '<p class="text-muted" style="margin-top:0">Ya se descargó el PDF. Adjúntalo antes de enviar por el canal que elijas.</p>' +
-        '<button class="btn btn-whatsapp btn-block" id="rec-send-wa">' + U.icon("send") + " Enviar por WhatsApp</button>" +
-        (U.botonCompartirPDFHtml("rec-compartir") ? '<div style="margin-top:8px">' + U.botonCompartirPDFHtml("rec-compartir") + "</div>" : "") +
+        (htmlCompartirPDF
+          ? '<p class="text-muted" style="margin:0 0 8px;font-size:12.5px">Un solo clic: se abre el menú para compartir el PDF ya adjunto — puedes elegir WhatsApp ahí mismo.</p>' + htmlCompartirPDF +
+            '<button class="btn btn-outline btn-block" id="rec-send-wa" style="margin-top:8px">' + U.icon("send") + " ¿No aparece WhatsApp arriba? Ábrelo tú mismo(a)</button>"
+          : '<button class="btn btn-whatsapp btn-block" id="rec-send-wa">' + U.icon("send") + " Enviar por WhatsApp</button>") +
         (cliente.correo ? U.emailProviderButtonsHtml("rec-mail") : "") +
         '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cerrar</button></div>'
       );

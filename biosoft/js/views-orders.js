@@ -1374,8 +1374,15 @@
         '<p class="text-muted" style="margin-top:0">Ya se descargó el PDF. Adjúntalo antes de enviar por el canal que elijas, o imprímelo directamente.</p>' +
         '<div class="flex gap-2 wrap">' +
         '<button class="btn btn-outline btn-sm" id="rec-ord-print">' + U.icon("printer") + " Imprimir</button>" +
-        (pac && pac.celular ? '<button class="btn btn-whatsapp btn-sm" id="rec-ord-wa">' + U.icon("send") + " Enviar por WhatsApp</button>" : "") +
-        U.botonCompartirPDFHtml("rec-ord-compartir") +
+        // "Compartir con PDF Adjunto" (cuando el celular lo admite) es el
+        // único que de verdad adjunta el archivo — se deja con el color de
+        // WhatsApp para que se note que es la forma recomendada de enviar.
+        // "Enviar por WhatsApp" manda solo el texto y exige adjuntar el PDF
+        // a mano después, que es justo el paso donde algunos celulares (al
+        // compartir el archivo ya descargado desde Notificaciones/Descargas)
+        // terminan mandando un enlace "blob:" roto en vez del PDF real.
+        U.botonCompartirPDFHtml("rec-ord-compartir", "btn-whatsapp btn-sm") +
+        (pac && pac.celular ? '<button class="btn btn-outline btn-sm" id="rec-ord-wa" title="Manda solo el texto — tendrás que adjuntar el PDF a mano">' + U.icon("send") + " ¿No aparece WhatsApp arriba? Ábrelo tú</button>" : "") +
         // Para que el mismo cajero pueda rotular los tubos sin salir de
         // esta pantalla — justo después de cobrar, sin tener que volver a
         // la orden ni a ningún otro lado a buscar el botón de stickers.
@@ -1612,8 +1619,11 @@
         '<p class="text-muted" style="margin-top:0">Ya se descargó el PDF. Adjúntalo antes de enviar por el canal que elijas, o imprímelo directamente.</p>' +
         '<div class="flex gap-2 wrap">' +
         '<button class="btn btn-outline btn-sm" id="ab-print">' + U.icon("printer") + " Imprimir</button>" +
-        (pac && pac.celular ? '<button class="btn btn-whatsapp btn-sm" id="ab-wa">' + U.icon("send") + " Enviar por WhatsApp</button>" : "") +
-        U.botonCompartirPDFHtml("ab-compartir") +
+        // Ver nota en abrirReciboOrden: "Compartir con PDF Adjunto" adjunta
+        // el archivo de verdad y se prioriza; "Enviar por WhatsApp" es solo
+        // texto (exige adjuntar el PDF a mano después).
+        U.botonCompartirPDFHtml("ab-compartir", "btn-whatsapp btn-sm") +
+        (pac && pac.celular ? '<button class="btn btn-outline btn-sm" id="ab-wa" title="Manda solo el texto — tendrás que adjuntar el PDF a mano">' + U.icon("send") + " ¿No aparece WhatsApp arriba? Ábrelo tú</button>" : "") +
         "</div>" +
         (pac && pac.email ? U.emailProviderButtonsHtml("ab-mail") : '<p class="text-muted" style="font-size:12px;margin-top:10px">Este paciente no tiene correo ni WhatsApp guardados para enviarlo directo — descarga e imprime, o agrégalos a su ficha.</p>') +
         '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cerrar</button></div>'
@@ -2157,8 +2167,14 @@
       '<div id="rem-step2" class="hidden" style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px">' +
       '<p style="margin:0 0 4px"><b>2. Elige dónde enviarlo</b></p>' +
       U.emailProviderButtonsHtml("rem") +
-      '<a class="btn btn-whatsapp btn-block" id="rem-wa" target="_blank" rel="noopener" style="margin-top:8px">' + U.icon("send") + " Enviar por WhatsApp</a>" +
-      (U.botonCompartirPDFHtml("rem-compartir") ? '<div style="margin-top:8px">' + U.botonCompartirPDFHtml("rem-compartir") + "</div>" : "") +
+      // Ver nota en abrirReciboOrden: se prioriza "Compartir con PDF
+      // Adjunto" (adjunta el archivo real) sobre el enlace de WhatsApp de
+      // solo texto, que exige adjuntar el PDF a mano después.
+      (U.botonCompartirPDFHtml("rem-compartir", "btn-whatsapp btn-block")
+        ? '<p class="text-muted" style="margin:8px 0;font-size:12.5px">Un solo clic: se abre el menú para compartir el PDF ya adjunto — puedes elegir WhatsApp ahí mismo.</p>' +
+          '<div>' + U.botonCompartirPDFHtml("rem-compartir", "btn-whatsapp btn-block") + "</div>"
+        : "") +
+      '<a class="btn btn-outline btn-block" id="rem-wa" target="_blank" rel="noopener" style="margin-top:8px">' + U.icon("send") + " ¿No aparece WhatsApp arriba? Ábrelo tú mismo(a)</a>" +
       "</div>",
       { lg: true }
     );
