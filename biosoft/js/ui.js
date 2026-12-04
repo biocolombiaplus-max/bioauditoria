@@ -714,42 +714,80 @@
         return (v === null || v === undefined || isNaN(v)) ? null : { codigo: m.codigo, valor: v };
       }).filter(Boolean);
     }
+    // Monto en la moneda base, SOLO el número (sin el equivalente en otras
+    // monedas pegado al lado) — para que cada cifra del resumen quede en su
+    // propia línea y el cajero no tenga que leer una frase larga para
+    // encontrar el total.
+    function fmtBaseSolo(n) {
+      n = n || 0;
+      var dec = Math.round(n) === n ? 0 : 2;
+      return "$" + n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
+    }
+    // El equivalente en las OTRAS monedas (sin la base, que ya se ve en
+    // fmtBaseSolo) como una sola línea aparte, pequeña y debajo del total.
+    function equivalentesTexto(montoBase) {
+      if (monedas.length <= 1) return "";
+      var partes = monedas.filter(function (m) { return m.codigo !== monedaBaseCod; }).map(function (m) {
+        var v = C.convertirBaseAMonedaCaja(tenant, m, montoBase || 0);
+        return (v === null || v === undefined || isNaN(v)) ? null : (m.codigo + " " + v.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+      }).filter(Boolean);
+      return partes.length ? "≈ " + partes.join("   ·   ") : "";
+    }
+    // El desglose de "falta"/"sobra" en cada moneda, como tarjetas (chips)
+    // fáciles de leer de un vistazo, en vez de una frase larga en texto
+    // corrido — es la parte que de verdad usa el cajero para saber qué
+    // cobrar o qué devolver, así que debe ser lo más fácil de ver de todo
+    // el resumen.
     function htmlDesglose(montoBase, etiqueta) {
       if (monedas.length <= 1 || montoBase <= 0.009) return "";
-      var partes = desgloseEnTodasMonedas(montoBase).map(function (d) {
-        return "<b>" + esc(d.codigo) + "</b> " + d.valor.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      });
-      return '<div style="margin-top:6px;font-size:12.5px">' + etiqueta + " " + partes.join("  ·  ") + "</div>";
+      var chips = desgloseEnTodasMonedas(montoBase).map(function (d) {
+        return '<span style="display:inline-flex;align-items:baseline;gap:5px;background:#fff;border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:5px 11px">' +
+          '<span class="text-muted" style="font-size:10.5px;font-weight:700;letter-spacing:.03em">' + esc(d.codigo) + "</span>" +
+          '<span style="font-weight:700;font-size:13.5px">' + d.valor.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "</span>" +
+          "</span>";
+      }).join("");
+      return '<div class="text-muted" style="font-size:12px;margin-top:10px">' + etiqueta + "</div>" +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">' + chips + "</div>";
     }
     function renderResumen() {
       var recibido = totalRecibidoBase();
       var objetivo = objetivoConRecargo();
       var dif = Math.round((recibido - objetivo) * 100) / 100;
       var recargo = recargoActual();
-      var notaRecargo = recargo > 0 ? ('<div class="text-muted" style="font-size:12px;margin-top:2px">Incluye recargo Cashea: +' + fmtMonto(recargo) + ".</div>") : "";
-      var estado, desglose = "";
+      var notaRecargo = recargo > 0 ? ('<div class="text-muted" style="font-size:12px;margin-top:10px">Incluye recargo Cashea: +' + fmtBaseSolo(recargo) + ".</div>") : "";
+      var estadoTexto, estadoColor, desglose = "";
       if (recibido <= 0) {
-        estado = '<span style="color:var(--danger,#b91c1c);font-weight:700">Escribe cuánto pagó realmente.</span>';
+        estadoTexto = "Escribe cuánto pagó realmente."; estadoColor = "var(--danger,#b91c1c)";
       } else if (dif < -0.009) {
-        estado = '<span style="color:var(--danger,#b91c1c);font-weight:700">Falta ' + fmtMonto(Math.abs(dif)) + "</span>";
-        desglose = htmlDesglose(Math.abs(dif), "Puede cobrar el faltante en cualquiera de estas monedas →");
+        estadoTexto = "⚠️ Falta " + fmtBaseSolo(Math.abs(dif)); estadoColor = "var(--danger,#b91c1c)";
+        desglose = htmlDesglose(Math.abs(dif), "Puede cobrar el faltante en cualquiera de estas monedas:");
       } else if (dif > 0.009) {
-        estado = '<span style="color:var(--warning,#c97d0d);font-weight:700">Sobra — entregar de vuelto ' + fmtMonto(dif) + "</span>";
-        desglose = htmlDesglose(dif, "Puede entregar el vuelto en cualquiera de estas monedas →");
+        estadoTexto = "💰 Sobra " + fmtBaseSolo(dif) + " — entregar de vuelto"; estadoColor = "var(--warning,#c97d0d)";
+        desglose = htmlDesglose(dif, "Puede entregar el vuelto en cualquiera de estas monedas:");
       } else {
-        estado = '<span style="color:var(--success,#15803d);font-weight:700">✓ Pago exacto</span>';
+        estadoTexto = "✓ Pago exacto"; estadoColor = "var(--success,#15803d)";
       }
       var tasas = monedas.filter(function (m) { return m.codigo !== monedaBaseCod; }).map(function (m) {
         var equivUno = C.convertirBaseAMonedaCaja(tenant, m, 1);
         return equivUno ? ("1 " + monedaBaseCod + " ≈ " + equivUno.toLocaleString("es-CO", { maximumFractionDigits: 4 }) + " " + m.codigo) : "";
-      }).filter(Boolean).join("  ·  ");
+      }).filter(Boolean).join("   ·   ");
+      var equivObjetivo = equivalentesTexto(objetivo);
+      var equivRecibido = equivalentesTexto(recibido);
       resumenEl.innerHTML =
-        '<div style="background:var(--surface-2);border-radius:10px;padding:10px 14px">' +
-        '<div>Total a cobrar: <b>' + fmtMonto(objetivo) + "</b> &nbsp;·&nbsp; Total recibido: <b>" + fmtMonto(recibido) + "</b></div>" +
-        '<div style="margin-top:4px">' + estado + "</div>" +
+        '<div style="background:var(--surface-2);border-radius:12px;padding:14px 16px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">' +
+        '<span class="text-muted" style="font-size:12.5px">Total a cobrar</span>' +
+        '<span style="font-weight:700;font-size:16px">' + fmtBaseSolo(objetivo) + "</span></div>" +
+        (equivObjetivo ? '<div style="text-align:right;font-size:11px;color:var(--text-muted,#64748b);margin-top:1px">' + esc(equivObjetivo) + "</div>" : "") +
+        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:8px">' +
+        '<span class="text-muted" style="font-size:12.5px">Total recibido</span>' +
+        '<span style="font-weight:700;font-size:16px">' + fmtBaseSolo(recibido) + "</span></div>" +
+        (equivRecibido ? '<div style="text-align:right;font-size:11px;color:var(--text-muted,#64748b);margin-top:1px">' + esc(equivRecibido) + "</div>" : "") +
+        '<div style="border-top:1px solid var(--border,#e2e8f0);margin:12px 0"></div>' +
+        '<div style="font-weight:700;font-size:16px;color:' + estadoColor + '">' + estadoTexto + "</div>" +
         desglose +
         notaRecargo +
-        (tasas ? '<div class="text-muted" style="font-size:11px;margin-top:6px">Tasa del día: ' + esc(tasas) + "</div>" : "") +
+        (tasas ? '<div class="text-muted" style="font-size:11px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--border,#e2e8f0)">Tasa del día: ' + esc(tasas) + "</div>" : "") +
         "</div>";
       if (opts.onChange) opts.onChange({ recibidoBase: recibido, objetivoBase: objetivo });
     }
