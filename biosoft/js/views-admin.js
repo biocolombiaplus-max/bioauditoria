@@ -2286,7 +2286,7 @@
         "</div>" +
         '<div class="field" style="max-width:420px;margin:0 0 12px">' +
         '<label for="f_firmaTamanoPorcentaje">Tamaño de la firma en el informe: <span id="firma-tamano-pct-valor">' + (tenant.firmaTamanoPorcentaje || 100) + '</span>%</label>' +
-        '<input type="range" id="f_firmaTamanoPorcentaje" min="50" max="200" step="10" value="' + (tenant.firmaTamanoPorcentaje || 100) + '" style="width:100%"/>' +
+        '<input type="range" id="f_firmaTamanoPorcentaje" min="50" max="400" step="10" value="' + (tenant.firmaTamanoPorcentaje || 100) + '" style="width:100%"/>' +
         '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Ajusta el deslizante para que la firma digital de cada bacteriólogo(a)/bioanalista salga más grande o más chica en el informe de resultados — 100% es el tamaño de siempre.</p>' +
         "</div>" +
         '<div class="field" style="max-width:340px"><label>Color de las Barras de Sección</label><input type="color" id="f_colorBandaSeccion" value="' + (tenant.colorBandaSeccion || tenant.colorPrimario || "#f97316") + '"/></div>' +

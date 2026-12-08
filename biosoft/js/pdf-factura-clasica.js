@@ -29,6 +29,28 @@
     return "$" + n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
   }
   function fmtFecha(iso) { return new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "2-digit", year: "numeric" }); }
+  // Mismo generador de QR que pdf-recibo-orden.js/pdf-codigo-consulta.js
+  // (duplicado a propósito — cada PDF de BIOsoft vive independiente, sin
+  // depender de que otro archivo haya cargado antes).
+  function buildQrDataUrl(texto, sizePx) {
+    if (!window.qrcode) return null;
+    var qr = window.qrcode(0, "M");
+    qr.addData(texto);
+    qr.make();
+    var count = qr.getModuleCount();
+    var canvas = document.createElement("canvas");
+    canvas.width = sizePx; canvas.height = sizePx;
+    var ctx = canvas.getContext("2d");
+    var cell = sizePx / count;
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, sizePx, sizePx);
+    ctx.fillStyle = "#0f172a";
+    for (var r = 0; r < count; r++) {
+      for (var c = 0; c < count; c++) {
+        if (qr.isDark(r, c)) ctx.fillRect(Math.round(c * cell), Math.round(r * cell), Math.ceil(cell), Math.ceil(cell));
+      }
+    }
+    return canvas.toDataURL("image/png");
+  }
   function nombrePaciente(pac) {
     if (!pac) return "—";
     return window.BIO_UI ? window.BIO_UI.nombreCompleto(pac) : [pac.primerNombre, pac.segundoNombre, pac.primerApellido, pac.segundoApellido].filter(Boolean).join(" ");
@@ -170,11 +192,15 @@
     var etiquetas = ["Subtotal", "Descuento", factura.porcentajeIva ? (factura.nombreImpuesto || "IVA") + " (" + factura.porcentajeIva + "%)" : "Impuesto", "Total a Pagar", "Abono", "Saldo"];
     var valores = [subtotal, descuento, impuesto, totalPagar, abono, saldo];
     var wTotales = pageW - margin * 2, colW = wTotales / etiquetas.length, hTotales = 34;
-    // Venezuela, por norma fiscal: el total de la factura SIEMPRE debe
-    // verse en bolívares cuando hay tasa configurada (Cotizador → Lista
-    // de Precios) — se convierte toda la tira de totales a Bs, con una
-    // nota pequeña abajo mostrando el mismo total en la moneda base del
-    // laboratorio y la tasa usada, igual que en el Recibo de Pago.
+    // Venezuela, por norma fiscal: el TOTAL A PAGAR de la factura debe verse
+    // en bolívares cuando hay tasa configurada (Cotizador → Lista de
+    // Precios) — igual que el Recibo de Pago, que solo convierte su total
+    // final (TOTAL PAGADO), nunca cada renglón. Subtotal/Descuento/
+    // Impuesto/Abono/Saldo se quedan en la moneda base del laboratorio
+    // (la misma de cada examen en la tabla de arriba) — convertirlos
+    // TODOS a Bs (como se hacía antes) dejaba una factura con números en
+    // dos monedas distintas sin ninguna relación visible entre sí, muy
+    // confusa de leer (bug real reportado por un cliente).
     var esVE_FC = tenant.pais === "VE";
     var hayBsFC = esVE_FC && C.montoEnBolivares(tenant, totalPagar) !== null;
     doc.setDrawColor(210, 210, 210); doc.setLineWidth(0.7);
@@ -186,7 +212,7 @@
       doc.text(etiquetas[i], cx + colW / 2, y + 12, { align: "center" });
       doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
       doc.setTextColor(i === 3 ? rgb[0] : 30, i === 3 ? rgb[1] : 30, i === 3 ? rgb[2] : 30);
-      var textoValorFC = hayBsFC
+      var textoValorFC = (hayBsFC && i === 3)
         ? C.montoEnBolivares(tenant, valores[i]).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " Bs"
         : fmtMoneda(valores[i]);
       doc.text(textoValorFC, cx + colW / 2, y + 26, { align: "center" });
@@ -213,14 +239,48 @@
     y += Math.max(14, lineasObs.length * 11) + 10;
 
     // ---- Consulta de resultados en línea (solo si esta orden generó
-    // código — ver "Página Web" en Configuración) ---------------------------
+    // código — ver "Página Web" en Configuración) — mismo recuadro premium
+    // con QR que ya usa el Recibo de Pago (pdf-recibo-orden.js), para que
+    // la Factura se vea igual de "pro" y el paciente no tenga que imprimir
+    // un segundo documento aparte solo para consultar sus resultados.
+    // Antes esto era una sola línea de texto con un emoji que, en las
+    // fuentes base de jsPDF (fuera de WinAnsi), salía corrupto ("Ø=Ý" en
+    // vez de "🔐") — bug real reportado por un cliente.
     if (order.codigoConsulta) {
       var externaSitioFC = tenant.paginaWeb && tenant.paginaWeb.urlExterna ? tenant.paginaWeb.urlExterna.trim() : "";
       var dominioSitioFC = tenant.paginaWeb && tenant.paginaWeb.dominio ? tenant.paginaWeb.dominio.trim().replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
       var urlSitioFC = externaSitioFC ? externaSitioFC.replace(/^https?:\/\//i, "") : (dominioSitioFC ? dominioSitioFC : "bioauditoria.com/biosoft/sitio-web.html?t=" + tenant.id);
-      doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(rgb[0], rgb[1], rgb[2]);
-      doc.text("🔐 Consulta tus resultados en " + urlSitioFC + " con tu documento y el código " + order.codigoConsulta, margin, y);
-      y += 16;
+      var urlCompletaFC = "https://" + urlSitioFC;
+      var qrLadoFC = 76;
+      var cardRWfc = pageW - margin * 2, cardRHfc = 112, cardRXfc = margin, cardRYfc = y;
+      doc.setFillColor(255, 251, 243); doc.setDrawColor(rgb[0], rgb[1], rgb[2]); doc.setLineWidth(1.4);
+      doc.roundedRect(cardRXfc, cardRYfc, cardRWfc, cardRHfc, 10, 10, "FD");
+
+      var anchoTextoFC = cardRWfc - qrLadoFC - 56;
+      doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(rgb[0], rgb[1], rgb[2]);
+      doc.text("🔐 CONSULTA TUS RESULTADOS EN LÍNEA", cardRXfc + 16, cardRYfc + 20);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(100, 100, 100);
+      doc.text("Escanea el código QR, o ingresa a " + urlSitioFC + " con tu documento y este código:", cardRXfc + 16, cardRYfc + 33, { maxWidth: anchoTextoFC });
+
+      var codigoFC = String(order.codigoConsulta);
+      var codBoxWfc = anchoTextoFC, codBoxHfc = 36, codBoxXfc = cardRXfc + 16, codBoxYfc = cardRYfc + 42;
+      doc.setFillColor(255, 255, 255); doc.setDrawColor(rgb[0], rgb[1], rgb[2]); doc.setLineWidth(1);
+      doc.roundedRect(codBoxXfc, codBoxYfc, codBoxWfc, codBoxHfc, 7, 7, "FD");
+      doc.setFont("helvetica", "bold"); doc.setFontSize(19); doc.setTextColor(rgb[0], rgb[1], rgb[2]);
+      doc.text(codigoFC.split("").join(" "), codBoxXfc + codBoxWfc / 2, codBoxYfc + codBoxHfc / 2 + 6, { align: "center" });
+
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(100, 100, 100);
+      doc.text("Documento: " + (pac ? pac.numeroDocumento : "—") + "   ·   Disponible apenas tu laboratorio valide tus resultados.",
+        codBoxXfc, cardRYfc + cardRHfc - 14, { maxWidth: anchoTextoFC });
+
+      var qrDataUrlFC = buildQrDataUrl(urlCompletaFC, 200);
+      var qrXfc = cardRXfc + cardRWfc - qrLadoFC - 16, qrYfc = cardRYfc + (cardRHfc - qrLadoFC) / 2;
+      if (qrDataUrlFC) {
+        doc.addImage(qrDataUrlFC, "PNG", qrXfc, qrYfc, qrLadoFC, qrLadoFC);
+        doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.8);
+        doc.rect(qrXfc - 2, qrYfc - 2, qrLadoFC + 4, qrLadoFC + 4);
+      }
+      y = cardRYfc + cardRHfc + 20;
     }
 
     // ---- Firma y N° de Control ---------------------------------------------

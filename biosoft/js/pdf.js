@@ -745,7 +745,14 @@
       // que nunca tape la etiqueta, sin importar qué tan grande la pida.
       yy += 25 + Math.max(0, dh - 28);
       if (recorte) {
-        try { doc.addImage(recorte.url, "PNG", margin + (lineW - dw) / 2, yy + 6 - dh, dw, dh); } catch (e) {}
+        // Con el tamaño de firma ahora permitido hasta 400% (antes 200%),
+        // una firma ya ancha puede terminar más ancha que la propia línea
+        // decorativa (170pt) — está bien que la sobrepase un poco (así se
+        // ve en documentos reales), pero nunca debe empezar ANTES del
+        // margen izquierdo de la página, donde se vería cortada o montada
+        // sobre otro contenido.
+        var xImgFirma = Math.max(margin, margin + (lineW - dw) / 2);
+        try { doc.addImage(recorte.url, "PNG", xImgFirma, yy + 6 - dh, dw, dh); } catch (e) {}
       }
       doc.setDrawColor(180, 180, 180); doc.line(margin, yy + 8, margin + lineW, yy + 8);
       doc.setFont(fontFam, estiloDiscreto ? "normal" : "bold"); doc.setFontSize(8.5);
