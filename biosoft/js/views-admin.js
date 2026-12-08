@@ -2441,7 +2441,7 @@
         }).then(function (r) {
           btnPwBackfill.disabled = false; btnPwBackfill.innerHTML = textoOriginal;
           if (!r.total) { U.toast("No había ninguna orden pendiente — tu historial ya está al día.", "success"); return; }
-          U.toast("Listo: " + r.hechas + " de " + r.total + " orden(es) generadas y publicadas" + (r.fallidas ? " (" + r.fallidas + " fallaron — revisa la consola)." : ".") , r.fallidas ? "error" : "success");
+          U.toast("Listo: " + r.hechas + " de " + r.total + " orden(es) generadas y publicadas" + (r.fallidas ? " (" + r.fallidas + " fallaron. " + (r.primerError || "Revisa la consola.") + ")" : "."), r.fallidas ? "error" : "success");
           S.addAudit(session.tenantId, session.nombre, session.rol, "BACKFILL_PAGINA_WEB", "configuracion", tenant.id,
             "Generó y publicó códigos de consulta para " + r.hechas + " de " + r.total + " orden(es) anteriores sin código.");
         }).catch(function (err) {

@@ -132,22 +132,33 @@
   // onProgreso(hechas, total) se llama después de cada orden procesada
   // (exitosa o no), para poder mostrar una barra/contador en vivo.
   function backfillCodigosYPublicarPaginaWeb(tenant, onProgreso) {
+    // Antes solo entraban aquí las órdenes SIN código de consulta — pero
+    // una orden puede tener código y seguir sin estar publicada (ej. la
+    // publicación automática falló en el momento de validar, por un error
+    // real de Firestore) y este relleno la ignoraba por completo, aunque
+    // fuera justo el caso que necesitaba arreglar — bug real reportado por
+    // un cliente ("las órdenes de hoy, ya con código, tampoco se publican").
+    // Ahora entra cualquier orden validada/remitida que NO tenga todavía
+    // una entrada "Página Web" en canalesEnvio, tenga o no código ya.
     var candidatas = S.listOrders(tenant.id).filter(function (o) {
-      return !o.codigoConsulta && o.examenes.some(function (ex) { return ex.estado === "validado" || ex.estado === "remitido"; });
+      var yaPublicada = (o.canalesEnvio || []).some(function (c) { return c.canal === "Página Web"; });
+      return !yaPublicada && o.examenes.some(function (ex) { return ex.estado === "validado" || ex.estado === "remitido"; });
     });
     var total = candidatas.length;
-    var hechas = 0, fallidas = 0;
+    var hechas = 0, fallidas = 0, primerError = "";
     function procesarDesde(i) {
-      if (i >= candidatas.length) return Promise.resolve({ total: total, hechas: hechas, fallidas: fallidas });
+      if (i >= candidatas.length) return Promise.resolve({ total: total, hechas: hechas, fallidas: fallidas, primerError: primerError });
       var o = candidatas[i];
-      return S.reservarCodigoConsulta(tenant.id, o.numeroOrden).then(function (codigo) {
-        o.codigoConsulta = codigo;
-        S.saveOrder(o);
+      var pasoCodigo = o.codigoConsulta ? Promise.resolve(o.codigoConsulta) : S.reservarCodigoConsulta(tenant.id, o.numeroOrden);
+      return pasoCodigo.then(function (codigo) {
+        if (!o.codigoConsulta) { o.codigoConsulta = codigo; S.saveOrder(o); }
         return publicarAutomaticamenteSiCorresponde(o);
       }).then(function () {
         hechas++;
       }).catch(function (err) {
         fallidas++;
+        var msgError = (err && (err.message || err.code)) || String(err);
+        if (!primerError) primerError = "Orden " + o.numeroOrden + ": " + msgError;
         console.warn("BIOsoft: no se pudo generar/publicar el código de consulta de la orden " + o.numeroOrden + " ->", err);
       }).then(function () {
         if (onProgreso) onProgreso(hechas + fallidas, total);
