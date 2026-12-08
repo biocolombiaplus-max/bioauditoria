@@ -878,7 +878,13 @@
   function resultadoPublicoSet(codigo, datos) {
     if (!firebaseDisponible()) return Promise.reject(errorFirebaseNoDisponible());
     var doc = Object.assign({}, datos, { actualizadoEn: nowISO() });
-    return resultadosPublicosColl().doc((codigo || "").toUpperCase()).set(doc).then(function () { return doc; });
+    // Sin límite de tiempo, un .set() de Firestore puede quedarse colgado
+    // para siempre con conexión mala (nunca resuelve NI rechaza) — eso
+    // trababa tanto la publicación automática al validar como el relleno
+    // masivo (backfillCodigosYPublicarPaginaWeb), sin ningún error visible.
+    return conLimiteDeTiempo(function () {
+      return resultadosPublicosColl().doc((codigo || "").toUpperCase()).set(doc);
+    }, 15000).then(function () { return doc; });
   }
   /* Agrega una referencia liviana ({codigo, numeroOrden, fechaOrden} —
      NUNCA el PDF) al historial de OTRO resultado ya publicado del mismo
