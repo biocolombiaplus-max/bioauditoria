@@ -1861,11 +1861,15 @@
         if (!window.BIO_REPORTS) { U.toast("No se pudo cargar el módulo de Reportes — recarga la página e intenta de nuevo.", "error"); return; }
         var textoOriginal = btnRepublicarResultado.innerHTML;
         btnRepublicarResultado.disabled = true; btnRepublicarResultado.innerHTML = "Publicando…";
-        window.BIO_REPORTS.publicarAutomaticamenteSiCorresponde(order).then(function () {
-          U.toast("Resultado actualizado en la Página Web — ya se puede consultar con el código " + order.codigoConsulta + ".", "success");
+        window.BIO_REPORTS.publicarAutomaticamenteSiCorresponde(order).then(function (r) {
+          if (r && r.publicado) {
+            U.toast("Resultado actualizado en la Página Web — ya se puede consultar con el código " + order.codigoConsulta + ".", "success");
+          } else {
+            U.toast("No se publicó: " + (r && r.razon ? r.razon : "motivo desconocido") + ".", "error");
+          }
         }).catch(function (err) {
           console.warn("BIOsoft: no se pudo republicar el resultado en la Página Web ->", err);
-          U.toast("No se pudo publicar el resultado (revisa tu conexión e intenta de nuevo).", "error");
+          U.toast("No se pudo publicar el resultado: " + (err && (err.message || err.code) || "revisa tu conexión e intenta de nuevo") + ".", "error");
         }).finally(function () {
           btnRepublicarResultado.disabled = false; btnRepublicarResultado.innerHTML = textoOriginal;
         });

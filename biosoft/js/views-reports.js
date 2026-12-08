@@ -84,6 +84,15 @@
       order.canalesEnvio = order.canalesEnvio || [];
       order.canalesEnvio.push({ canal: "Página Web", destino: order.codigoConsulta, fecha: S.nowISO() });
       S.saveOrder(order);
+      // saveOrder ya guarda local al instante y dispara su propio guardado
+      // en Firestore "fire and forget" (no se espera aquí para no duplicar
+      // ese guardado) — pero SÍ se espera una confirmación real de que el
+      // canal "Página Web" llegó al servidor antes de dar esta orden por
+      // publicada: si no, con conexión mala esa escritura podía quedarse
+      // solo en el caché local, perderse al cerrar la pestaña, y la orden
+      // volvía a aparecer como "pendiente" en el siguiente intento del
+      // relleno masivo aunque el resultado ya estuviera público de verdad.
+      return S.fbWriteConfirmado("orders", order.id, order);
     });
   }
 
@@ -102,9 +111,17 @@
     // revienta de forma silenciosa, dejando el botón pegado en "Publicando…"
     // para siempre sin ningún aviso (bug real: el botón no hacía nada
     // visible al hacer clic).
+    // Devuelve { publicado: true } si de verdad escribió el resultado
+    // público, o { publicado: false, razon } cuando no correspondía (no
+    // debe tratarse como éxito aunque la promesa resuelva sin error) — antes
+    // estos casos "resolvían" igual que una publicación real, y el botón
+    // "Actualizar en la Página Web" mostraba un falso mensaje de éxito sin
+    // haber publicado nada (bug real: una orden quedaba para siempre "Aún
+    // no en la Página Web" aunque el botón dijera lo contrario).
     var tenant = BIO_AUTH.currentTenant();
-    if (!(tenant && tenant.paginaWeb && tenant.paginaWeb.activo && order.codigoConsulta)) return Promise.resolve();
-    if (!order.examenes.some(function (ex) { return ex.estado === "validado" || ex.estado === "remitido"; })) return Promise.resolve();
+    if (!(tenant && tenant.paginaWeb && tenant.paginaWeb.activo)) return Promise.resolve({ publicado: false, razon: "La Página Web no está activada en Configuración." });
+    if (!order.codigoConsulta) return Promise.resolve({ publicado: false, razon: "Esta orden no tiene código de consulta generado." });
+    if (!order.examenes.some(function (ex) { return ex.estado === "validado" || ex.estado === "remitido"; })) return Promise.resolve({ publicado: false, razon: "Ningún examen de esta orden está validado o remitido todavía." });
     var pac = S.getPatient(order.patientId);
     // No atrapa el error aquí adentro: cada quien que la llame decide cómo
     // avisar (un toast visible desde un botón manual, o un simple
@@ -115,6 +132,8 @@
       order.enviado = true; order.fechaEnvio = order.fechaEnvio || S.nowISO();
       S.saveOrder(order);
       return publicarResultadoPublico(order, pac, tenant, bytes);
+    }).then(function () {
+      return { publicado: true };
     });
   }
 
@@ -153,8 +172,13 @@
       return pasoCodigo.then(function (codigo) {
         if (!o.codigoConsulta) { o.codigoConsulta = codigo; S.saveOrder(o); }
         return publicarAutomaticamenteSiCorresponde(o);
-      }).then(function () {
-        hechas++;
+      }).then(function (r) {
+        if (r && r.publicado) {
+          hechas++;
+        } else {
+          fallidas++;
+          if (!primerError) primerError = "Orden " + o.numeroOrden + ": " + (r && r.razon ? r.razon : "no se publicó, motivo desconocido");
+        }
       }).catch(function (err) {
         fallidas++;
         var msgError = (err && (err.message || err.code)) || String(err);

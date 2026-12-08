@@ -105,6 +105,22 @@
       avisarErrorGuardado(coll);
     });
   }
+  /* Versión "confirmada" de fbWrite, para el puñado de llamadores que sí
+     necesitan saber que el dato quedó guardado de verdad en el servidor
+     antes de seguir (ej. publicarResultadoPublico/el relleno masivo de
+     Página Web: si no esperan esto, el canal "Página Web" de la orden podía
+     quedarse solo en el caché local y nunca llegar a Firestore con
+     conexión mala — al cerrar la pestaña esa escritura en vuelo se perdía
+     sin ningún aviso, y la orden se veía "sin publicar" otra vez en el
+     siguiente intento, aunque el resultado en sí ya estuviera público).
+     Lleva el mismo límite de 15s que el resto de las escrituras críticas de
+     esta pantalla, para no quedarse colgada tampoco. */
+  function fbWriteConfirmado(coll, id, data, ms) {
+    if (MODE !== "real") return Promise.resolve();
+    return conLimiteDeTiempo(function () {
+      return fbColl(coll).doc(id).set(limpiarUndefined(data));
+    }, ms || 15000);
+  }
   function fbDelete(coll, id) {
     if (MODE !== "real") return;
     fbColl(coll).doc(id).delete().catch(function (e) {
@@ -3406,6 +3422,7 @@
     anuncioPopup: { get: anuncioPopupGet, set: anuncioPopupSet, remove: anuncioPopupDelete },
     demoSitioWeb: { get: demoSitioWebGet, set: demoSitioWebSet },
     resultadosPublicos: { get: resultadoPublicoGet, set: resultadoPublicoSet, agregarHistorial: resultadoPublicoAgregarHistorial },
+    fbWriteConfirmado: fbWriteConfirmado,
     reservarCodigoConsulta: reservarCodigoConsulta,
     qc: {
       listControles: listQCControles, getControl: getQCControl, createControl: createQCControl, updateControl: updateQCControl,
