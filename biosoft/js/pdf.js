@@ -162,6 +162,15 @@
   function recortarEspacioSobrante(dataUrl) {
     return new Promise(function (resolve) {
       if (!dataUrl) { resolve(null); return; }
+      var yaResolvio = false;
+      var resolverUnaVez = function (valor) { if (!yaResolvio) { yaResolvio = true; resolve(valor); } };
+      // Si dataUrl no es un "data:" embebido sino una URL remota (ej. un
+      // logo viejo apuntando a Firebase Storage), la carga puede quedarse
+      // sin disparar onload NI onerror con la conexión mala — sin este
+      // límite, eso trababa para siempre cualquier PDF (incluido el envío
+      // automático y el relleno masivo de Página Web) que necesitara
+      // dibujar el membrete/firma.
+      setTimeout(function () { resolverUnaVez({ url: dataUrl, w: 200, h: 80 }); }, 8000);
       var img = new Image();
       img.onload = function () {
         try {
@@ -184,7 +193,7 @@
               if (yy > maxY) maxY = yy;
             }
           }
-          if (!encontrado) { resolve({ url: dataUrl, w: canvas.width, h: canvas.height }); return; }
+          if (!encontrado) { resolverUnaVez({ url: dataUrl, w: canvas.width, h: canvas.height }); return; }
           var pad = Math.max(2, Math.round(canvas.width * 0.015));
           minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
           maxX = Math.min(canvas.width - 1, maxX + pad); maxY = Math.min(canvas.height - 1, maxY + pad);
@@ -192,12 +201,12 @@
           var out = document.createElement("canvas");
           out.width = w; out.height = h;
           out.getContext("2d").drawImage(canvas, minX, minY, w, h, 0, 0, w, h);
-          resolve({ url: out.toDataURL("image/png"), w: w, h: h });
+          resolverUnaVez({ url: out.toDataURL("image/png"), w: w, h: h });
         } catch (e) {
-          resolve({ url: dataUrl, w: img.naturalWidth || 200, h: img.naturalHeight || 80 });
+          resolverUnaVez({ url: dataUrl, w: img.naturalWidth || 200, h: img.naturalHeight || 80 });
         }
       };
-      img.onerror = function () { resolve({ url: dataUrl, w: 200, h: 80 }); };
+      img.onerror = function () { resolverUnaVez({ url: dataUrl, w: 200, h: 80 }); };
       img.src = dataUrl;
     });
   }
