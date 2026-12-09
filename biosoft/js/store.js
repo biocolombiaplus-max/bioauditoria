@@ -915,7 +915,15 @@
         return resultadosPublicosColl().doc(codUpper).get({ source: "server" });
       }, 15000);
     }).then(function (snap) {
-      if (!snap || !snap.exists) throw new Error("La publicación no llegó al servidor (conexión inestable) — vuelve a intentarlo.");
+      // Ni siquiera "server" alcanza solo: Firestore SIEMPRE mezcla la
+      // escritura local todavía no confirmada sobre lo que devuelve,
+      // incluso pidiendo explícitamente la fuente "server" — confirmado con
+      // un caso real donde esta misma verificación decía que sí existía y
+      // el documento jamás llegó al servidor. snap.metadata.hasPendingWrites
+      // es la única bandera que de verdad distingue "ya lo tiene el
+      // servidor" de "todavía solo lo tengo yo, en camino".
+      var pendiente = snap && snap.metadata && snap.metadata.hasPendingWrites;
+      if (!snap || !snap.exists || pendiente) throw new Error("La publicación no llegó al servidor (conexión inestable) — vuelve a intentarlo.");
       return doc;
     });
   }
