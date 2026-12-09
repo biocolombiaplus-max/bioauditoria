@@ -894,13 +894,30 @@
   function resultadoPublicoSet(codigo, datos) {
     if (!firebaseDisponible()) return Promise.reject(errorFirebaseNoDisponible());
     var doc = Object.assign({}, datos, { actualizadoEn: nowISO() });
+    var codUpper = (codigo || "").toUpperCase();
     // Sin límite de tiempo, un .set() de Firestore puede quedarse colgado
     // para siempre con conexión mala (nunca resuelve NI rechaza) — eso
     // trababa tanto la publicación automática al validar como el relleno
     // masivo (backfillCodigosYPublicarPaginaWeb), sin ningún error visible.
     return conLimiteDeTiempo(function () {
-      return resultadosPublicosColl().doc((codigo || "").toUpperCase()).set(doc);
-    }, 15000).then(function () { return doc; });
+      return resultadosPublicosColl().doc(codUpper).set(doc);
+    }, 15000).then(function () {
+      // BIOsoft guarda con persistencia offline activada (ver
+      // enablePersistence en firebase-config.js): con la conexión titilando
+      // justo en el momento de escribir, el .set() puede "resolver" desde
+      // el caché local del teléfono ANTES de que el dato realmente llegue
+      // al servidor — caso real confirmado (la app avisó éxito, pero el
+      // código nunca apareció en Firestore). Se verifica con una lectura
+      // forzada AL SERVIDOR (nunca al caché) antes de dar esto por hecho;
+      // si no está, se rechaza para que quien llame lo reintente de verdad
+      // en vez de creer que ya quedó publicado.
+      return conLimiteDeTiempo(function () {
+        return resultadosPublicosColl().doc(codUpper).get({ source: "server" });
+      }, 15000);
+    }).then(function (snap) {
+      if (!snap || !snap.exists) throw new Error("La publicación no llegó al servidor (conexión inestable) — vuelve a intentarlo.");
+      return doc;
+    });
   }
   /* Agrega una referencia liviana ({codigo, numeroOrden, fechaOrden} —
      NUNCA el PDF) al historial de OTRO resultado ya publicado del mismo
