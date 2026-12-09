@@ -40,11 +40,14 @@
     // Un cajero/admin con sede asignada siempre opera SU sede, sin poder
     // elegir otra (igual que el resto del aislamiento por sede — ver
     // BIO_AUTH.sedeRestringida). Un Administrador sin sede asignada, en un
-    // laboratorio con Multisede, elige con cuál caja trabajar; si el
-    // laboratorio no usa Multisede, hay una sola caja para todo el
-    // laboratorio (sedeId siempre "").
+    // laboratorio con Multisede, elige con cuál caja trabajar — arranca en
+    // la sede que tenga elegida como "vista" desde el Panel Principal (ver
+    // BIO_AUTH.sedeEnUso), para no tener que volver a elegirla aquí aparte,
+    // pero puede cambiarla libremente solo en esta pantalla sin que afecte
+    // esa vista global. Si el laboratorio no usa Multisede, hay una sola
+    // caja para todo el laboratorio (sedeId siempre "").
     var puedeElegirSede = !!(tenant && tenant.multisede) && !BIO_AUTH.sedeRestringida();
-    var sedeId = BIO_AUTH.sedeRestringida() ? session.sedeId : "";
+    var sedeId = BIO_AUTH.sedeEnUso();
 
     function sedesDisponibles() {
       return C.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false; });

@@ -257,7 +257,8 @@
   function renderCaptura(root, orderId) {
     var session = BIO_AUTH.getSession();
     var order = S.getOrder(orderId);
-    if (!order || (BIO_AUTH.sedeRestringida() && order.sedeId !== session.sedeId)) { root.innerHTML = '<div class="card">Orden no encontrada.</div>'; return; }
+    var sedeEnUso = BIO_AUTH.sedeEnUso();
+    if (!order || (sedeEnUso && order.sedeId !== sedeEnUso)) { root.innerHTML = '<div class="card">Orden no encontrada.</div>'; return; }
     var pac = S.getPatient(order.patientId);
     var tenant = BIO_AUTH.currentTenant();
 

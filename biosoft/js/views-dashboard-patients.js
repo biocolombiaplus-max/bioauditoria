@@ -23,7 +23,7 @@
     // Registrados" cuenta los pacientes que SÍ tienen al menos una orden
     // en su sede — no el total del laboratorio completo, que incluiría
     // pacientes atendidos solo en otras sedes.
-    var patients = BIO_AUTH.sedeRestringida()
+    var patients = BIO_AUTH.sedeEnUso()
       ? (function () {
           var idsConOrdenEnSede = {};
           orders.forEach(function (o) { idsConOrdenEnSede[o.patientId] = true; });
@@ -46,7 +46,7 @@
     var validadosHoy = 0;
     orders.forEach(function (o) { o.examenes.forEach(function (ex) { if (ex.estado === "validado" && ex.fechaValidacion && ex.fechaValidacion.slice(0, 10) === todayStr) validadosHoy++; }); });
 
-    var html = '<div class="kpi-grid">';
+    var html = (tenant && tenant.multisede && session.rol === "admin" ? selectorSedeHtml(tenant) : "") + '<div class="kpi-grid">';
     if (session.rol !== "bacteriologo") {
       html += kpi(patients.length, "Pacientes Registrados") + kpi(ordersToday.length, "Órdenes de Hoy");
     }
@@ -87,7 +87,36 @@
     root.querySelectorAll("[data-route]").forEach(function (a) { a.addEventListener("click", function () { location.hash = "#/" + a.dataset.route; }); });
     root.querySelector("#lab-tool-cellcounter").addEventListener("click", function () { window.BIO_TOOLS.abrirContadorCelulas(); });
     root.querySelector("#lab-tool-timer").addEventListener("click", function () { window.BIO_TOOLS.abrirCronometro(); });
+    var selSedeVista = root.querySelector("#selector-sede-vista");
+    if (selSedeVista) selSedeVista.addEventListener("change", function () {
+      BIO_AUTH.setSedeVistaAdmin(selSedeVista.value);
+      U.toast(selSedeVista.value ? "Ahora viendo solo: " + (C.sedeNombre(tenant, selSedeVista.value) || "esa sede") + "." : "Ahora viendo todas las sedes juntas.", "success");
+      window.BIO_VIEWS.dashboard(root);
+    });
   };
+
+  // Botón llamativo (solo para el Administrador, y solo si el laboratorio
+  // tiene Multisede activado) para "pararse" en una sede en particular:
+  // todas las pantallas que ya filtran por BIO_AUTH.filtrarPorSedeActual()
+  // (Órdenes, Resultados, Reportes, Hojas de Trabajo, este mismo Panel)
+  // quedan mostrando solo esa sede hasta que el Administrador vuelva a
+  // elegir "Todas las sedes" — una preferencia de este navegador/aparato
+  // (ver BIO_AUTH.sedeVistaAdmin), nunca una restricción permanente como la
+  // de un usuario con sede asignada.
+  function selectorSedeHtml(tenant) {
+    var sedes = C.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false; });
+    if (!sedes.length) return "";
+    var vista = BIO_AUTH.sedeVistaAdmin();
+    var nombreVista = vista ? (C.sedeNombre(tenant, vista) || "Sede desconocida") : "Todas las sedes";
+    return '<div class="selector-sede-banner">' +
+      '<div class="selector-sede-info"><span class="selector-sede-icono">🏢</span>' +
+      '<div><div class="selector-sede-label">Viendo ahora</div>' +
+      '<div class="selector-sede-actual">' + U.esc(nombreVista) + "</div></div></div>" +
+      '<select id="selector-sede-vista" class="selector-sede-select" title="Elegir qué sede ver en todo BIOsoft">' +
+      '<option value="">🔗 Todas las sedes (consolidado)</option>' +
+      sedes.map(function (s) { return '<option value="' + s.id + '" ' + (s.id === vista ? "selected" : "") + ">" + U.esc(s.nombre) + "</option>"; }).join("") +
+      "</select></div>";
+  }
 
   function hoyISO() { return new Date().toISOString().slice(0, 10); }
   function haceDiasISO(dias) { var d = new Date(); d.setDate(d.getDate() - dias); return d.toISOString().slice(0, 10); }
@@ -346,7 +375,7 @@
       // tienen al menos una orden en SU sede (el paciente en sí es único
       // por laboratorio, nunca se duplica por sede — ver catalog.js).
       var idsConOrdenEnSede = null;
-      if (BIO_AUTH.sedeRestringida()) {
+      if (BIO_AUTH.sedeEnUso()) {
         idsConOrdenEnSede = {};
         BIO_AUTH.filtrarPorSedeActual(S.listOrders(session.tenantId)).forEach(function (o) { idsConOrdenEnSede[o.patientId] = true; });
       }

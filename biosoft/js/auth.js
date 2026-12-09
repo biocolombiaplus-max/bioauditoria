@@ -263,13 +263,54 @@
     var s = getSession();
     return !!(s && s.sedeId && s.rol !== "admin");
   }
+
+  // -----------------------------------------------------------------------
+  // VISTA DE SEDE DEL ADMINISTRADOR: el Administrador siempre ve TODO el
+  // laboratorio de forma permanente (ver sedeRestringida arriba) — pero en
+  // un laboratorio Multisede, puede elegir voluntariamente "pararse" en una
+  // sede en particular desde un selector en el Panel Principal, para
+  // trabajar sin que se mezclen los datos de las demás (igual que hacen los
+  // sistemas de laboratorios grandes con varias sucursales) y volver a
+  // "Todas las sedes" cuando quiera. A diferencia de sedeId (una asignación
+  // PERMANENTE del usuario, guardada en su perfil), esta es solo una
+  // PREFERENCIA DE VISTA de este navegador/dispositivo — se guarda en
+  // localStorage (no en Firestore) para no tocar el perfil del usuario ni
+  // afectar a otros administradores, y sigue ahí entre una sesión y la
+  // siguiente en el mismo aparato.
+  function claveVistaSedeAdmin(s) {
+    return "biosoft_vista_sede_" + s.tenantId + "_" + (s.userId || s.id || "");
+  }
+  function sedeVistaAdmin() {
+    var s = getSession();
+    if (!s || s.rol !== "admin") return "";
+    try { return localStorage.getItem(claveVistaSedeAdmin(s)) || ""; } catch (e) { return ""; }
+  }
+  function setSedeVistaAdmin(sedeId) {
+    var s = getSession();
+    if (!s || s.rol !== "admin") return;
+    try { localStorage.setItem(claveVistaSedeAdmin(s), sedeId || ""); } catch (e) {}
+  }
+  // El id de sede "en uso" ahora mismo para filtrar u ocultar datos: la
+  // sede fija de un usuario restringido, o la vista que eligió el
+  // Administrador (si la hay), o "" si debe verse todo el laboratorio.
+  // Único punto de verdad que usan tanto filtrarPorSedeActual() como
+  // cualquier pantalla que necesite bloquear el acceso directo a un
+  // registro de otra sede (ver abrirOrden en views-orders.js).
+  function sedeEnUso() {
+    var s = getSession();
+    if (!s) return "";
+    if (sedeRestringida()) return s.sedeId;
+    if (s.rol === "admin") return sedeVistaAdmin();
+    return "";
+  }
   /* Filtra un arreglo de registros con campo sedeId (órdenes, hojas de
-     trabajo, etc.) a solo lo de la sede del usuario actual — no filtra
-     nada si el usuario no está restringido por sede. */
+     trabajo, etc.) a solo lo de la sede en uso ahora mismo — no filtra
+     nada si debe verse todo el laboratorio (usuario sin restricción y sin
+     ninguna vista de sede elegida). */
   function filtrarPorSedeActual(items) {
-    if (!sedeRestringida()) return items;
-    var sedeId = getSession().sedeId;
-    return items.filter(function (x) { return x.sedeId === sedeId; });
+    var sede = sedeEnUso();
+    if (!sede) return items;
+    return items.filter(function (x) { return x.sedeId === sede; });
   }
 
   global.BIO_AUTH = {
@@ -283,6 +324,9 @@
     verificarClaveAdmin: verificarClaveAdmin,
     recuperarContrasena: recuperarContrasena,
     sedeRestringida: sedeRestringida,
-    filtrarPorSedeActual: filtrarPorSedeActual
+    filtrarPorSedeActual: filtrarPorSedeActual,
+    sedeEnUso: sedeEnUso,
+    sedeVistaAdmin: sedeVistaAdmin,
+    setSedeVistaAdmin: setSedeVistaAdmin
   };
 })(window);

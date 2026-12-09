@@ -759,6 +759,22 @@ tbody tr:hover { background: var(--surface-2); }
 .timer-float-header-alarma { justify-content: center; color: var(--danger); font-size: 14.5px; }
 .timer-nota-aviso { text-align: center; font-weight: 700; font-size: 14px; color: var(--text); background: var(--surface-2); border-radius: 8px; padding: 8px 10px; margin: 8px 0 14px; }
 
+/* Selector de sede del Administrador (Panel Principal, solo Multisede) —
+   banner llamativo para elegir qué sede "ver" en toda la app (Órdenes,
+   Resultados, Reportes, Hojas de Trabajo), o volver a "Todas las sedes". */
+.selector-sede-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  background: linear-gradient(135deg, #0e7490, #0891b2 60%, #06b6d4);
+  color: #fff; border-radius: 14px; padding: 14px 18px; margin-bottom: 16px;
+  box-shadow: 0 8px 20px rgba(8,145,178,.28);
+}
+.selector-sede-info { display: flex; align-items: center; gap: 10px; }
+.selector-sede-icono { font-size: 26px; }
+.selector-sede-label { font-size: 11px; opacity: .85; text-transform: uppercase; letter-spacing: .04em; font-weight: 700; }
+.selector-sede-actual { font-family: 'Poppins', sans-serif; font-weight: 800; font-size: 17px; }
+.selector-sede-select { background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.45); color: #fff; border-radius: 10px; padding: 9px 12px; font-weight: 700; font-size: 13px; cursor: pointer; }
+.selector-sede-select option { color: #0f172a; }
+
 /* ---------------- Impresión ---------------- */
 @media print {
   .no-print, .sidebar, .topbar, .demo-banner, .offline-banner, .toast-stack { display: none !important; }

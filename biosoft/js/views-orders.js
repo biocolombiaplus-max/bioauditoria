@@ -498,8 +498,14 @@
           // vista — órdenes, resultados, hojas de trabajo, dashboard).
           (tenant.multisede ? '<div class="field"><label>Sede</label><select id="f_sedeId" ' + (session.sedeId ? "disabled" : "") + '>' +
             (session.sedeId ? "" : '<option value="">Selecciona la sede…</option>') +
+            // Un Administrador "parado" en una sede (ver BIO_AUTH.sedeVistaAdmin,
+            // el selector del Panel Principal) la ve preseleccionada aquí para
+            // ahorrarle el clic en el caso normal — pero el selector sigue
+            // habilitado para él, puede elegir otra sede sin problema para
+            // esta orden puntual.
             C.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false || s.id === session.sedeId; }).map(function (s) {
-              return '<option value="' + s.id + '" ' + (s.id === session.sedeId ? "selected" : "") + ">" + U.esc(s.nombre) + "</option>";
+              var preseleccionada = s.id === (session.sedeId || BIO_AUTH.sedeVistaAdmin());
+              return '<option value="' + s.id + '" ' + (preseleccionada ? "selected" : "") + ">" + U.esc(s.nombre) + "</option>";
             }).join("") + "</select></div>" : "") +
           (tenant.tomasMuestraHabilitado ? '<div class="field"><label>Toma de Muestra</label><select id="f_tomaMuestraId"><option value="">Sin especificar</option></select></div>' : "") +
           F.inp("diagnostico", "Diagnóstico / Motivo", "") +
@@ -1755,10 +1761,12 @@
       root.innerHTML = '<div class="card">Orden no encontrada.</div>';
       return;
     }
-    // Un usuario con sede asignada no puede entrar a una orden de otra
-    // sede ni adivinando el enlace a mano (#/ordenes/:id) — mismo criterio
-    // que ya oculta esa orden en el listado (BIO_AUTH.filtrarPorSedeActual).
-    if (BIO_AUTH.sedeRestringida() && order.sedeId !== session.sedeId) {
+    // Un usuario con sede asignada (o un Administrador que eligió "ver"
+    // una sede en particular) no puede entrar a una orden de otra sede ni
+    // adivinando el enlace a mano (#/ordenes/:id) — mismo criterio que ya
+    // oculta esa orden en el listado (BIO_AUTH.filtrarPorSedeActual).
+    var sedeEnUso = BIO_AUTH.sedeEnUso();
+    if (sedeEnUso && order.sedeId !== sedeEnUso) {
       root.innerHTML = '<div class="card">Orden no encontrada.</div>';
       return;
     }
