@@ -693,7 +693,7 @@ tbody tr:hover { background: var(--surface-2); }
      encima de él — así queda donde de verdad interfiere menos con el
      trabajo normal, a diferencia de la esquina izquierda (pisaba el menú
      de navegación). */
-  position: fixed; right: 22px; bottom: 96px; z-index: 55; width: 250px;
+  position: fixed; right: 22px; bottom: 96px; z-index: 55; width: 278px;
   background: var(--surface); border-radius: 16px; box-shadow: var(--shadow-lg); border: 1px solid var(--border);
   padding: 14px 16px 16px; color: var(--text);
 }
@@ -733,6 +733,23 @@ tbody tr:hover { background: var(--surface-2); }
 .timer-nota-input { width: 100%; padding: 6px 8px; font-size: 12px; margin-bottom: 10px; }
 .timer-controls { display: flex; gap: 8px; }
 .timer-controls .btn { flex: 1; }
+
+/* Lista de varios cronómetros corriendo a la vez — cada uno en su propia
+   tarjeta compacta, independiente de los demás (su cuenta, su nota, su
+   alarma), con scroll si hay muchos para no desbordar el panel. */
+.timer-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; margin-bottom: 10px; padding-right: 2px; }
+.timer-card { background: var(--surface-2); border: 1px solid var(--field-border); border-radius: 10px; padding: 8px 10px; }
+.timer-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.timer-card-display { font-family: 'Poppins', sans-serif; font-weight: 800; font-size: 22px; color: #0e4f5c; letter-spacing: .4px; }
+.timer-card-del { background: transparent; border: none; cursor: pointer; color: var(--text-muted); padding: 2px; border-radius: 6px; display: flex; flex-shrink: 0; }
+.timer-card-del:hover { background: var(--surface); color: var(--danger); }
+.timer-card-del .ic { width: 14px; height: 14px; }
+.timer-card-nota { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.timer-card-actions { display: flex; gap: 6px; margin-top: 6px; }
+.timer-card-actions .btn { flex: 1; padding: 4px 8px; font-size: 11.5px; }
+.timer-card-sonando { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--surface-2)); animation: timerAlarmPulse 1s ease-in-out infinite; }
+.timer-card-alarma-aviso { text-align: center; font-weight: 700; font-size: 12.5px; color: var(--danger); }
+.timer-card-sonando .timer-nota-aviso { font-size: 12px; padding: 6px 8px; margin: 6px 0; }
 
 /* Estado de alarma sonando — llamativo y no se puede confundir con la
    pantalla normal del cronómetro: borde rojo pulsante hasta que se

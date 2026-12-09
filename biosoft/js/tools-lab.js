@@ -240,14 +240,27 @@
   // una incubación, etc. Vive fuera del área que controla el router
   // (document.body directamente), así que sobrevive a cualquier cambio de
   // pantalla sin perder la cuenta.
+  //
+  // Soporta VARIOS cronómetros a la vez (ej. 3 reactivos con tiempos de
+  // incubación distintos corriendo juntos) — cada uno es independiente:
+  // su propia cuenta regresiva, su propia nota y su propia alarma al
+  // llegar a cero, sin que uno afecte a los demás. "timers" vive a nivel
+  // de módulo (no dentro de abrirCronometro) para que todos sigan
+  // corriendo en segundo plano aunque se cierre la ventanita, y para
+  // poder RECREARLA sola si alguno suena estando cerrada (ver
+  // dispararAlarma más abajo) — nunca debe sonar sin que quede a la vista
+  // un botón con el que apagarla.
   // -----------------------------------------------------------------
-  // { restante, total, intervalId, corriendo, nota, sonando, alarmaIntervalId }
-  // — vive a nivel de módulo (no dentro de abrirCronometro) para que el
-  // conteo y la alarma sigan corriendo en segundo plano aunque se cierre
-  // la ventanita, y para poder RECREARLA sola si la alarma suena estando
-  // cerrada (ver dispararAlarma más abajo) — nunca debe sonar sin que
-  // quede a la vista un botón con el que apagarla.
-  var timerState = { restante: 300, total: 300, intervalId: null, corriendo: false, nota: "", sonando: false, alarmaIntervalId: null, minimizado: false };
+  // Cada cronómetro: { id, restante, total, intervalId, corriendo, nota,
+  // sonando, alarmaIntervalId }.
+  var timers = [];
+  var siguienteTimerId = 1;
+  var panelMinimizado = false;
+  // Un solo pitido compartido mientras CUALQUIER cronómetro esté sonando
+  // (en vez de un intervalo de alarma por cronómetro) — si dos terminan
+  // casi al mismo tiempo, se oye un solo pitido en bucle en vez de varios
+  // encimados y descoordinados.
+  var alarmaGlobalIntervalId = null;
 
   function fmtTiempo(seg) {
     seg = Math.max(0, seg);
@@ -263,54 +276,76 @@
     return wrap;
   }
 
+  function timerPorId(id) { return timers.filter(function (t) { return t.id === id; })[0]; }
+  function haySonando() { return timers.some(function (t) { return t.sonando; }); }
+
+  function tarjetaTimerHtml(t) {
+    if (t.sonando) {
+      // Estado de alarma de ESTE cronómetro puntual: ocupa toda su
+      // tarjeta con el aviso y un solo botón para apagarla — los demás
+      // cronómetros de la lista siguen mostrándose normal, cada uno
+      // ajeno a la alarma del otro.
+      return '<div class="timer-card timer-card-sonando" data-timer-card="' + t.id + '">' +
+        '<div class="timer-card-alarma-aviso">🔔 ¡Tiempo cumplido!</div>' +
+        (t.nota ? '<div class="timer-nota-aviso">' + U.esc(t.nota) + "</div>" : "") +
+        '<button type="button" class="btn btn-danger btn-sm btn-block" data-timer-detener-alarma="' + t.id + '">🔕 Detener Alarma</button>' +
+        "</div>";
+    }
+    return '<div class="timer-card" data-timer-card="' + t.id + '">' +
+      '<div class="timer-card-top">' +
+      '<span class="timer-card-display">' + fmtTiempo(t.restante) + (t.corriendo ? "" : " ⏸") + "</span>" +
+      '<button type="button" class="timer-card-del" data-timer-del="' + t.id + '" title="Eliminar este cronómetro">' + U.icon("x") + "</button>" +
+      "</div>" +
+      (t.nota ? '<div class="timer-card-nota">' + U.esc(t.nota) + "</div>" : "") +
+      '<div class="timer-card-actions">' +
+      '<button type="button" class="btn btn-primary btn-sm" data-timer-start="' + t.id + '">' + (t.corriendo ? "⏸ Pausar" : "▶ Iniciar") + "</button>" +
+      '<button type="button" class="btn btn-outline btn-sm" data-timer-reset="' + t.id + '">⟲</button>' +
+      "</div></div>";
+  }
+
   function renderCronometro() {
     var wrap = document.getElementById("timer-float");
     if (!wrap) return;
     wrap.classList.remove("timer-float-sonando", "timer-float-mini");
-    if (timerState.sonando) {
-      // Estado de alarma: ocupa toda la ventanita con el aviso, la nota
-      // del examen/lectura (si se escribió) bien grande, y UN SOLO botón
-      // para apagarla — nada de temporizador nuevo ni presets mientras
-      // sigue sonando, para que sea imposible no verlo. Si estaba
-      // minimizado, se expande solo: una alarma nunca debe quedar
-      // reducida a una pastillita chica donde es fácil no verla.
-      wrap.innerHTML =
-        '<div class="timer-float-header timer-float-header-alarma">' +
-        '<span>🔔 ¡Tiempo cumplido!</span>' +
-        "</div>" +
-        '<div class="timer-display timer-display-fin">00:00</div>' +
-        (timerState.nota ? '<div class="timer-nota-aviso">' + U.esc(timerState.nota) + "</div>" : "") +
-        '<button type="button" class="btn btn-danger btn-block" id="timer-detener-alarma">🔕 Detener Alarma</button>';
-      wrap.querySelector("#timer-detener-alarma").addEventListener("click", detenerAlarma);
-      wrap.classList.add("timer-float-sonando");
-      return;
-    }
-    if (timerState.minimizado) {
+
+    if (panelMinimizado && !haySonando()) {
       // Minimizado: una pastilla chica y llamativa arriba de la pantalla,
       // lejos del menú y de la bandeja de resultados donde de verdad
-      // trabajan bacteriólogos/bioanalistas/auxiliares — solo el tiempo
-      // restante, y un clic la vuelve a abrir completa.
+      // trabajan bacteriólogos/bioanalistas/auxiliares — el tiempo del
+      // cronómetro más próximo a terminar (y cuántos más hay corriendo),
+      // y un clic la vuelve a abrir completa.
       wrap.classList.add("timer-float-mini");
+      var corriendo = timers.filter(function (t) { return t.corriendo; }).sort(function (a, b) { return a.restante - b.restante; });
+      var masProximo = corriendo[0] || timers[0];
       wrap.innerHTML =
-        '<button type="button" class="timer-mini-btn" id="timer-restaurar" title="Abrir cronómetro">' +
-        "⏱ " + fmtTiempo(timerState.restante) +
-        (timerState.corriendo ? "" : " ⏸") +
+        '<button type="button" class="timer-mini-btn" id="timer-restaurar" title="Abrir cronómetros">' +
+        (masProximo ? "⏱ " + fmtTiempo(masProximo.restante) : "⏱") +
+        (timers.length > 1 ? " · " + timers.length : "") +
         "</button>";
       wrap.querySelector("#timer-restaurar").addEventListener("click", function () {
-        timerState.minimizado = false;
+        panelMinimizado = false;
         renderCronometro();
       });
       return;
     }
+    // Si algo está sonando, nunca queda minimizado ni oculto — una alarma
+    // nunca debe quedar reducida a una pastillita chica donde es fácil no
+    // verla, ni dentro de una ventanita cerrada.
+    if (haySonando()) wrap.classList.add("timer-float-sonando");
+
     wrap.innerHTML =
       '<div class="timer-float-header">' +
-      '<span>⏱ Cronómetro de Laboratorio</span>' +
+      '<span>⏱ Cronómetros de Laboratorio' + (timers.length ? " (" + timers.length + ")" : "") + "</span>" +
       '<span class="timer-float-header-actions">' +
       '<button type="button" id="timer-minimizar" aria-label="Minimizar" title="Minimizar">' + U.icon("chevron-down") + "</button>" +
-      '<button type="button" id="timer-cerrar" aria-label="Cerrar">' + U.icon("x") + "</button>" +
+      // Mientras algo esté sonando, no se ofrece "Cerrar" — cerrar la
+      // ventanita no detiene la alarma (sigue sonando en segundo plano),
+      // así que dejarla visible sin este botón obliga a usar "Detener
+      // Alarma" antes de poder quitar el panel de la pantalla.
+      (haySonando() ? "" : '<button type="button" id="timer-cerrar" aria-label="Cerrar">' + U.icon("x") + "</button>") +
       "</span>" +
       "</div>" +
-      '<div class="timer-display">' + fmtTiempo(timerState.restante) + "</div>" +
+      (timers.length ? '<div class="timer-list">' + timers.map(tarjetaTimerHtml).join("") + "</div>" : "") +
       '<div class="timer-presets">' +
       [30, 60, 120, 300, 600].map(function (s) {
         return '<button type="button" data-timer-preset="' + s + '">' + (s < 60 ? s + "s" : (s / 60) + "m") + "</button>";
@@ -319,91 +354,123 @@
       '<div class="timer-custom">' +
       '<input type="number" id="timer-min" min="0" max="180" placeholder="min"/>' +
       '<input type="number" id="timer-seg" min="0" max="59" placeholder="seg"/>' +
-      '<button type="button" id="timer-fijar">Fijar</button>' +
+      '<button type="button" id="timer-fijar">+ Agregar</button>' +
       "</div>" +
-      '<input type="text" id="timer-nota" class="timer-nota-input" maxlength="60" placeholder="Nota (ej: Lectura de VDRL)" value="' + U.esc(timerState.nota) + '"/>' +
-      '<div class="timer-controls">' +
-      '<button type="button" class="btn btn-primary btn-sm" id="timer-start">' + (timerState.corriendo ? "⏸ Pausar" : "▶ Iniciar") + "</button>" +
-      '<button type="button" class="btn btn-outline btn-sm" id="timer-reset">⟲ Reiniciar</button>' +
-      "</div>";
+      '<input type="text" id="timer-nota" class="timer-nota-input" maxlength="60" placeholder="Nota (ej: Lectura de VDRL)"/>';
 
-    wrap.querySelector("#timer-cerrar").addEventListener("click", cerrarFlotanteCronometro);
+    var btnCerrar = wrap.querySelector("#timer-cerrar");
+    if (btnCerrar) btnCerrar.addEventListener("click", cerrarFlotanteCronometro);
     wrap.querySelector("#timer-minimizar").addEventListener("click", function () {
-      timerState.minimizado = true;
+      panelMinimizado = true;
       renderCronometro();
     });
     wrap.querySelectorAll("[data-timer-preset]").forEach(function (b) {
-      b.addEventListener("click", function () { fijarTiempo(parseInt(b.dataset.timerPreset, 10)); });
+      b.addEventListener("click", function () { agregarTimer(parseInt(b.dataset.timerPreset, 10)); });
     });
     wrap.querySelector("#timer-fijar").addEventListener("click", function () {
       var min = parseInt(wrap.querySelector("#timer-min").value, 10) || 0;
       var seg = parseInt(wrap.querySelector("#timer-seg").value, 10) || 0;
-      if (min || seg) fijarTiempo(min * 60 + seg);
+      if (min || seg) agregarTimer(min * 60 + seg);
     });
-    wrap.querySelector("#timer-nota").addEventListener("input", function (e) { timerState.nota = e.target.value; });
-    wrap.querySelector("#timer-start").addEventListener("click", toggleIniciarCronometro);
-    wrap.querySelector("#timer-reset").addEventListener("click", reiniciarTiempoCronometro);
+    wrap.querySelectorAll("[data-timer-start]").forEach(function (b) {
+      b.addEventListener("click", function () { toggleIniciarCronometro(timerPorId(b.dataset.timerStart)); });
+    });
+    wrap.querySelectorAll("[data-timer-reset]").forEach(function (b) {
+      b.addEventListener("click", function () { reiniciarTiempoCronometro(timerPorId(b.dataset.timerReset)); });
+    });
+    wrap.querySelectorAll("[data-timer-del]").forEach(function (b) {
+      b.addEventListener("click", function () { eliminarTimer(timerPorId(b.dataset.timerDel)); });
+    });
+    wrap.querySelectorAll("[data-timer-detener-alarma]").forEach(function (b) {
+      b.addEventListener("click", function () { detenerAlarma(timerPorId(b.dataset.timerDetenerAlarma)); });
+    });
   }
 
-  function fijarTiempo(seg) {
-    pausarCronometro();
-    timerState.total = seg;
-    timerState.restante = seg;
-    renderCronometro();
+  // Crea un cronómetro NUEVO (no reemplaza los que ya están corriendo) y
+  // lo arranca de inmediato — así se pueden "programar" varios tiempos
+  // seguidos, uno tras otro, y los primeros ya están contando mientras se
+  // agrega el siguiente, para que de verdad corran todos al tiempo.
+  function agregarTimer(seg) {
+    var wrap = document.getElementById("timer-float");
+    var nota = wrap ? wrap.querySelector("#timer-nota").value.trim() : "";
+    var t = { id: "t" + (siguienteTimerId++), restante: seg, total: seg, intervalId: null, corriendo: false, nota: nota, sonando: false };
+    timers.push(t);
+    panelMinimizado = false;
+    if (!document.getElementById("timer-float")) crearWidgetCronometro();
+    toggleIniciarCronometro(t);
   }
-  function toggleIniciarCronometro() {
-    if (timerState.corriendo) { pausarCronometro(); return; }
-    if (timerState.restante <= 0) return;
-    timerState.corriendo = true;
-    timerState.intervalId = setInterval(function () {
-      timerState.restante--;
-      if (timerState.restante <= 0) {
-        timerState.restante = 0;
-        pausarCronometro();
-        dispararAlarma();
+  function toggleIniciarCronometro(t) {
+    if (!t) return;
+    if (t.corriendo) { pausarCronometro(t); renderCronometro(); return; }
+    if (t.restante <= 0) return;
+    t.corriendo = true;
+    t.intervalId = setInterval(function () {
+      t.restante--;
+      if (t.restante <= 0) {
+        t.restante = 0;
+        pausarCronometro(t);
+        dispararAlarma(t);
         return;
       }
       renderCronometro();
     }, 1000);
     renderCronometro();
   }
-  function pausarCronometro() {
-    if (timerState.intervalId) clearInterval(timerState.intervalId);
-    timerState.intervalId = null;
-    timerState.corriendo = false;
+  function pausarCronometro(t) {
+    if (t.intervalId) clearInterval(t.intervalId);
+    t.intervalId = null;
+    t.corriendo = false;
   }
-  function reiniciarTiempoCronometro() {
-    pausarCronometro();
-    timerState.restante = timerState.total;
+  function reiniciarTiempoCronometro(t) {
+    if (!t) return;
+    pausarCronometro(t);
+    t.restante = t.total;
     renderCronometro();
   }
-  // Al llegar a cero: la alarma suena EN BUCLE (nunca solo unas cuantas
-  // veces) hasta que alguien la apague a propósito — caso real pedido:
-  // una alarma corta se puede no notar mientras se está ocupado con otro
-  // paciente; una que no para obliga a atenderla. Si la ventanita estaba
-  // cerrada, se vuelve a crear sola mostrando el botón de apagar — nunca
-  // debe quedar sonando sin ningún control visible en pantalla.
-  function dispararAlarma() {
-    timerState.sonando = true;
-    timerState.minimizado = false;
+  function eliminarTimer(t) {
+    if (!t) return;
+    pausarCronometro(t);
+    t.sonando = false;
+    timers = timers.filter(function (x) { return x.id !== t.id; });
+    renderCronometro();
+    asegurarAlarmaGlobal();
+  }
+  // El pitido en bucle corre mientras CUALQUIER cronómetro siga sonando
+  // (un solo intervalo compartido, nunca uno por cronómetro — ver nota en
+  // la declaración de alarmaGlobalIntervalId) y se detiene solo apenas
+  // ninguno lo necesite más.
+  function asegurarAlarmaGlobal() {
+    if (haySonando() && !alarmaGlobalIntervalId) {
+      sonidoAlarma();
+      alarmaGlobalIntervalId = setInterval(sonidoAlarma, 2200);
+    } else if (!haySonando() && alarmaGlobalIntervalId) {
+      clearInterval(alarmaGlobalIntervalId);
+      alarmaGlobalIntervalId = null;
+    }
+  }
+  function dispararAlarma(t) {
+    t.sonando = true;
+    panelMinimizado = false;
     if (!document.getElementById("timer-float")) crearWidgetCronometro();
     renderCronometro();
-    sonidoAlarma();
-    timerState.alarmaIntervalId = setInterval(sonidoAlarma, 2200);
+    asegurarAlarmaGlobal();
   }
-  function detenerAlarma() {
-    if (timerState.alarmaIntervalId) clearInterval(timerState.alarmaIntervalId);
-    timerState.alarmaIntervalId = null;
-    timerState.sonando = false;
+  function detenerAlarma(t) {
+    if (!t) return;
+    t.sonando = false;
     renderCronometro();
+    asegurarAlarmaGlobal();
   }
   function cerrarFlotanteCronometro() {
-    // Cerrar solo quita la ventanita de la pantalla — si estaba corriendo,
-    // sigue contando en segundo plano (igual que un cronómetro físico que
-    // se guarda en el bolsillo); "Cronómetro de Laboratorio" en el panel
-    // la vuelve a mostrar donde iba. Mientras la alarma esté sonando esta
-    // función no se usa (ver renderCronometro, ahí no hay botón de
-    // cerrar) — la única salida en ese estado es "Detener Alarma".
+    // Cerrar solo quita la ventanita de la pantalla — los cronómetros que
+    // sigan corriendo siguen contando en segundo plano (igual que un
+    // cronómetro físico que se guarda en el bolsillo); "Cronómetro de
+    // Laboratorio" en el panel la vuelve a mostrar donde iba. Mientras
+    // algo esté sonando, el botón ni siquiera se muestra (ver
+    // renderCronometro) — este resguardo es solo un segundo seguro para
+    // que, aunque se llegue a llamar de otra forma, jamás desaparezca el
+    // panel con una alarma sonando sin ningún control para apagarla.
+    if (haySonando()) return;
     var wrap = document.getElementById("timer-float");
     if (wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap);
   }
@@ -413,7 +480,7 @@
       // Ya está abierto — si estaba minimizado (la pastillita chica de
       // arriba), volver a pulsar "Cronómetro de Laboratorio" en el panel
       // lo expande de nuevo, en vez de no hacer nada.
-      if (timerState.minimizado) { timerState.minimizado = false; renderCronometro(); }
+      if (panelMinimizado) { panelMinimizado = false; renderCronometro(); }
       return;
     }
     crearWidgetCronometro();

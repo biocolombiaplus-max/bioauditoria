@@ -1534,8 +1534,9 @@
   function normalizarNombreExamen(nombre) {
     return (nombre || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim().replace(/\s+/g, " ");
   }
-  // Busca, entre TODOS los exámenes que el laboratorio puede seleccionar
-  // (los de BIOsoft + los propios), cuáles tienen el MISMO nombre que
+  // Busca, entre los exámenes que el laboratorio de verdad puede ELEGIR
+  // hoy (examenesDisponibles — ver nota en gruposExamenesDuplicados sobre
+  // por qué no es examenesEfectivos), cuáles tienen el MISMO nombre que
   // "nombre" — para avisar ANTES de crear o importar por Excel un examen
   // que terminaría duplicando uno que ya existe (ej. crear "Colesterol
   // Total" propio cuando BIOsoft ya trae uno con ese nombre). Sin este
@@ -1545,7 +1546,7 @@
   function examenesConMismoNombre(tenant, nombre, excluirId) {
     var buscado = normalizarNombreExamen(nombre);
     if (!buscado) return [];
-    return examenesEfectivos(tenant).filter(function (e) { return e.id !== excluirId && normalizarNombreExamen(e.nombre) === buscado; });
+    return examenesDisponibles(tenant).filter(function (e) { return e.id !== excluirId && normalizarNombreExamen(e.nombre) === buscado; });
   }
   // Todos los grupos de 2+ exámenes con el mismo nombre que YA existen hoy
   // en el catálogo efectivo del laboratorio — para señalarlos en la
@@ -1553,9 +1554,21 @@
   // que sobra, aunque hayan quedado duplicados desde antes de este aviso
   // (ej. una Plantilla de Excel subida hace tiempo que repitió un examen
   // que BIOsoft ya traía de fábrica).
+  //
+  // Se revisa sobre examenesDisponibles() (lo que de verdad se puede
+  // ELEGIR en una orden/cotización nueva), no sobre el catálogo completo:
+  // con "Mostrar solo mis exámenes (Excel/propios)" activado, el catálogo
+  // de fábrica queda oculto y nunca puede entrar en la misma orden que un
+  // examen propio — un "duplicado" contra fábrica en ese modo no es un
+  // problema real (nunca saldría dos veces en un informe) y solo
+  // confundía al laboratorio con una alerta sobre algo que ni siquiera
+  // está usando. Igual pasa con un examen de fábrica que el laboratorio ya
+  // ocultó a mano (examenesOcultos): tampoco puede colarse en una orden
+  // nueva. Solo quedan como duplicado real dos exámenes que SÍ se pueden
+  // elegir juntos hoy.
   function gruposExamenesDuplicados(tenant) {
     var porNombre = {};
-    examenesEfectivos(tenant).forEach(function (e) {
+    examenesDisponibles(tenant).forEach(function (e) {
       var k = normalizarNombreExamen(e.nombre);
       if (!k) return;
       (porNombre[k] = porNombre[k] || []).push(e);

@@ -368,7 +368,17 @@
     // (renderTabla(), que reemplaza únicamente "#cat-tabla-wrap") — el
     // campo de búsqueda nunca se toca mientras se escribe en él.
     function renderTabla() {
-      var exams = C.examenesEfectivos(tenant).filter(function (e) {
+      // Con "Mostrar solo mis exámenes (Excel/propios)" activado, esta
+      // misma tabla de edición también debe quedarse solo con lo propio
+      // (examenesDisponibles) — antes seguía mostrando el catálogo de
+      // fábrica completo aquí (examenesEfectivos, sin filtrar), lo que
+      // contradecía al propio interruptor: el laboratorio activaba "solo
+      // mis exámenes" para no mezclarse con el catálogo genérico de
+      // BIOsoft, pero igual lo seguía viendo entero en la pantalla donde
+      // edita valores de referencia, generando la misma confusión que el
+      // interruptor existe para evitar.
+      var listaBase = tenant.catalogoSoloPropios ? C.examenesDisponibles(tenant) : C.examenesEfectivos(tenant);
+      var exams = listaBase.filter(function (e) {
         var okSec = filtroSeccion === "todas" || e.seccion === filtroSeccion;
         var okBusq = !busqueda || U.normalizar(e.nombre).indexOf(U.normalizar(busqueda)) !== -1 || e.cups.indexOf(busqueda) !== -1;
         return okSec && okBusq;
@@ -751,11 +761,25 @@
       var marcados = Array.prototype.slice.call(wrap.querySelectorAll("[data-exex-match]:checked")).map(function (c) { return c.dataset.exexMatch; });
       var elegidos = grupos.filter(function (g) { return marcados.indexOf(g.codigoExcel) !== -1; });
       if (!elegidos.length) { U.toast("No marcaste ningún examen para aplicar.", "error"); return; }
+      // Si este laboratorio NUNCA había subido un Excel de exámenes antes
+      // (y no había tocado el interruptor a mano), se activa solo "Mostrar
+      // solo mis exámenes" — sin esto, el catálogo de fábrica se seguía
+      // mezclando con lo recién subido en órdenes, cotizaciones y en esta
+      // misma pantalla, justo la confusión que el interruptor existe para
+      // evitar, y nadie se acordaba de activarlo aparte. Subidas
+      // posteriores (actualizaciones) no lo vuelven a forzar, para
+      // respetar si el laboratorio ya lo había apagado a propósito.
+      var esPrimerExcel = !tenant.catalogoSoloPropios && !(tenant.examenesPersonalizados || []).some(function (e) { return e.origen === "excel"; });
       var resumen = C.bulkUpsertExamenesPersonalizadosCompletos(tenant, elegidos);
-      S.updateTenant(tenant.id, { examenesPersonalizados: tenant.examenesPersonalizados });
+      var cambios = { examenesPersonalizados: tenant.examenesPersonalizados };
+      if (esPrimerExcel) { tenant.catalogoSoloPropios = true; cambios.catalogoSoloPropios = true; }
+      S.updateTenant(tenant.id, cambios);
       S.addAudit(session.tenantId, session.nombre, session.rol, "IMPORT_EXAMS_EXCEL", "catalogo", tenant.id,
-        "Subió un Excel de exámenes: " + resumen.creados + " examen(es) propio(s) nuevo(s) y " + resumen.actualizados + " actualizado(s).");
-      U.toast(resumen.creados + " examen(es) nuevo(s) y " + resumen.actualizados + " actualizado(s).", "success");
+        "Subió un Excel de exámenes: " + resumen.creados + " examen(es) propio(s) nuevo(s) y " + resumen.actualizados + " actualizado(s)." +
+        (esPrimerExcel ? " Se activó automáticamente \"Mostrar solo mis exámenes\"." : ""));
+      U.toast(resumen.creados + " examen(es) nuevo(s) y " + resumen.actualizados + " actualizado(s)." +
+        (esPrimerExcel ? " Como es tu primer Excel, activamos \"Mostrar solo mis exámenes\" para que tu catálogo quede limpio — puedes volver a mostrar también el de fábrica cuando quieras con el botón de arriba." : ""),
+        "success");
       U.closeModal(wrap);
       onDone();
     });
