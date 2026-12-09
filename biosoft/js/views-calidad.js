@@ -45,6 +45,7 @@
   window.BIO_VIEWS.calidad = function (root) {
     var session = BIO_AUTH.getSession();
     var tenantId = session.tenantId;
+    var tenant = BIO_AUTH.currentTenant();
     var vista = "captura";
     var controles = [];
     // Controles que el usuario decidió volver a capturar hoy a pesar de ya
@@ -153,7 +154,9 @@
                 "<td><button class='btn btn-primary btn-sm' data-guardar-captura='" + c.id + "'>" + U.icon("check") + " Guardar</button></td>";
             }
             return "<tr><td><b>" + U.esc(info.nombre) + "</b><div class='text-muted' style='font-size:11px'>" + U.esc(c.nivel) +
-              " · <button type='button' class='text-danger' data-eliminar-control-captura='" + c.id + "' title='Eliminar este control' style='background:none;border:none;padding:0;font-size:11px;cursor:pointer;text-decoration:underline'>eliminar control</button></div></td>" +
+              " · <button type='button' class='text-danger' data-eliminar-control-captura='" + c.id + "' title='Eliminar este control' style='background:none;border:none;padding:0;font-size:11px;cursor:pointer;text-decoration:underline'>eliminar control</button>" +
+              (tenant && tenant.qcPermitirFechaAtrasada ? " · <button type='button' data-fecha-atrasada='" + c.id + "' title='Registrar el valor de un día anterior que se quedó sin digitar' style='background:none;border:none;padding:0;font-size:11px;cursor:pointer;text-decoration:underline'>📅 fecha anterior</button>" : "") +
+              "</div></td>" +
               "<td>" + U.esc(c.lote || "—") + "</td>" +
               "<td>" + mediaDsHtml(c, info.unidad) + "</td>" +
               celdaCaptura + "</tr>";
@@ -202,6 +205,70 @@
         b.addEventListener("click", function () {
           eliminarControl(controles.filter(function (c) { return c.id === b.dataset.eliminarControlCaptura; })[0]);
         });
+      });
+      root.querySelectorAll("[data-fecha-atrasada]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          abrirCapturaFechaAtrasada(controles.filter(function (c) { return c.id === b.dataset.fechaAtrasada; })[0]);
+        });
+      });
+    }
+
+    // Todos los valores (ya guardados) de ESTE control con fecha menor o
+    // igual a "fechaISO" — para evaluar las reglas de Westgard de una
+    // lectura atrasada con los mismos datos que de verdad existían hasta
+    // ese día, ni uno más (una lectura de un día posterior, que en su
+    // momento se evaluó sin este valor atrasado, deliberadamente NO se
+    // vuelve a calcular: ya se reportó/firmó con la información que había
+    // en ese momento, y recalcularla en cadena cada vez que se complete un
+    // hueco viejo podría cambiar en silencio un resultado de control ya
+    // entregado).
+    function historialHasta(controlId, fechaISO, excluirId) {
+      return S.qc.listLecturas(controlId)
+        .filter(function (l) { return l.id !== excluirId && l.fecha <= fechaISO; })
+        .map(function (l) { return l.valor; });
+    }
+
+    // Modal para registrar el valor de un día que se quedó sin digitar
+    // (tenant.qcPermitirFechaAtrasada, activado desde Configuración del
+    // Laboratorio) — nunca permite elegir hoy ni una fecha futura, esas
+    // siguen el flujo normal de "Captura de Hoy" de más arriba.
+    function abrirCapturaFechaAtrasada(control) {
+      if (!control) return;
+      var info = analitoInfo(control.seccion, control.analitoCodigo);
+      var ayer = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      var wrap = U.openModal(
+        '<h3 class="modal-title">Registrar fecha anterior</h3>' +
+        '<p class="text-muted" style="margin-top:0">' + U.esc(info.nombre) + " (" + U.esc(control.nivel) + ", Lote " + U.esc(control.lote || "—") + ") — para el día que se quedó sin registrar. Hoy y fechas futuras no se pueden elegir aquí: usa \"Captura de Hoy\" para el día de hoy.</p>" +
+        '<form id="qc-fecha-atrasada-form">' +
+        '<div class="form-grid">' +
+        '<div class="field"><label>Fecha del valor</label><input type="date" id="f_qcFechaAtrasada" max="' + ayer + '" required/></div>' +
+        '<div class="field"><label>Valor</label><input type="number" step="any" id="f_qcValorAtrasado" placeholder="Ej: ' + control.media + '" required/></div>' +
+        "</div>" +
+        '<div class="flex gap-2 justify-between" style="margin-top:10px"><button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button><button type="submit" class="btn btn-primary">' + U.icon("check") + " Guardar</button></div>" +
+        "</form>"
+      );
+      wrap.querySelector("#qc-fecha-atrasada-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var fechaElegida = wrap.querySelector("#f_qcFechaAtrasada").value;
+        var valor = parseFloat(wrap.querySelector("#f_qcValorAtrasado").value);
+        if (!fechaElegida) { U.toast("Elige la fecha del valor.", "error"); return; }
+        if (fechaElegida > ayer) { U.toast("Solo se pueden registrar fechas anteriores a hoy.", "error"); return; }
+        if (isNaN(valor)) { U.toast("Ingresa un valor numérico.", "error"); return; }
+        var fechaISO = fechaElegida + "T12:00:00.000Z";
+        var yaExiste = S.qc.listLecturas(control.id).filter(function (l) { return (l.fecha || "").slice(0, 10) === fechaElegida; })[0];
+        if (yaExiste && !confirm('Ya hay una lectura registrada el ' + fmtFecha(yaExiste.fecha) + ' para este control (' + yaExiste.valor + '). ¿Reemplazarla por el nuevo valor?')) return;
+        if (yaExiste) S.qc.deleteLectura(yaExiste.id);
+        var historial = historialHasta(control.id, fechaISO, yaExiste ? yaExiste.id : null).concat([valor]);
+        var resultado = Q.evaluar(historial, control.media, control.ds);
+        S.qc.createLectura({
+          tenantId: tenantId, controlId: control.id, fecha: fechaISO, valor: valor,
+          usuario: session.nombre, z: resultado.z, reglas: resultado.reglas, estado: resultado.estado, fechaAtrasada: true
+        });
+        S.addAudit(tenantId, session.nombre, session.rol, "QC_LECTURA_FECHA_ATRASADA", "control_calidad", control.id,
+          "Registró con fecha atrasada (" + fechaElegida + ") la lectura de QC (" + analitoInfo(control.seccion, control.analitoCodigo).nombre + " " + control.nivel + "): " + valor + (resultado.reglas.length ? " — " + resultado.estado.toUpperCase() : "") + (yaExiste ? " (reemplazó una lectura anterior de ese día)" : "."));
+        U.toast("Lectura del " + U.esc(fechaElegida) + " guardada" + (resultado.reglas.length ? " — quedó en " + resultado.estado.toUpperCase() + "." : "."), resultado.estado === "rechazo" ? "error" : "success");
+        U.closeModal(wrap);
+        cargar();
       });
     }
 

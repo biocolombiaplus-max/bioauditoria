@@ -2335,6 +2335,10 @@
         '<div class="field"><label>Pie de página personalizado (aparece justo antes de la firma en cada informe)</label><textarea id="f_piePaginaPersonalizado" rows="2" placeholder="Ej: Nuestro laboratorio garantiza la calidad de sus análisis y el cumplimiento del sistema de control de calidad.">' + U.esc(tenant.piePaginaPersonalizado || "") + "</textarea></div>" +
         '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Déjalo vacío si no quieres ningún texto adicional — el pie de página estándar de BIOsoft se sigue mostrando siempre, con o sin este texto.</p>' +
         "</fieldset>" +
+        '<fieldset><legend>Control de Calidad</legend>' +
+        '<div class="checkbox-row"><input type="checkbox" id="f_qcPermitirFechaAtrasada" ' + (tenant.qcPermitirFechaAtrasada ? "checked" : "") + '/><label style="margin:0" for="f_qcPermitirFechaAtrasada">Permitir registrar un control de calidad con fecha anterior</label></div>' +
+        '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Útil cuando se olvida digitar el valor de un día — con esto activado, en Control de Calidad → "Captura de Hoy" aparece la opción de elegir una fecha pasada para registrarlo. Nunca se puede elegir hoy ni una fecha futura (esas siguen el flujo normal). Apagado por defecto.</p>' +
+        "</fieldset>" +
         '<fieldset><legend>Seguridad — Clave de Administrador para Correcciones</legend>' +
         '<p class="text-muted" style="margin-top:0">Esta clave se solicita cuando un bacteriólogo necesita corregir un resultado ya validado, garantizando trazabilidad y control.</p>' +
         '<div class="form-grid">' +
@@ -2618,6 +2622,7 @@
       tenant.datosPacienteEstiloDiscreto = document.getElementById("f_datosPacienteEstiloDiscreto").checked;
       tenant.ocultarInterpretacion = document.getElementById("f_ocultarInterpretacion").checked;
       tenant.ocultarValorReferencia = document.getElementById("f_ocultarValorReferencia").checked;
+      tenant.qcPermitirFechaAtrasada = document.getElementById("f_qcPermitirFechaAtrasada").checked;
       var campoEpsEl = document.getElementById("f_campoEps");
       tenant.camposReporte = {
         edadSexo: document.getElementById("f_campoEdadSexo").checked,
@@ -2675,6 +2680,7 @@
           firmaTamanoPorcentaje: tenant.firmaTamanoPorcentaje,
           colorBandaSeccion: tenant.colorBandaSeccion, bandaSeccionSinColor: tenant.bandaSeccionSinColor, membreteEnTodasLasHojas: tenant.membreteEnTodasLasHojas,
           datosPacienteEstiloDiscreto: tenant.datosPacienteEstiloDiscreto, ocultarInterpretacion: tenant.ocultarInterpretacion, ocultarValorReferencia: tenant.ocultarValorReferencia,
+          qcPermitirFechaAtrasada: tenant.qcPermitirFechaAtrasada,
           camposReporte: tenant.camposReporte, fuenteReporte: tenant.fuenteReporte, tamanoFuenteReporte: tenant.tamanoFuenteReporte,
           piePaginaPersonalizado: tenant.piePaginaPersonalizado,
           colorPrimario: tenant.colorPrimario, colorSecundario: tenant.colorSecundario, colorTextoMenu: tenant.colorTextoMenu,
