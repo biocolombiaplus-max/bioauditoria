@@ -13,6 +13,21 @@
   function analitoInfo(seccion, codigo) {
     return (Q.ANALITOS[seccion] || []).filter(function (a) { return a.codigo === codigo; })[0] || { codigo: codigo, nombre: codigo, unidad: "" };
   }
+  // Igual criterio que en views-calidad.js: un rechazo de Westgard causado
+  // SOLO por una regla de tendencia (4-1s/10x) no significa que el valor
+  // del día esté disparado — significa que el PATRÓN de los últimos
+  // resultados sí amerita revisar calibración/reactivo. Se distingue aquí
+  // también para que el informe descargado no diga simplemente "RECHAZADO"
+  // sin explicar de cuál de los dos tipos se trata, ni qué hacer al
+  // respecto.
+  var REGLAS_RECHAZO_DURO = { "1_3s": true, "2_2s": true, "R_4s": true };
+  var REGLAS_RECHAZO_TENDENCIA = { "4_1s": true, "10x": true };
+  function tipoRechazo(reglas) {
+    reglas = reglas || [];
+    if (reglas.some(function (r) { return REGLAS_RECHAZO_DURO[r]; })) return "duro";
+    if (reglas.some(function (r) { return REGLAS_RECHAZO_TENDENCIA[r]; })) return "tendencia";
+    return null;
+  }
   function media(vals) { return vals.reduce(function (a, b) { return a + b; }, 0) / vals.length; }
   function desviacion(vals, m) {
     if (vals.length < 2) return 0;
@@ -68,7 +83,7 @@
       doc.setDrawColor(124, 58, 237); doc.setLineWidth(0.7);
       for (var i = 1; i < puntos.length; i++) doc.line(xFor(i - 1), yFor(puntos[i - 1].valor), xFor(i), yFor(puntos[i].valor));
       puntos.forEach(function (l, i) {
-        var col = l.estado === "rechazo" ? [214, 69, 69] : l.estado === "aviso" ? [201, 126, 13] : [11, 138, 74];
+        var col = l.estado === "aviso" ? [201, 126, 13] : l.estado !== "rechazo" ? [11, 138, 74] : (tipoRechazo(l.reglas) === "tendencia" ? [194, 102, 10] : [214, 69, 69]);
         doc.setFillColor(col[0], col[1], col[2]);
         doc.circle(xFor(i), yFor(l.valor), 1.7, "F");
       });
@@ -90,21 +105,22 @@
 
     // -------- Resumen ejecutivo --------
     var activos = controles.filter(function (c) { return c.activo; });
-    var conRechazoHoy = 0, conAvisoHoy = 0, sinLecturas = 0;
+    var conRechazoDuroHoy = 0, conRechazoTendenciaHoy = 0, conAvisoHoy = 0, sinLecturas = 0;
     var hoy = new Date().toISOString().slice(0, 10);
     activos.forEach(function (c) {
       var lecturas = lecturasPorControlId[c.id] || [];
       if (!lecturas.length) { sinLecturas++; return; }
       var ultima = lecturas[lecturas.length - 1];
-      if (ultima.estado === "rechazo") conRechazoHoy++;
+      if (ultima.estado === "rechazo") { if (tipoRechazo(ultima.reglas) === "tendencia") conRechazoTendenciaHoy++; else conRechazoDuroHoy++; }
       else if (ultima.estado === "aviso") conAvisoHoy++;
     });
     doc.setFillColor(246, 247, 249); doc.roundedRect(margin, y, pageW - margin * 2, 44, 4, 4, "F");
     doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(20, 20, 20);
     var resumenCols = [
       { label: "Controles activos", valor: String(activos.length) },
-      { label: "Última lectura en rechazo", valor: String(conRechazoHoy), color: conRechazoHoy ? [214, 69, 69] : null },
-      { label: "Última lectura en aviso", valor: String(conAvisoHoy), color: conAvisoHoy ? [201, 126, 13] : null },
+      { label: "Rechazo — valor de hoy", valor: String(conRechazoDuroHoy), color: conRechazoDuroHoy ? [214, 69, 69] : null },
+      { label: "Revisar tendencia", valor: String(conRechazoTendenciaHoy), color: conRechazoTendenciaHoy ? [194, 102, 10] : null },
+      { label: "En aviso", valor: String(conAvisoHoy), color: conAvisoHoy ? [201, 126, 13] : null },
       { label: "Sin ninguna lectura aún", valor: String(sinLecturas) }
     ];
     var colW = (pageW - margin * 2) / resumenCols.length;
@@ -157,18 +173,47 @@
         y += 11;
 
         if (ultima) {
-          var colUlt = ultima.estado === "rechazo" ? [214, 69, 69] : ultima.estado === "aviso" ? [201, 126, 13] : [11, 138, 74];
+          // Un rechazo por tendencia (4-1s/10x) se marca naranja y con su
+          // propio texto — nunca el mismo "RECHAZADO" en rojo de un valor
+          // realmente disparado, para que quien lea el informe entienda de
+          // inmediato que el dato del día está bien y lo que hay que
+          // revisar es el patrón.
+          var tipoUlt = ultima.estado === "rechazo" ? tipoRechazo(ultima.reglas) : null;
+          var colUlt = tipoUlt === "tendencia" ? [194, 102, 10] : ultima.estado === "rechazo" ? [214, 69, 69] : ultima.estado === "aviso" ? [201, 126, 13] : [11, 138, 74];
           doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(colUlt[0], colUlt[1], colUlt[2]);
           doc.text("Última lectura (" + fmtFecha(ultima.fecha) + "): " + ultima.valor + " " + info.unidad +
-            (ultima.estado === "rechazo" ? " — RECHAZADO" : ultima.estado === "aviso" ? " — AVISO" : " — En control") +
+            (tipoUlt === "tendencia" ? " — REVISAR TENDENCIA (el valor del día está dentro de lo esperado)" : ultima.estado === "rechazo" ? " — RECHAZADO" : ultima.estado === "aviso" ? " — AVISO" : " — En control") +
             (ultima.reglas && ultima.reglas.length ? " [" + ultima.reglas.join(", ") + "]" : ""), margin, y);
+          y += 10;
+          // Recomendación accionable (qué hacer para corregirlo) — la misma
+          // que ya se muestra en pantalla al capturar, para que el informe
+          // impreso/descargado no se quede solo en "RECHAZADO" sin decir
+          // qué corresponde revisar (calibración, reactivo, lote, etc.).
+          if (ultima.estado === "rechazo" && ultima.reglas && ultima.reglas.length) {
+            doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(90, 90, 90);
+            ultima.reglas.forEach(function (r) {
+              var texto = Q.RECOMENDACIONES && Q.RECOMENDACIONES[r];
+              if (!texto) return;
+              var lineasRec = doc.splitTextToSize("– " + texto, pageW - margin * 2 - 6);
+              doc.text(lineasRec, margin + 6, y);
+              y += lineasRec.length * 9;
+            });
+          }
         } else {
           doc.setFont("helvetica", "italic"); doc.setFontSize(8); doc.setTextColor(140, 140, 140);
           doc.text("Aún no se ha capturado ninguna lectura para este control.", margin, y);
+          y += 10;
         }
-        y += 12;
+        y += 2;
 
         if (lecturas.length) {
+          // La recomendación de la última lectura (si hubo rechazo) tiene
+          // largo variable — el salto de página calculado antes de este
+          // control (headerH fijo) puede quedarse corto si salieron varias
+          // reglas violadas con texto largo. Se revisa de nuevo aquí, justo
+          // antes de dibujar la gráfica, para que nunca quede cortada a la
+          // mitad al final de una hoja.
+          if (y + chartH + 8 > pageBottom) { doc.addPage(); y = margin; }
           dibujarGraficaLJ(doc, margin, y, pageW - margin * 2, chartH, lecturas, c.media, c.ds);
           y += chartH + 8;
         }
@@ -182,9 +227,10 @@
           doc.setFont("helvetica", "normal"); doc.setFontSize(7.5);
           violaciones.slice(-8).forEach(function (l) {
             if (y > pageBottom) { doc.addPage(); y = margin; }
-            var esRechazo = l.reglas.some(function (r) { return Q.RECHAZO && Q.RECHAZO[r]; });
-            doc.setTextColor(esRechazo ? 214 : 201, esRechazo ? 69 : 126, esRechazo ? 69 : 13);
-            doc.text("• " + fmtFecha(l.fecha) + " — valor " + l.valor + " — " + l.reglas.join(", "), margin + 6, y);
+            var tipoViol = tipoRechazo(l.reglas);
+            var colorViol = tipoViol === "duro" ? [214, 69, 69] : tipoViol === "tendencia" ? [194, 102, 10] : [201, 126, 13];
+            doc.setTextColor(colorViol[0], colorViol[1], colorViol[2]);
+            doc.text("• " + fmtFecha(l.fecha) + " — valor " + l.valor + " — " + l.reglas.join(", ") + (tipoViol === "tendencia" ? " (tendencia, no el valor del día)" : ""), margin + 6, y);
             y += 10;
           });
           y += 4;
