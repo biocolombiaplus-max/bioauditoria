@@ -654,6 +654,17 @@
           sel("sexo", "Sexo Biológico", ["Femenino", "Masculino", "Indeterminado"].map(function (s) { return '<option ' + (s === patient.sexo ? "selected" : "") + ">" + s + "</option>"; }).join("")) +
         "</div>" +
         '<p class="text-muted" style="margin:0 0 8px">Ingresa la fecha de nacimiento o, si no se conoce, al menos la edad aproximada — no hace falta llenar los dos.</p></fieldset>' +
+        '<fieldset id="pac-acudiente-fieldset" style="display:none">' +
+        '<legend>Padre, Madre o Acudiente (para facturar)</legend>' +
+        '<p class="text-muted" style="margin-top:0">A un paciente menor de edad no se le puede facturar directamente — completa estos datos para que la factura (nunca el informe de resultados, que siempre sale a nombre del paciente) se genere a nombre de quien sí responde por el pago.</p>' +
+        '<div class="form-grid">' +
+        sel("acudienteParentesco", "Parentesco", ["Padre", "Madre", "Acudiente / Tutor legal"].map(function (p) { return '<option ' + (p === (patient.acudiente && patient.acudiente.parentesco) ? "selected" : "") + ">" + p + "</option>"; }).join("")) +
+        inp("acudienteNombre", "Nombre Completo", patient.acudiente && patient.acudiente.nombre) +
+        sel("acudienteTipoDocumento", "Tipo de Documento", docOptions(patient.pais, patient.acudiente && patient.acudiente.tipoDocumento)) +
+        inp("acudienteNumeroDocumento", "Número de Documento", patient.acudiente && patient.acudiente.numeroDocumento) +
+        U.telefonoInputHtml("acudienteTelefono", "Teléfono / WhatsApp", patient.acudiente && patient.acudiente.telefono, patient.pais) +
+        inp("acudienteDireccion", "Dirección (si es distinta a la del paciente)", patient.acudiente && patient.acudiente.direccion) +
+        "</div></fieldset>" +
         '<fieldset><legend>Nombres</legend>' +
         (ingresoNombreCompleto
           ? '<div class="form-grid">' + inp("nombreCompleto", "Nombre Completo", U.nombreCompleto(patient), true) + "</div>" +
@@ -750,6 +761,7 @@
     function refreshDependentSelects() {
       var pais = wrap.querySelector("#f_pais").value;
       wrap.querySelector("#f_tipoDocumento").innerHTML = docOptions(pais, patient.tipoDocumento);
+      wrap.querySelector("#f_acudienteTipoDocumento").innerHTML = docOptions(pais, patient.acudiente && patient.acudiente.tipoDocumento);
       wrap.querySelector("#f_tipoAfiliacion").innerHTML = afilOptions(pais, patient.tipoAfiliacion);
       wrap.querySelector("#co-rips-fields").style.display = pais === "CO" ? "grid" : "none";
       // La EPS es una figura exclusivamente colombiana — para pacientes de
@@ -778,6 +790,22 @@
       }
     }
     wrap.querySelector("#f_pais").addEventListener("change", refreshDependentSelects);
+
+    // Muestra la sección del acudiente apenas la fecha de nacimiento o la
+    // edad aproximada que se va escribiendo indiquen un menor de edad — se
+    // revisa en vivo (no solo al abrir el formulario) para que, si estaban
+    // registrando a un adulto y corrigen la fecha de nacimiento, el campo
+    // aparezca sin tener que cerrar y volver a abrir el formulario.
+    function actualizarVisibilidadAcudiente() {
+      var esMenor = C.esMenorDeEdad({
+        fechaNacimiento: wrap.querySelector("#f_fechaNacimiento").value,
+        edadAnios: wrap.querySelector("#f_edadAnios").value
+      });
+      wrap.querySelector("#pac-acudiente-fieldset").style.display = esMenor ? "" : "none";
+    }
+    wrap.querySelector("#f_fechaNacimiento").addEventListener("input", actualizarVisibilidadAcudiente);
+    wrap.querySelector("#f_edadAnios").addEventListener("input", actualizarVisibilidadAcudiente);
+    actualizarVisibilidadAcudiente();
 
     // Si el paciente ya asistió antes, no hace falta volver a digitar todo:
     // al escribir un número de documento que ya existe en este laboratorio,
@@ -817,12 +845,28 @@
       var celInputPrevio = wrap.querySelector("#f_celular");
       if (celCodPrevio) celCodPrevio.value = celPrevio.codigo;
       if (celInputPrevio) celInputPrevio.value = celPrevio.local;
+      // Datos del acudiente (ver fieldset "Padre, Madre o Acudiente") —
+      // también se precargan si ya los tenía guardados de una visita
+      // anterior, con el mismo cuidado del teléfono compuesto.
+      var acudientePrevio = encontrado.acudiente || {};
+      var acuTelPrevio = U.parsearTelefono(acudientePrevio.telefono, encontrado.pais || wrap.querySelector("#f_pais").value);
+      var acuCodPrevio = wrap.querySelector("#f_acudienteTelefono_cod");
+      var acuInputPrevio = wrap.querySelector("#f_acudienteTelefono");
+      if (acuCodPrevio) acuCodPrevio.value = acuTelPrevio.codigo;
+      if (acuInputPrevio) acuInputPrevio.value = acuTelPrevio.local;
+      [["acudienteParentesco", "parentesco"], ["acudienteNombre", "nombre"], ["acudienteNumeroDocumento", "numeroDocumento"], ["acudienteDireccion", "direccion"]].forEach(function (par) {
+        var el = wrap.querySelector("#f_" + par[0]);
+        if (el && acudientePrevio[par[1]] != null) el.value = acudientePrevio[par[1]];
+      });
       // La toma de muestra es un evento nuevo cada vez que el paciente
       // vuelve, así que aquí NO se precarga el auxiliar de su registro
       // anterior — se deja en el valor por defecto (quien tiene la sesión
       // abierta ahora mismo).
       refreshDependentSelects();
       wrap.querySelector("#f_tipoDocumento").value = tipoDoc;
+      var acuTipoDocPrevio = wrap.querySelector("#f_acudienteTipoDocumento");
+      if (acuTipoDocPrevio && acudientePrevio.tipoDocumento) acuTipoDocPrevio.value = acudientePrevio.tipoDocumento;
+      actualizarVisibilidadAcudiente();
       wrap.querySelector("#f_tipoAfiliacion").value = encontrado.tipoAfiliacion || "";
       // Departamento/municipio/localidad se recargan en cascada para el
       // país ya elegido — si el paciente es de antes de que este campo
@@ -868,7 +912,16 @@
         departamento: departamento, ciudad: ciudad, localidad: esBogotaSel ? g("localidad") : "", telefono: g("telefono"),
         celular: U.leerTelefonoCompuesto(wrap, "celular"), email: g("email"), tipoAfiliacion: g("tipoAfiliacion"), eps: g("eps"), medicoRemitente: g("medicoRemitente"),
         procedencia: g("procedencia"), ocupacion: g("ocupacion"), observaciones: g("observaciones"),
-        zonaResidencial: g("zonaResidencial"), codigoMunicipioDane: g("codigoMunicipioDane"), auxiliarTomaMuestra: g("auxiliarTomaMuestra")
+        zonaResidencial: g("zonaResidencial"), codigoMunicipioDane: g("codigoMunicipioDane"), auxiliarTomaMuestra: g("auxiliarTomaMuestra"),
+        // Solo tiene sentido para un paciente menor de edad (ver
+        // esMenorDeEdad/el fieldset "Padre, Madre o Acudiente" más arriba) —
+        // se guarda igual aunque quede vacío (un adulto simplemente nunca lo
+        // llena), para no tener que revisar la edad en cada lectura.
+        acudiente: {
+          parentesco: g("acudienteParentesco"), nombre: g("acudienteNombre"),
+          tipoDocumento: g("acudienteTipoDocumento"), numeroDocumento: g("acudienteNumeroDocumento"),
+          telefono: U.leerTelefonoCompuesto(wrap, "acudienteTelefono"), direccion: g("acudienteDireccion")
+        }
       };
       if (!data.numeroDocumento || !data.primerNombre || !data.primerApellido) {
         U.toast(ingresoNombreCompleto ? "Completa el documento y escribe al menos el nombre y el apellido del paciente." : "Completa los campos obligatorios: documento, primer nombre y primer apellido.", "error");
@@ -878,6 +931,10 @@
         U.toast("Ingresa la fecha de nacimiento o, si no se conoce, al menos la edad aproximada del paciente.", "error");
         return;
       }
+      // Advertencia suave (no bloquea el guardado): sin los datos del
+      // acudiente, la factura de este paciente saldría a su propio nombre,
+      // que es justo lo que no se puede hacer con un menor de edad.
+      if (C.esMenorDeEdad(data) && !data.acudiente.nombre && !confirm("Este paciente es menor de edad y no completaste los datos del padre/madre/acudiente — si no se registran, la factura saldría a nombre del paciente (que no se le puede facturar directamente). ¿Guardar de todas formas sin esos datos?")) return;
       if (isEdit || pacienteExistenteId) {
         var idAActualizar = isEdit ? patient.id : pacienteExistenteId;
         S.updatePatient(idAActualizar, data);

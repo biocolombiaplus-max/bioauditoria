@@ -18,6 +18,25 @@
     return new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" });
   }
 
+  // Un "Rechazo" de Westgard no siempre significa que el valor de HOY esté
+  // disparado: las reglas 4-1s y 10x detectan una TENDENCIA sostenida en
+  // los últimos resultados (posible deriva de calibración o reactivo
+  // agotándose) y rechazan la corrida aunque el dato puntual de hoy esté
+  // cerca de la media — caso real reportado: "¿por qué rechaza si está en
+  // la media?". Se distingue de un rechazo "duro" (1-3s/2-2s/R-4s, donde SÍ
+  // es el valor puntual el que se disparó) solo para mostrarlo distinto en
+  // pantalla — nunca cambia el "estado" guardado (sigue siendo "rechazo" a
+  // todos los efectos: el informe de Control de Calidad y la trazabilidad
+  // no cambian), es puro criterio de cómo explicarlo mejor al usuario.
+  var REGLAS_RECHAZO_DURO = { "1_3s": true, "2_2s": true, "R_4s": true };
+  var REGLAS_RECHAZO_TENDENCIA = { "4_1s": true, "10x": true };
+  function tipoRechazo(reglas) {
+    reglas = reglas || [];
+    if (reglas.some(function (r) { return REGLAS_RECHAZO_DURO[r]; })) return "duro";
+    if (reglas.some(function (r) { return REGLAS_RECHAZO_TENDENCIA[r]; })) return "tendencia";
+    return null;
+  }
+
   // La mayoría de insertos de controles comerciales en Colombia y Venezuela
   // (Wiener Lab, Spinreact, Biosystems, Human, etc.) no imprimen una "DS"
   // directa: imprimen una media y un rango aceptable (ej. "70,4 - 95,2"),
@@ -139,10 +158,18 @@
             // valor y el resultado de Westgard de forma permanente, con la
             // opción de corregirlo si hiciera falta.
             if (lecturaHoy) {
-              var claseHoy = lecturaHoy.estado === "rechazo" ? "qc-alerta-rechazo" : lecturaHoy.estado === "aviso" ? "qc-alerta-aviso" : "qc-alerta-ok";
-              var etiquetaHoy = lecturaHoy.estado === "rechazo" ? "🔴 Rechazado" : lecturaHoy.estado === "aviso" ? "🟡 Aviso" : "🟢 En control";
+              // Un rechazo por tendencia (4-1s/10x, sin ninguna regla
+              // "dura") se marca distinto — naranja "Revisar tendencia" en
+              // vez del mismo rojo "Rechazado" de un valor realmente
+              // disparado — con una línea que deja clarísimo que el dato de
+              // HOY está bien, es el patrón de los últimos resultados el
+              // que necesita revisión (ver tipoRechazo más arriba).
+              var tipoRech = lecturaHoy.estado === "rechazo" ? tipoRechazo(lecturaHoy.reglas) : null;
+              var claseHoy = tipoRech === "tendencia" ? "qc-alerta-tendencia" : lecturaHoy.estado === "rechazo" ? "qc-alerta-rechazo" : lecturaHoy.estado === "aviso" ? "qc-alerta-aviso" : "qc-alerta-ok";
+              var etiquetaHoy = tipoRech === "tendencia" ? "⚠️ Revisar tendencia" : lecturaHoy.estado === "rechazo" ? "🔴 Rechazado" : lecturaHoy.estado === "aviso" ? "🟡 Aviso" : "🟢 En control";
               celdaCaptura = "<td colspan='2'><div class='" + claseHoy + "' style='padding:8px 10px'>" +
                 "<b>✓ Hoy: " + lecturaHoy.valor + " " + U.esc(info.unidad) + " — " + etiquetaHoy + (typeof lecturaHoy.z === "number" ? " · z = " + lecturaHoy.z.toFixed(2) : "") + "</b>" +
+                (tipoRech === "tendencia" ? '<div style="font-size:12px;margin-top:3px">El valor de hoy está dentro de lo esperado — el problema es el patrón de los últimos resultados (ver abajo). Revisa calibración/reactivo antes de liberar pacientes.</div>' : "") +
                 (lecturaHoy.reglas && lecturaHoy.reglas.length ? '<ul style="margin:4px 0 0;padding-left:16px;font-size:12px">' + lecturaHoy.reglas.map(function (r) { return "<li>" + U.esc(Q.RECOMENDACIONES && Q.RECOMENDACIONES[r] || r) + "</li>"; }).join("") + "</ul>" : "") +
                 "</div></td>" +
                 "<td><div class='flex gap-1 wrap'>" +
@@ -182,7 +209,8 @@
           S.addAudit(tenantId, session.nombre, session.rol, "QC_LECTURA", "control_calidad", id,
             "Registró lectura de QC (" + analitoInfo(control.seccion, control.analitoCodigo).nombre + " " + control.nivel + "): " + valor + (resultado.reglas.length ? " — " + resultado.estado.toUpperCase() : ""));
           delete forzarCaptura[id];
-          U.toast(resultado.estado === "rechazo" ? "🔴 Lectura guardada — quedó en RECHAZO según las reglas de Westgard." : resultado.estado === "aviso" ? "🟡 Lectura guardada — quedó en AVISO." : "🟢 Lectura guardada — en control.", resultado.estado === "rechazo" ? "error" : "success");
+          var tipoRechGuardado = resultado.estado === "rechazo" ? tipoRechazo(resultado.reglas) : null;
+          U.toast(tipoRechGuardado === "tendencia" ? "⚠️ Lectura guardada — el valor de hoy está bien, pero la tendencia de los últimos resultados amerita revisar calibración/reactivo." : resultado.estado === "rechazo" ? "🔴 Lectura guardada — quedó en RECHAZO según las reglas de Westgard." : resultado.estado === "aviso" ? "🟡 Lectura guardada — quedó en AVISO." : "🟢 Lectura guardada — en control.", tipoRechGuardado === "tendencia" ? "error" : resultado.estado === "rechazo" ? "error" : "success");
           build();
         });
       });
@@ -266,7 +294,8 @@
         });
         S.addAudit(tenantId, session.nombre, session.rol, "QC_LECTURA_FECHA_ATRASADA", "control_calidad", control.id,
           "Registró con fecha atrasada (" + fechaElegida + ") la lectura de QC (" + analitoInfo(control.seccion, control.analitoCodigo).nombre + " " + control.nivel + "): " + valor + (resultado.reglas.length ? " — " + resultado.estado.toUpperCase() : "") + (yaExiste ? " (reemplazó una lectura anterior de ese día)" : "."));
-        U.toast("Lectura del " + U.esc(fechaElegida) + " guardada" + (resultado.reglas.length ? " — quedó en " + resultado.estado.toUpperCase() + "." : "."), resultado.estado === "rechazo" ? "error" : "success");
+        var tipoRechAtrasado = resultado.estado === "rechazo" ? tipoRechazo(resultado.reglas) : null;
+        U.toast("Lectura del " + U.esc(fechaElegida) + " guardada" + (tipoRechAtrasado === "tendencia" ? " — el valor en sí está bien, pero revisa la tendencia (ver gráfica)." : resultado.reglas.length ? " — quedó en " + resultado.estado.toUpperCase() + "." : "."), resultado.estado === "rechazo" ? "error" : "success");
         U.closeModal(wrap);
         cargar();
       });
@@ -477,10 +506,18 @@
         return '<line x1="' + padL + '" y1="' + y + '" x2="' + (w - padR) + '" y2="' + y + '" stroke="' + color + '" stroke-width="1" stroke-dasharray="' + (n === 0 ? "0" : "4 3") + '"/>' +
           '<text x="' + (w - padR + 4) + '" y="' + (y + 3) + '" font-size="9" fill="#94a3b8">' + (n === 0 ? "x̄" : (n > 0 ? "+" + n : n) + "DS") + "</text>";
       }).join("");
-      var colorFor = function (estado) { return estado === "rechazo" ? "#d64545" : estado === "aviso" ? "#c97e0d" : "#0b8a4a"; };
+      // Un punto cuyo rechazo vino SOLO de una regla de tendencia (4-1s/10x)
+      // se pinta naranja, no rojo — el rojo queda para un valor realmente
+      // disparado (1-3s/2-2s/R-4s), igual que en la celda de "Valor de hoy"
+      // (ver tipoRechazo).
+      var colorFor = function (l) {
+        if (l.estado === "aviso") return "#c97e0d";
+        if (l.estado !== "rechazo") return "#0b8a4a";
+        return tipoRechazo(l.reglas) === "tendencia" ? "#c2660a" : "#d64545";
+      };
       var poly = puntos.map(function (l, i) { return xFor(i) + "," + yFor(l.valor); }).join(" ");
       var circulos = puntos.map(function (l, i) {
-        return '<circle cx="' + xFor(i) + '" cy="' + yFor(l.valor) + '" r="4" fill="' + colorFor(l.estado) + '"><title>' + fmtFecha(l.fecha) + ": " + l.valor + (l.reglas && l.reglas.length ? " (" + l.reglas.join(", ") + ")" : "") + "</title></circle>";
+        return '<circle cx="' + xFor(i) + '" cy="' + yFor(l.valor) + '" r="4" fill="' + colorFor(l) + '"><title>' + fmtFecha(l.fecha) + ": " + l.valor + (l.reglas && l.reglas.length ? " (" + l.reglas.join(", ") + ")" : "") + "</title></circle>";
       }).join("");
       return '<div style="overflow-x:auto"><svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + " " + h + '" style="background:#fff;border:1px solid var(--border);border-radius:10px">' +
         lineas +

@@ -126,11 +126,19 @@
 
     // ---- Datos del cliente / de la orden, en dos columnas ----------------
     var col1 = margin, col2 = pageW / 2 + 10;
-    var nombreCliente = order.convenioNombre || nombrePaciente(pac);
+    // A un paciente menor de edad no se le puede facturar directamente —
+    // si tiene un acudiente registrado (ver C.esMenorDeEdad/paciente.acudiente
+    // en catalog.js, capturado al crear/editar el paciente) y la orden no
+    // tiene convenio (que ya manda sobre cualquier otro dato del cliente),
+    // la factura sale con los datos del acudiente en vez de los del propio
+    // paciente — que de todas formas se sigue viendo abajo en "Paciente:",
+    // para que quede claro a quién se le hizo el examen.
+    var acudiente = (!order.convenioNombre && pac && C.esMenorDeEdad(pac) && pac.acudiente && pac.acudiente.nombre) ? pac.acudiente : null;
+    var nombreCliente = order.convenioNombre || (acudiente ? acudiente.nombre : nombrePaciente(pac));
     var left = [
       ["Nombre:", nombreCliente],
-      ["Dirección:", (pac && pac.direccion) || "—"],
-      ["Teléfono:", (pac && (pac.celular || pac.telefono)) || "—"]
+      ["Dirección:", (acudiente && acudiente.direccion) || (pac && pac.direccion) || "—"],
+      ["Teléfono:", (acudiente && acudiente.telefono) || (pac && (pac.celular || pac.telefono)) || "—"]
     ];
     // La etiqueta de este campo es la del DOCUMENTO PERSONAL del cliente
     // (cédula/DNI/etc.), no la del RIF/NIT de una empresa — por eso no se
@@ -139,10 +147,10 @@
     // aparece en el formato clásico venezolano porque un cliente puede
     // identificarse con cualquiera de los dos.
     var right = [
-      ["Cédula/RIF:", pac ? (pac.tipoDocumento + " " + pac.numeroDocumento) : "—"],
+      ["Cédula/RIF:", acudiente ? (acudiente.tipoDocumento + " " + acudiente.numeroDocumento) : (pac ? (pac.tipoDocumento + " " + pac.numeroDocumento) : "—")],
       ["Fecha:", fmtFecha(factura.fecha)],
       ["N° de Orden:", String(order.numeroOrden)],
-      ["Paciente:", nombrePaciente(pac)]
+      ["Paciente:", nombrePaciente(pac) + (acudiente ? " (menor de edad — " + (acudiente.parentesco || "Acudiente") + ")" : "")]
     ];
     doc.setFontSize(9);
     var filasInfo = Math.max(left.length, right.length);

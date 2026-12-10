@@ -2313,6 +2313,19 @@
     }
     return null;
   }
+  // A un paciente menor de edad no se le puede facturar directamente (no
+  // tiene capacidad legal) — se usa junto con paciente.acudiente (nombre,
+  // documento, parentesco, teléfono del padre/madre/acudiente, capturados
+  // al crear/editar el paciente) para que la factura salga a nombre de
+  // quien sí puede responder por el pago. "< 18" exactamente (no <=), para
+  // que el día del cumpleaños 18 ya cuente como mayor de edad. Si no hay
+  // ninguna edad registrada (ni fecha de nacimiento ni edad a mano), se
+  // asume mayor de edad (false) — no se puede exigir un acudiente de un
+  // dato que el laboratorio ni siquiera tiene.
+  function esMenorDeEdad(paciente) {
+    var edad = edadDecimalDelPaciente(paciente);
+    return edad != null && edad < 18;
+  }
   function especificidadBanda(b) {
     var s = 0;
     if (b.genero && b.genero !== "ambos") s += 2;
@@ -2643,6 +2656,7 @@
     tieneBandas: tieneBandas,
     edadEnAniosDecimal: edadEnAniosDecimal,
     edadDecimalDelPaciente: edadDecimalDelPaciente,
+    esMenorDeEdad: esMenorDeEdad,
     seleccionarBanda: seleccionarBanda,
     candidatosBanda: candidatosBanda,
     bandaPorEtiqueta: bandaPorEtiqueta,

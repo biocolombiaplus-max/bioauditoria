@@ -198,7 +198,9 @@
       var lista = S.facturacion.listFacturasGeneradas(tenant.id);
       document.getElementById("fv-historial").innerHTML = lista.length
         ? lista.map(function (f) {
-            return "<tr><td>" + f.numero + "</td><td>" + U.fmtFecha(f.generadoEn) + "</td><td>" + U.esc(f.pacienteNombre) + "</td><td>" + fmtMoneda(f.total) + "</td><td><span class='badge'>" + U.esc(f.estado) + "</span></td>" +
+            return "<tr><td>" + f.numero + "</td><td>" + U.fmtFecha(f.generadoEn) + "</td><td>" + U.esc(f.pacienteNombre) +
+              (f.facturadoANombre && f.facturadoANombre !== f.pacienteNombre ? "<div class='text-muted' style='font-size:11px'>Facturado a: " + U.esc(f.facturadoANombre) + "</div>" : "") +
+              "</td><td>" + fmtMoneda(f.total) + "</td><td><span class='badge'>" + U.esc(f.estado) + "</span></td>" +
               '<td><button class="btn btn-outline btn-sm" data-descargar-fv="' + f.id + '">' + U.icon("download") + " JSON</button></td></tr>";
           }).join("")
         : '<tr><td colspan="6" class="text-muted">Aún no has generado ninguna factura borrador.</td></tr>';
@@ -231,8 +233,14 @@
         return { examId: ex.examId, nombre: exCat ? exCat.nombre : ex.examId, cups: exCat ? exCat.cups : "", precio: precios[ex.examId] || 0 };
       });
       var subtotal = items.reduce(function (a, it) { return a + it.precio; }, 0);
+      // A un paciente menor de edad no se le puede facturar directamente —
+      // si tiene un acudiente registrado, la factura se arma a su nombre
+      // (el paciente igual se sigue mostrando aparte, para que quede claro
+      // a quién se le hizo la orden).
+      var acudiente = (pac && C.esMenorDeEdad(pac) && pac.acudiente && pac.acudiente.nombre) ? pac.acudiente : null;
       host.innerHTML =
         '<p><b>Paciente:</b> ' + (pac ? U.esc(U.nombreCompleto(pac)) + " — " + pac.tipoDocumento + " " + U.esc(pac.numeroDocumento) : "—") + "</p>" +
+        (acudiente ? '<p><b>Facturar a (acudiente — ' + U.esc(acudiente.parentesco || "Acudiente") + '):</b> ' + U.esc(acudiente.nombre) + " — " + U.esc(acudiente.tipoDocumento || "") + " " + U.esc(acudiente.numeroDocumento || "") + "</p>" : "") +
         '<div class="table-wrap"><table><thead><tr><th>Examen</th><th>CUPS</th><th>Valor</th></tr></thead><tbody>' +
         items.map(function (it) { return "<tr><td>" + U.esc(it.nombre) + "</td><td>" + U.esc(it.cups) + "</td><td>" + fmtMoneda(it.precio) + "</td></tr>"; }).join("") +
         "</tbody></table></div>" +
@@ -243,6 +251,8 @@
         var registro = S.facturacion.guardarFacturaGenerada(tenant.id, {
           numero: numero, numeroOrden: ordenCargada.numeroOrden, patientId: ordenCargada.patientId,
           pacienteNombre: pac ? U.nombreCompleto(pac) : "—", pacienteDocumento: pac ? (pac.tipoDocumento + " " + pac.numeroDocumento) : "",
+          facturadoANombre: acudiente ? acudiente.nombre : (pac ? U.nombreCompleto(pac) : "—"),
+          facturadoADocumento: acudiente ? ((acudiente.tipoDocumento || "") + " " + (acudiente.numeroDocumento || "")) : (pac ? (pac.tipoDocumento + " " + pac.numeroDocumento) : ""),
           items: items, subtotal: subtotal, iva: 0, total: subtotal,
           estado: "Borrador (no emitida ante la DIAN)", generadoPor: session.username
         });

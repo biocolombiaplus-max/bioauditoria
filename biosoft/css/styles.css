@@ -457,12 +457,19 @@ tbody tr:hover { background: var(--surface-2); }
 @media (max-width: 900px) { .kanban-board { grid-template-columns: repeat(4, minmax(200px, 1fr)); } }
 
 /* ---------------- Control de Calidad (Westgard) ---------------- */
-.qc-alerta-ok, .qc-alerta-aviso, .qc-alerta-rechazo {
+.qc-alerta-ok, .qc-alerta-aviso, .qc-alerta-rechazo, .qc-alerta-tendencia {
   padding: 10px 14px; border-radius: var(--radius-sm); font-size: 13px;
 }
 .qc-alerta-ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
 .qc-alerta-aviso { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
 .qc-alerta-rechazo { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+/* Rechazo disparado SOLO por una regla de tendencia (4-1s/10x): el valor
+   de HOY está dentro de lo esperado, pero el patrón de los últimos
+   resultados sí amerita revisar calibración/reactivo — un naranja propio,
+   distinto del rojo de un valor realmente disparado (1-3s/2-2s/R4s) y del
+   amarillo de un simple aviso, para no hacer pensar que el dato de hoy
+   está mal cuando el problema es la tendencia. */
+.qc-alerta-tendencia { background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; }
 .qc-resultado-row td { border-top: none !important; padding-top: 0 !important; }
 
 /* ---------------- Catálogo de exámenes (selector) ---------------- */
