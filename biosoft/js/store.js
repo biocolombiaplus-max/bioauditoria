@@ -891,6 +891,30 @@
     if (!firebaseDisponible()) return Promise.reject(errorFirebaseNoDisponible());
     return resultadosPublicosColl().doc((codigo || "").toUpperCase()).get().then(function (doc) { return doc.exists ? doc.data() : null; });
   }
+  function esperar(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+  // Verifica, con una lectura forzada AL SERVIDOR (nunca al caché —
+  // snap.metadata.hasPendingWrites es la única bandera que de verdad
+  // distingue "ya lo tiene el servidor" de "todavía solo lo tengo yo, en
+  // camino", incluso pidiendo "server" explícitamente), que un documento
+  // ya quedó publicado de verdad — reintentando varias veces antes de
+  // darse por vencido: un solo intento exige un viaje de ida y vuelta más
+  // a internet que el .set() de por sí, así que con señal débil fallaba
+  // seguido aunque el .set() sí hubiera llegado bien (caso real reportado:
+  // TODAS las órdenes de un día se quedaban "no enviadas" con solo una
+  // verificación).
+  function verificarPublicadoConReintentos(codUpper, intentosRestantes) {
+    return conLimiteDeTiempo(function () {
+      return resultadosPublicosColl().doc(codUpper).get({ source: "server" });
+    }, 15000).then(function (snap) {
+      var pendiente = snap && snap.metadata && snap.metadata.hasPendingWrites;
+      if (snap && snap.exists && !pendiente) return snap;
+      if (intentosRestantes > 0) return esperar(2500).then(function () { return verificarPublicadoConReintentos(codUpper, intentosRestantes - 1); });
+      throw new Error("La publicación no llegó al servidor (conexión inestable) — vuelve a intentarlo.");
+    }, function (err) {
+      if (intentosRestantes > 0) return esperar(2500).then(function () { return verificarPublicadoConReintentos(codUpper, intentosRestantes - 1); });
+      throw err;
+    });
+  }
   function resultadoPublicoSet(codigo, datos) {
     if (!firebaseDisponible()) return Promise.reject(errorFirebaseNoDisponible());
     var doc = Object.assign({}, datos, { actualizadoEn: nowISO() });
@@ -907,23 +931,11 @@
       // justo en el momento de escribir, el .set() puede "resolver" desde
       // el caché local del teléfono ANTES de que el dato realmente llegue
       // al servidor — caso real confirmado (la app avisó éxito, pero el
-      // código nunca apareció en Firestore). Se verifica con una lectura
-      // forzada AL SERVIDOR (nunca al caché) antes de dar esto por hecho;
-      // si no está, se rechaza para que quien llame lo reintente de verdad
-      // en vez de creer que ya quedó publicado.
-      return conLimiteDeTiempo(function () {
-        return resultadosPublicosColl().doc(codUpper).get({ source: "server" });
-      }, 15000);
-    }).then(function (snap) {
-      // Ni siquiera "server" alcanza solo: Firestore SIEMPRE mezcla la
-      // escritura local todavía no confirmada sobre lo que devuelve,
-      // incluso pidiendo explícitamente la fuente "server" — confirmado con
-      // un caso real donde esta misma verificación decía que sí existía y
-      // el documento jamás llegó al servidor. snap.metadata.hasPendingWrites
-      // es la única bandera que de verdad distingue "ya lo tiene el
-      // servidor" de "todavía solo lo tengo yo, en camino".
-      var pendiente = snap && snap.metadata && snap.metadata.hasPendingWrites;
-      if (!snap || !snap.exists || pendiente) throw new Error("La publicación no llegó al servidor (conexión inestable) — vuelve a intentarlo.");
+      // código nunca apareció en Firestore). Se verifica con hasta 3
+      // reintentos (ver verificarPublicadoConReintentos) antes de dar esto
+      // por hecho.
+      return verificarPublicadoConReintentos(codUpper, 3);
+    }).then(function () {
       return doc;
     });
   }
