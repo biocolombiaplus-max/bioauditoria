@@ -2979,7 +2979,7 @@
         var necesitaRecordatorioPrueba = estado === "en_prueba" || estado === "prueba_vencida";
         var diasPruebaTxt = estado === "en_prueba" ? " (" + BIO_PLANES.diasRestantes(t.fechaFinPrueba) + " día(s) restante(s))" : "";
         return "<tr><td><b>" + U.esc(t.nombre) + "</b><div class='text-muted' style='font-size:11px'>" + U.esc(C.documentoTributarioLabel(t.pais)) + " " + U.esc(t.nit || "—") + "</div></td><td>" + t.pais + "</td>" +
-          "<td>" + (plan ? U.esc(plan.nombre) : '<span class="text-muted">Sin asignar</span>') + "</td>" +
+          "<td>" + (t.planId === "personalizado" ? "👤 Personalizado" : plan ? U.esc(plan.nombre) : '<span class="text-muted">Sin asignar</span>') + "</td>" +
           "<td><span class='badge " + estadoInfo.badge + "'>" + estadoInfo.label + diasPruebaTxt + "</span>" +
           (necesitaRecordatorio ? ' <button class="btn btn-ghost btn-sm" data-recordar-pago="' + t.id + '" title="Recordar pago por WhatsApp">' + U.icon("send") + "</button>" : "") +
           (necesitaRecordatorioPrueba ? ' <button class="btn btn-ghost btn-sm" data-recordar-prueba="' + t.id + '" title="Recordar por WhatsApp que elija un plan">' + U.icon("send") + "</button>" : "") + "</td>" +
@@ -3007,7 +3007,7 @@
           '<div class="table-wrap"><table><thead><tr><th>Laboratorio</th><th>Plan</th><th>Usuarios Activos</th><th></th></tr></thead><tbody>' +
           tenantsSobreLimite.map(function (t) {
             var planT = BIO_PLANES.porId(t.planId);
-            return "<tr><td><b>" + U.esc(t.nombre) + "</b></td><td>" + (planT ? U.esc(planT.nombre) : '<span class="text-muted">Sin asignar</span>') + "</td>" +
+            return "<tr><td><b>" + U.esc(t.nombre) + "</b></td><td>" + (t.planId === "personalizado" ? "👤 Personalizado" : planT ? U.esc(planT.nombre) : '<span class="text-muted">Sin asignar</span>') + "</td>" +
               "<td><span class='badge badge-urgente'>" + (t._usuarios || 0) + " / " + t.maxUsuarios + "</span></td>" +
               "<td><button class='btn btn-primary btn-sm' data-resolver-limite='" + t.id + "'>⚠️ Resolver Ahora</button></td></tr>";
           }).join("") + "</tbody></table></div></div>"
@@ -3362,12 +3362,21 @@
         '<h3 class="modal-title">Plan de ' + U.esc(tenant.nombre) + '</h3>' +
         '<p class="text-muted" style="margin-top:0">Este límite controla cuántos usuarios puede crear el laboratorio desde su propio panel. Cámbialo cuando el cliente suba (o baje) de plan.</p>' +
         '<form id="plan-form">' +
-        F.sel("planId", "Plan Contratado", [""].concat(BIO_PLANES.PLANES.map(function (p) { return p.id; })).map(function (id) {
+        F.sel("planId", "Plan Contratado", [""].concat(BIO_PLANES.PLANES.map(function (p) { return p.id; })).concat(["personalizado"]).map(function (id) {
+          // "personalizado" es un plan a la medida, fuera de los 4 planes de
+          // lista (ver BIO_PLANES.PLANES en planes.js) — para cuando se
+          // negocia un número de usuarios distinto al de cualquier franja
+          // (ej. 7 usuarios, que no coincide ni con Equipo ni con Avanzado).
+          // No tiene precio de lista: el precio final se negocia aparte y
+          // se deja constancia en el contrato, no aquí.
+          if (id === "personalizado") {
+            return "<option value='personalizado' " + (tenant.planId === "personalizado" ? "selected" : "") + ">👤 Personalizado (número de usuarios negociado)</option>";
+          }
           var p = BIO_PLANES.porId(id);
           return "<option value='" + id + "' " + (id === (tenant.planId || "") ? "selected" : "") + ">" + (p ? p.nombre + " (" + p.usuarios + ")" : "— Sin asignar —") + "</option>";
         }).join("")) +
         '<div id="precio-plan-box" class="form-grid"></div>' +
-        '<div class="field"><label>Límite de usuarios (se ajusta solo según el plan, o edítalo manual)</label><input type="number" id="f_maxUsuarios" min="1" value="' + (tenant.maxUsuarios || "") + '"/></div>' +
+        '<div class="field"><label>Límite de usuarios (se ajusta solo según el plan, o edítalo manual — con "Personalizado" queda libre para escribir el número negociado)</label><input type="number" id="f_maxUsuarios" min="1" value="' + (tenant.maxUsuarios || "") + '"/></div>' +
         '<div class="field"><label class="flex gap-2" style="align-items:center;font-weight:400"><input type="checkbox" id="f_paginaWebAutorizada" ' + (tenant.paginaWebAutorizada ? "checked" : "") + ' style="width:auto"/> 🌐 Autorizar "Página Web" (función premium: sitio real + consulta de resultados)</label></div>' +
         '<p class="text-muted" style="margin:-4px 0 10px;font-size:12px">Sin esto marcado, el laboratorio ve la función en Configuración pero, al intentar activarla, le aparece la publicidad para contratarla — no la puede activar él mismo. Márcalo solo cuando ya la haya contratado.</p>' +
         '<fieldset><legend>Facturación y Fechas de Pago</legend><div class="form-grid">' +
@@ -3422,8 +3431,13 @@
       }
       renderInfoPlan();
       wrap.querySelector("#f_planId").addEventListener("change", function () {
-        var p = BIO_PLANES.porId(this.value);
-        wrap.querySelector("#f_maxUsuarios").value = p ? p.limiteUsuarios : "";
+        // "Personalizado" nunca pisa el límite de usuarios ya escrito — es
+        // justo el punto de este plan: el número lo define el superadmin a
+        // mano, no una franja fija (ver F.sel("planId"...) más arriba).
+        if (this.value !== "personalizado") {
+          var p = BIO_PLANES.porId(this.value);
+          wrap.querySelector("#f_maxUsuarios").value = p ? p.limiteUsuarios : "";
+        }
         renderInfoPlan();
       });
       wrap.querySelector("#plan-form").addEventListener("submit", function (e) {
