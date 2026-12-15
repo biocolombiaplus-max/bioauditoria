@@ -46,7 +46,7 @@
     var validadosHoy = 0;
     orders.forEach(function (o) { o.examenes.forEach(function (ex) { if (ex.estado === "validado" && ex.fechaValidacion && ex.fechaValidacion.slice(0, 10) === todayStr) validadosHoy++; }); });
 
-    var html = (tenant && tenant.multisede && session.rol === "admin" ? selectorSedeHtml(tenant) : "") + '<div class="kpi-grid">';
+    var html = (tenant && tenant.multisede && BIO_AUTH.puedeElegirVistaSede(session) ? selectorSedeHtml(tenant) : "") + '<div class="kpi-grid">';
     if (session.rol !== "bacteriologo") {
       html += kpi(patients.length, "Pacientes Registrados") + kpi(ordersToday.length, "Órdenes de Hoy");
     }
@@ -99,14 +99,16 @@
     });
   };
 
-  // Botón llamativo (solo para el Administrador, y solo si el laboratorio
-  // tiene Multisede activado) para "pararse" en una sede en particular:
-  // todas las pantallas que ya filtran por BIO_AUTH.filtrarPorSedeActual()
-  // (Órdenes, Resultados, Reportes, Hojas de Trabajo, este mismo Panel)
-  // quedan mostrando solo esa sede hasta que el Administrador vuelva a
-  // elegir "Todas las sedes" — una preferencia de este navegador/aparato
-  // (ver BIO_AUTH.sedeVistaAdmin), nunca una restricción permanente como la
-  // de un usuario con sede asignada.
+  // Botón llamativo (para el Administrador, y para cualquier usuario al que
+  // se le haya marcado "Permitir que vea todas las sedes" al editarlo — ver
+  // BIO_AUTH.puedeElegirVistaSede —, y solo si el laboratorio tiene
+  // Multisede activado) para "pararse" en una sede en particular: todas las
+  // pantallas que ya filtran por BIO_AUTH.filtrarPorSedeActual() (Órdenes,
+  // Resultados, Reportes, Hojas de Trabajo, este mismo Panel) quedan
+  // mostrando solo esa sede hasta que se vuelva a elegir "Todas las sedes"
+  // — una preferencia de este navegador/aparato (ver BIO_AUTH.sedeVistaAdmin),
+  // nunca una restricción permanente como la de un usuario con sede
+  // asignada sin este permiso.
   function selectorSedeHtml(tenant) {
     var sedes = C.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false; });
     if (!sedes.length) return "";

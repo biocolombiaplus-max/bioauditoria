@@ -67,6 +67,13 @@
       puedeGestionarRemisiones: !!user.puedeGestionarRemisiones,
       permisosExtra: user.permisosExtra || [],
       permisosRestringidos: user.permisosRestringidos || [],
+      // sedeId: la sede fija de este usuario (ver AISLAMIENTO POR SEDE más
+      // abajo). verTodasLasSedes: aunque tenga una sede fija asignada, el
+      // Administrador le dio permiso de además poder ver el consolidado de
+      // todas las sedes cuando lo necesite (ver sedeVistaAdmin más abajo,
+      // que pese al nombre ya no es solo para el rol admin).
+      sedeId: user.sedeId || "",
+      verTodasLasSedes: !!user.verTodasLasSedes,
       convenioId: user.convenioId || ""
     };
   }
@@ -176,6 +183,8 @@
           s.permisosExtra = usuarioActual.permisosExtra || [];
           s.permisosRestringidos = usuarioActual.permisosRestringidos || [];
           s.puedeGestionarRemisiones = !!usuarioActual.puedeGestionarRemisiones;
+          s.sedeId = usuarioActual.sedeId || "";
+          s.verTodasLasSedes = !!usuarioActual.verTodasLasSedes;
           s.rol = usuarioActual.rol || s.rol;
           sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));
         }
@@ -261,50 +270,59 @@
   // quedó una sede asignada (es la decisión de diseño original: "el
   // Administrador siempre ve todo"). Un usuario sin sede asignada
   // (sedeId vacío) también ve todo — así quedan, sin ningún cambio, todos
-  // los laboratorios que nunca activaron Multisede.
+  // los laboratorios que nunca activaron Multisede. Y si el Administrador
+  // marcó "Permitir que vea todas las sedes" al editarlo, tampoco queda
+  // encerrado en su sede fija: puede elegir ver el consolidado o pararse
+  // en una sede en particular, igual que el Administrador (ver
+  // puedeElegirVistaSede/sedeVistaAdmin más abajo).
   // -----------------------------------------------------------------------
   function sedeRestringida() {
     var s = getSession();
-    return !!(s && s.sedeId && s.rol !== "admin");
+    return !!(s && s.sedeId && s.rol !== "admin" && !s.verTodasLasSedes);
+  }
+  function puedeElegirVistaSede(s) {
+    return !!(s && (s.rol === "admin" || s.verTodasLasSedes));
   }
 
   // -----------------------------------------------------------------------
-  // VISTA DE SEDE DEL ADMINISTRADOR: el Administrador siempre ve TODO el
-  // laboratorio de forma permanente (ver sedeRestringida arriba) — pero en
-  // un laboratorio Multisede, puede elegir voluntariamente "pararse" en una
-  // sede en particular desde un selector en el Panel Principal, para
-  // trabajar sin que se mezclen los datos de las demás (igual que hacen los
-  // sistemas de laboratorios grandes con varias sucursales) y volver a
-  // "Todas las sedes" cuando quiera. A diferencia de sedeId (una asignación
-  // PERMANENTE del usuario, guardada en su perfil), esta es solo una
-  // PREFERENCIA DE VISTA de este navegador/dispositivo — se guarda en
-  // localStorage (no en Firestore) para no tocar el perfil del usuario ni
-  // afectar a otros administradores, y sigue ahí entre una sesión y la
-  // siguiente en el mismo aparato.
+  // VISTA DE SEDE: el Administrador siempre ve TODO el laboratorio de forma
+  // permanente (ver sedeRestringida arriba), y cualquier otro usuario al
+  // que se le haya marcado "Permitir que vea todas las sedes" tampoco queda
+  // encerrado en su sede fija — ambos pueden elegir voluntariamente
+  // "pararse" en una sede en particular desde un selector en el Panel
+  // Principal, para trabajar sin que se mezclen los datos de las demás
+  // (igual que hacen los sistemas de laboratorios grandes con varias
+  // sucursales) y volver a "Todas las sedes" cuando quieran. A diferencia
+  // de sedeId (una asignación PERMANENTE del usuario, guardada en su
+  // perfil), esta es solo una PREFERENCIA DE VISTA de este navegador/
+  // dispositivo — se guarda en localStorage (no en Firestore) para no
+  // tocar el perfil del usuario ni afectar a otras personas, y sigue ahí
+  // entre una sesión y la siguiente en el mismo aparato.
   function claveVistaSedeAdmin(s) {
     return "biosoft_vista_sede_" + s.tenantId + "_" + (s.userId || s.id || "");
   }
   function sedeVistaAdmin() {
     var s = getSession();
-    if (!s || s.rol !== "admin") return "";
+    if (!puedeElegirVistaSede(s)) return "";
     try { return localStorage.getItem(claveVistaSedeAdmin(s)) || ""; } catch (e) { return ""; }
   }
   function setSedeVistaAdmin(sedeId) {
     var s = getSession();
-    if (!s || s.rol !== "admin") return;
+    if (!puedeElegirVistaSede(s)) return;
     try { localStorage.setItem(claveVistaSedeAdmin(s), sedeId || ""); } catch (e) {}
   }
   // El id de sede "en uso" ahora mismo para filtrar u ocultar datos: la
-  // sede fija de un usuario restringido, o la vista que eligió el
-  // Administrador (si la hay), o "" si debe verse todo el laboratorio.
-  // Único punto de verdad que usan tanto filtrarPorSedeActual() como
-  // cualquier pantalla que necesite bloquear el acceso directo a un
-  // registro de otra sede (ver abrirOrden en views-orders.js).
+  // sede fija de un usuario restringido, o la vista que eligió quien puede
+  // elegir (Administrador, o un usuario con "ver todas las sedes"), o ""
+  // si debe verse todo el laboratorio. Único punto de verdad que usan
+  // tanto filtrarPorSedeActual() como cualquier pantalla que necesite
+  // bloquear el acceso directo a un registro de otra sede (ver abrirOrden
+  // en views-orders.js).
   function sedeEnUso() {
     var s = getSession();
     if (!s) return "";
     if (sedeRestringida()) return s.sedeId;
-    if (s.rol === "admin") return sedeVistaAdmin();
+    if (puedeElegirVistaSede(s)) return sedeVistaAdmin();
     return "";
   }
   /* Filtra un arreglo de registros con campo sedeId (órdenes, hojas de
@@ -331,6 +349,7 @@
     filtrarPorSedeActual: filtrarPorSedeActual,
     sedeEnUso: sedeEnUso,
     sedeVistaAdmin: sedeVistaAdmin,
-    setSedeVistaAdmin: setSedeVistaAdmin
+    setSedeVistaAdmin: setSedeVistaAdmin,
+    puedeElegirVistaSede: puedeElegirVistaSede
   };
 })(window);

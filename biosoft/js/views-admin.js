@@ -95,6 +95,7 @@
           return p ? ' <span class="badge badge-suspendido" title="Permiso quitado a este usuario">🚫 ' + U.esc(p.label) + "</span>" : "";
         }).join("") : "") +
         (tenant && tenant.multisede ? ' <span class="badge ' + (u.sedeId ? "badge-rutina" : "badge-suspendido") + '" title="Sede asignada">' + U.icon("building", "ic-sm") + " " + (u.sedeId ? U.esc(C.sedeNombre(tenant, u.sedeId)) : "Todas las sedes") + "</span>" : "") +
+        (tenant && tenant.multisede && u.sedeId && u.verTodasLasSedes ? ' <span class="badge badge-preliminar" title="Puede ver todas las sedes además de la suya">🔗 + todas las sedes</span>' : "") +
         "</td>" +
         "<td>" + (u.activo ? '<span class="badge badge-validado">Activo</span>' : '<span class="badge badge-pendiente">Inactivo</span>') + "</td>" +
         '<td><div class="flex gap-2"><button class="btn btn-ghost btn-sm" data-edit="' + u.id + '">' + U.icon("edit") + " Editar</button>" +
@@ -130,6 +131,7 @@
             }).join("")) +
             '<p class="text-muted" style="margin:-10px 0 10px;font-size:12px">Si le asignas una sede, este usuario solo verá y podrá trabajar los pacientes/órdenes de ESA sede.</p>'
             : "") +
+          '<div id="ver-todas-sedes-box"></div>' +
           '<div id="secciones-box" class="field"></div>' +
           '<div id="permisos-extra-box" class="field"></div>' +
           '<div id="permisos-restringidos-box" class="field"></div>' +
@@ -198,6 +200,24 @@
           }).join("") + "</div>" +
           '<p class="text-muted" style="margin:6px 0 0;font-size:12px">Marca solo lo que de verdad quieras ocultarle a este usuario — el resto de su acceso normal no se toca.</p>';
       }
+      // Excepción puntual al aislamiento por sede (ver BIO_AUTH.sedeRestringida
+      // en auth.js): un usuario con sede fija asignada arriba normalmente
+      // SOLO ve/trabaja los pacientes y órdenes de ESA sede. Marcando esto,
+      // el laboratorio le da además la opción de ver el consolidado de
+      // todas las sedes cuando lo necesite (o pararse en cualquier otra),
+      // igual que el Administrador — útil, por ejemplo, para un coordinador
+      // que trabaja fijo en una sede pero debe poder revisar las demás.
+      function renderVerTodasSedes() {
+        var box = wrap.querySelector("#ver-todas-sedes-box");
+        if (!box) return;
+        var rol = wrap.querySelector("#f_rol").value;
+        var selSede = wrap.querySelector("#f_sedeId");
+        var sedeId = selSede ? selSede.value : "";
+        if (!tenant || !tenant.multisede || rol === "admin" || !sedeId) { box.innerHTML = ""; return; }
+        var checked = !!user.verTodasLasSedes;
+        box.innerHTML = '<div class="checkbox-row" style="margin-top:-8px"><input type="checkbox" id="f_verTodasLasSedes" ' + (checked ? "checked" : "") + '/><label style="margin:0" for="f_verTodasLasSedes">🔗 Permitir que este usuario vea todas las sedes cuando lo necesite</label></div>' +
+          '<p class="text-muted" style="margin:4px 0 14px;font-size:12px">Con esto marcado, podrá elegir en el Panel Principal entre ver solo su sede o el consolidado de todas — igual que el Administrador. Sin marcar, queda encerrado solo en la sede asignada arriba, sin excepción.</p>';
+      }
       // Un usuario "aliado" no es personal del laboratorio: es el acceso de
       // solo consulta que se le entrega a una empresa/convenio (ver
       // "🤝 Convenios" en Cotizaciones) para que vea SOLO los resultados
@@ -255,10 +275,13 @@
           reader.readAsDataURL(file);
         });
       }
-      wrap.querySelector("#f_rol").addEventListener("change", function () { renderSecciones(); renderPermisosExtra(); renderPermisosRestringidos(); renderConvenioAliado(); renderFirma(); });
+      wrap.querySelector("#f_rol").addEventListener("change", function () { renderSecciones(); renderPermisosExtra(); renderPermisosRestringidos(); renderVerTodasSedes(); renderConvenioAliado(); renderFirma(); });
+      var selSedeForm = wrap.querySelector("#f_sedeId");
+      if (selSedeForm) selSedeForm.addEventListener("change", renderVerTodasSedes);
       renderSecciones();
       renderPermisosExtra();
       renderPermisosRestringidos();
+      renderVerTodasSedes();
       renderConvenioAliado();
       renderFirma();
 
@@ -269,10 +292,12 @@
         var secciones = Array.prototype.slice.call(wrap.querySelectorAll("[data-sec]:checked")).map(function (c) { return c.dataset.sec; });
         var chkRemisiones = wrap.querySelector("#f_puedeGestionarRemisiones");
         var selSede = wrap.querySelector("#f_sedeId");
+        var chkVerTodasSedes = wrap.querySelector("#f_verTodasLasSedes");
         var data = {
           nombre: g("nombre"), numeroDocumento: g("numeroDocumento"), correoContacto: g("correoContacto"), telefonoContacto: U.leerTelefonoCompuesto(wrap, "telefonoContacto"),
           username: g("username"), rol: g("rol"), secciones: secciones, tenantId: session.tenantId, activo: true,
-          puedeGestionarRemisiones: false, sedeId: selSede ? selSede.value : ""
+          puedeGestionarRemisiones: false, sedeId: selSede ? selSede.value : "",
+          verTodasLasSedes: !!(chkVerTodasSedes && chkVerTodasSedes.checked)
         };
         if (data.rol === "bacteriologo" && chkRemisiones) data.puedeGestionarRemisiones = chkRemisiones.checked;
         if (BIO_ROUTER.permisosBaseRestringiblesParaRol(data.rol).length) {
