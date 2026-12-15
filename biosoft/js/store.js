@@ -3337,7 +3337,14 @@
     var db = loadDB();
     return (db.cajaTurnos || []).filter(function (t) { return t.id === turnoId; })[0] || null;
   }
-  function abrirTurnoCaja(tenantId, sedeId, usuario, usuarioId, baseInicial) {
+  // baseInicialPorMoneda ({codigo: monto}, opcional): desglose de la base
+  // inicial declarada en cada moneda, cuando el laboratorio usa la Súper
+  // Caja con más de una moneda (ver abrirModalApertura en views-caja.js) —
+  // típico en Venezuela, donde el cajero puede empezar el turno con cambio
+  // en varias monedas a la vez. "baseInicial" se sigue guardando como
+  // siempre: el TOTAL ya convertido a la moneda base del laboratorio, para
+  // que el resto de los cálculos (esperado, KPIs) no tengan que cambiar.
+  function abrirTurnoCaja(tenantId, sedeId, usuario, usuarioId, baseInicial, baseInicialPorMoneda) {
     var db = loadDB();
     db.cajaTurnos = db.cajaTurnos || [];
     var yaAbierto = db.cajaTurnos.filter(function (t) {
@@ -3346,7 +3353,8 @@
     if (yaAbierto) return { error: "Ya hay una caja abierta" + (yaAbierto.abiertoPor ? " por " + yaAbierto.abiertoPor : "") + " desde " + new Date(yaAbierto.fechaApertura).toLocaleString("es-CO") + " — ciérrala antes de abrir una nueva." };
     var turno = {
       id: uid("caja"), tenantId: tenantId, sedeId: sedeId || "", estado: "abierta",
-      baseInicial: baseInicial || 0, abiertoPor: usuario || "", abiertoPorUserId: usuarioId || "", fechaApertura: nowISO(),
+      baseInicial: baseInicial || 0, baseInicialPorMoneda: baseInicialPorMoneda || null,
+      abiertoPor: usuario || "", abiertoPorUserId: usuarioId || "", fechaApertura: nowISO(),
       movimientos: [],
       cerradoPor: "", cerradoPorUserId: "", fechaCierre: "", montoContado: null, montoEsperadoEfectivo: null, diferencia: null,
       desglosePorMetodoPago: null, desglosePorMoneda: null, observacionesCierre: ""
