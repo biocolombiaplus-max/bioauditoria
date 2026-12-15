@@ -2131,9 +2131,17 @@
           F.inp("telefonos", "Teléfonos", tenant.telefonos) +
           F.inp("email", "Correo del Laboratorio (aparece en reportes y documentos)", tenant.email) +
           F.inp("sitioWeb", "Sitio Web", tenant.sitioWeb) +
-          F.inp("resolucionHabilitacion", "Resolución de Habilitación", tenant.resolucionHabilitacion) +
-          F.inp("codigoREPS", "Código REPS / Registro Sanitario", tenant.codigoREPS) +
-          F.sel("nivel", "Nivel de Complejidad", [1, 2].map(function (n) { return '<option value="' + n + '" ' + (n === tenant.nivel ? "selected" : "") + ">Nivel " + n + "</option>"; }).join("")) +
+          // Resolución de Habilitación / Código REPS / Nivel de Complejidad
+          // son conceptos regulatorios EXCLUSIVOS de Colombia (Resolución
+          // 3100 y el sistema REPS del Ministerio de Salud) — no existen
+          // como tales en Venezuela ni Ecuador, así que ahí solo
+          // confundían al laboratorio pidiéndole datos que no tiene ni
+          // necesita.
+          (tenant.pais === "CO"
+            ? F.inp("resolucionHabilitacion", "Resolución de Habilitación", tenant.resolucionHabilitacion) +
+              F.inp("codigoREPS", "Código REPS / Registro Sanitario", tenant.codigoREPS) +
+              F.sel("nivel", "Nivel de Complejidad", [1, 2].map(function (n) { return '<option value="' + n + '" ' + (n === tenant.nivel ? "selected" : "") + ">Nivel " + n + "</option>"; }).join(""))
+            : "") +
           F.inp("bactNombre", "Bacteriólogo(a) Responsable", tenant.bacteriologoResponsable ? tenant.bacteriologoResponsable.nombre : "") +
           F.inp("bactRegistro", "Registro Profesional", tenant.bacteriologoResponsable ? tenant.bacteriologoResponsable.registro : "") +
         "</div>" +
@@ -2565,10 +2573,16 @@
 
     document.getElementById("cfg-form").addEventListener("submit", function (e) {
       e.preventDefault();
-      var g = function (id) { return document.getElementById("f_" + id).value.trim(); };
+      var g = function (id) { var el = document.getElementById("f_" + id); return el ? el.value.trim() : ""; };
       tenant.nombre = g("nombre"); tenant.slogan = g("slogan"); tenant.nit = C.normalizarDocumentoTributario(g("nit"), g("pais")); tenant.pais = g("pais"); tenant.direccion = g("direccion");
       tenant.telefonos = g("telefonos"); tenant.email = g("email"); tenant.sitioWeb = g("sitioWeb");
-      tenant.resolucionHabilitacion = g("resolucionHabilitacion"); tenant.codigoREPS = g("codigoREPS"); tenant.nivel = parseInt(g("nivel"), 10);
+      // Fuera de Colombia estos 3 campos no existen en el formulario (ver
+      // arriba) — se dejan tal cual estaban guardados en vez de borrarlos,
+      // por si el laboratorio cambia de país de vuelta a Colombia más
+      // adelante.
+      if (tenant.pais === "CO") {
+        tenant.resolucionHabilitacion = g("resolucionHabilitacion"); tenant.codigoREPS = g("codigoREPS"); tenant.nivel = parseInt(g("nivel"), 10);
+      }
       tenant.bacteriologoResponsable = { nombre: g("bactNombre"), registro: g("bactRegistro") };
       tenant.ingresoNombrePaciente = document.getElementById("f_ingresoNombrePaciente").value;
       tenant.mostrarPrecioOrden = document.getElementById("f_mostrarPrecioOrden").checked;

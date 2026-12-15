@@ -437,6 +437,14 @@
       var modoRemision = !!ex.remitido;
       var pdfPendienteDataUrl = "";
       var pdfPendienteNombre = "";
+      // PDF propio del equipo (ver "Adjuntar PDF del equipo" más abajo,
+      // renderCapturaNormal) — para un examen que SÍ se procesa en este
+      // laboratorio pero cuyo equipo ya genera su propio PDF (ej. cultivo/
+      // antibiograma, prueba molecular) y el laboratorio quiere dejarlo
+      // anexado como respaldo, sin que eso lo marque como "remitido" a un
+      // laboratorio externo (que es un concepto distinto, ver más arriba).
+      var pdfAnexoPendienteDataUrl = "";
+      var pdfAnexoPendienteNombre = "";
 
       var valuesMap = {};
       (ex.valores || []).forEach(function (v) { valuesMap[v.codigo] = v.valor; });
@@ -1031,6 +1039,17 @@
           (rowsHtml ? '<div class="table-wrap"><table><thead><tr><th>Parámetro</th><th class="th-resultado">✏️ Resultado</th><th>Unidad</th><th>Valor de referencia</th><th>Interpretación</th></tr></thead><tbody>' + rowsHtml + "</tbody></table></div>" : "") +
           parametrosPanel.map(panelBoxHtml).join("") +
           '<div class="field" style="margin-top:12px"><label>Observaciones del examen</label><textarea data-obs ' + (!editable ? "disabled" : "") + ">" + U.esc(ex.observaciones || "") + "</textarea></div>" +
+          // Para un laboratorio que SÍ procesa este examen con su propio
+          // equipo, pero ese equipo ya genera su propio PDF (cultivo/
+          // antibiograma, prueba molecular, etc.) — se anexa como respaldo
+          // del resultado sin marcar el examen como remitido a un
+          // laboratorio externo (eso es un concepto aparte, ver el
+          // checkbox de arriba).
+          '<div class="field" style="margin-top:4px"><label>PDF del equipo (opcional) — se anexa al informe como respaldo</label>' +
+          (editable ? '<input type="file" id="f-pdfanexo" accept="application/pdf"/>' : "") +
+          '<div id="pdfanexo-preview" class="text-muted" style="font-size:12px;margin-top:4px">' + (ex.pdfAnexoNombre ? "Archivo actual: " + U.esc(ex.pdfAnexoNombre) : "Sin archivo adjunto") + "</div>" +
+          (editable ? '<div class="field" style="margin:6px 0 0;max-width:280px"><label style="font-size:12px">Recortar encabezado del PDF (mm desde arriba, opcional)</label><input type="number" id="f-pdfanexo-recorte" min="0" step="1" value="' + (ex.pdfAnexoRecorteMm || 0) + '"/></div>' : "") +
+          '<div class="flex gap-2 wrap" style="margin-top:6px" id="pdfanexo-verbtn-wrap"></div></div>' +
           '<div class="flex gap-2 wrap" style="margin-top:10px">' +
           (editable ? '<button class="btn btn-outline btn-sm" data-action="borrador">Guardar borrador</button>' : "") +
           (editable ? '<button class="btn btn-outline btn-sm" data-action="preliminar">Guardar como preliminar</button>' : "") +
@@ -1039,6 +1058,46 @@
 
         var chk = card.querySelector("#chk-remitido");
         if (chk) chk.addEventListener("change", function () { if (chk.checked) { modoRemision = true; renderFormularioRemision(); } });
+
+        function actualizarBotonVerAnexo() {
+          var wrapAnexo = card.querySelector("#pdfanexo-verbtn-wrap");
+          if (!wrapAnexo) return;
+          var pdfActualAnexo = pdfAnexoPendienteDataUrl || ex.pdfAnexoDataUrl;
+          wrapAnexo.innerHTML = pdfActualAnexo ? '<button type="button" class="btn btn-outline btn-sm" data-action="ver-pdfanexo">' + U.icon("file") + " Ver archivo original</button>" +
+            (editable ? '<button type="button" class="btn btn-ghost btn-sm text-danger" data-action="quitar-pdfanexo">' + U.icon("trash") + " Quitar</button>" : "") : "";
+          var bvAnexo = wrapAnexo.querySelector('[data-action="ver-pdfanexo"]');
+          if (bvAnexo) bvAnexo.addEventListener("click", function () { U.openDataUrlInNewTab(pdfActualAnexo); });
+          var bqAnexo = wrapAnexo.querySelector('[data-action="quitar-pdfanexo"]');
+          if (bqAnexo) bqAnexo.addEventListener("click", function () {
+            pdfAnexoPendienteDataUrl = ""; pdfAnexoPendienteNombre = "";
+            ex.pdfAnexoDataUrl = ""; ex.pdfAnexoNombre = ""; ex.pdfAnexoRecorteMm = 0;
+            card.querySelector("#pdfanexo-preview").textContent = "Sin archivo adjunto";
+            actualizarBotonVerAnexo();
+          });
+        }
+        actualizarBotonVerAnexo();
+        var fPdfAnexo = card.querySelector("#f-pdfanexo");
+        if (fPdfAnexo) fPdfAnexo.addEventListener("change", function (e) {
+          var file = e.target.files[0];
+          if (!file) return;
+          var reader = new FileReader();
+          reader.onload = function (ev) {
+            pdfAnexoPendienteDataUrl = ev.target.result;
+            pdfAnexoPendienteNombre = file.name;
+            card.querySelector("#pdfanexo-preview").textContent = "Archivo seleccionado: " + file.name;
+            actualizarBotonVerAnexo();
+          };
+          reader.readAsDataURL(file);
+        });
+        // Toma lo que haya quedado listo para guardar (un archivo nuevo
+        // elegido en esta misma pantalla, o lo que ya tenía la orden) y el
+        // recorte elegido — se llama desde los 3 botones de guardado
+        // (borrador/preliminar/validar), igual que collectValues().
+        function guardarPdfAnexoDesdeForm() {
+          if (pdfAnexoPendienteDataUrl) { ex.pdfAnexoDataUrl = pdfAnexoPendienteDataUrl; ex.pdfAnexoNombre = pdfAnexoPendienteNombre; }
+          var elRecorte = card.querySelector("#f-pdfanexo-recorte");
+          if (elRecorte) { var r = parseFloat(elRecorte.value); ex.pdfAnexoRecorteMm = isNaN(r) ? 0 : Math.max(0, r); }
+        }
 
         card.querySelectorAll("[data-param]").forEach(function (inputEl) {
           inputEl.addEventListener("input", function () {
@@ -1117,6 +1176,7 @@
         if (btnBorrador) btnBorrador.addEventListener("click", function () {
           ex.valores = collectValues();
           ex.observaciones = card.querySelector("[data-obs]").value;
+          guardarPdfAnexoDesdeForm();
           ex.estado = "en_proceso";
           ex.ingresadoPor = session.username; ex.fechaIngreso = S.nowISO();
           S.recalcEstadoGeneral(order); S.saveOrder(order);
@@ -1138,7 +1198,7 @@
           var vals = collectValues();
           var faltantes = camposFaltantes(vals);
           if (faltantes.length) { resaltarFaltantes(faltantes); U.toast(mensajeFaltantes(faltantes), "warning"); }
-          ex.valores = vals; ex.observaciones = card.querySelector("[data-obs]").value; ex.estado = "preliminar";
+          ex.valores = vals; ex.observaciones = card.querySelector("[data-obs]").value; guardarPdfAnexoDesdeForm(); ex.estado = "preliminar";
           ex.ingresadoPor = session.username; ex.fechaIngreso = S.nowISO();
           S.recalcEstadoGeneral(order); S.saveOrder(order);
           S.addAudit(session.tenantId, session.nombre, session.rol, "SAVE_PRELIMINARY", "resultado", order.id + ":" + ex.examId, "Marcó como preliminar " + exCat.nombre + " (Orden " + order.numeroOrden + ").");
@@ -1153,6 +1213,7 @@
           if (faltantes.length) { resaltarFaltantes(faltantes); U.toast(mensajeFaltantes(faltantes), "warning"); }
           confirmValidation(function () {
             ex.valores = vals; ex.observaciones = card.querySelector("[data-obs]").value;
+            guardarPdfAnexoDesdeForm();
             ex.estado = "validado"; ex.validadoPor = session.nombre; ex.validadoPorUserId = session.userId; ex.fechaValidacion = S.nowISO();
             if (!ex.ingresadoPor) { ex.ingresadoPor = session.username; ex.fechaIngreso = S.nowISO(); }
             S.recalcEstadoGeneral(order); S.saveOrder(order);

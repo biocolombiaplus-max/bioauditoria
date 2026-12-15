@@ -2367,13 +2367,27 @@
      camino, elegir manualmente una banda sin etiqueta no tenía ningún
      efecto: la búsqueda por texto fallaba en silencio (porque comparaba
      contra un etiqueta vacío) y siempre se volvía a la banda por defecto. */
-  function bandaPorEtiqueta(bandas, etiqueta) {
+  function bandaPorEtiqueta(bandas, etiqueta, paciente) {
     if (!bandas || !etiqueta) return null;
     if (etiqueta.charAt(0) === "#") {
       var idx = parseInt(etiqueta.slice(1), 10);
       return isNaN(idx) ? null : (bandas[idx] || null);
     }
-    return bandas.filter(function (b) { return b.etiqueta && b.etiqueta === etiqueta; })[0] || null;
+    var conEtiqueta = bandas.filter(function (b) { return b.etiqueta && b.etiqueta === etiqueta; });
+    if (conEtiqueta.length <= 1) return conEtiqueta[0] || null;
+    // Dos o más bandas pueden compartir la MISMA etiqueta a propósito (ej.
+    // "ADULTOS" separado en Femenino/Masculino con rangos distintos, como
+    // en las fases del ciclo menstrual que sí necesitan elegirse a mano
+    // entre varias "ambos") — antes esto tomaba siempre la PRIMERA definida
+    // sin mirar el sexo/edad real del paciente, así que un paciente
+    // guardado una vez quedaba "pegado" para siempre a esa primera banda
+    // en vez de la que de verdad le corresponde (bug real: un paciente
+    // masculino mostrando el rango de la banda "ADULTOS" femenina). Aquí sí
+    // se filtra por sexo/edad entre las que comparten etiqueta, y solo si
+    // ninguna calza (ej. las fases del ciclo, todas "ambos") se usa la
+    // primera como siempre.
+    var queTambienCalzan = paciente ? candidatosBanda(conEtiqueta, paciente) : [];
+    return queTambienCalzan[0] || conEtiqueta[0];
   }
   /* A partir de los valores ya guardados de un examen, arma el mapa
      {codigo: etiqueta} de las categorías (bandas) que se eligieron
@@ -2396,7 +2410,7 @@
   function parametroParaPaciente(examId, param, tenant, paciente, categoriaElegida) {
     var bandas = getBandas(tenant, examId, param.codigo);
     if (!bandas.length) return param;
-    var banda = categoriaElegida ? bandaPorEtiqueta(bandas, categoriaElegida) : null;
+    var banda = categoriaElegida ? bandaPorEtiqueta(bandas, categoriaElegida, paciente) : null;
     if (!banda) banda = seleccionarBanda(bandas, paciente);
     if (!banda) return param;
     // Si el parámetro también tiene "Rangos de Interpretación" (tramos con
@@ -2408,9 +2422,16 @@
     // (bug real reportado). El min/max de la banda sí se sigue aplicando,
     // como respaldo para cuando el resultado no cae en ningún tramo.
     var tieneRangos = param.rangosInterpretacion && param.rangosInterpretacion.length;
+    // Cuando la banda es específica de un sexo, se aclara "(M)"/"(F)" junto
+    // a la etiqueta en el texto impreso — ej. "ADULTOS (M): 4.3 - 5.8" en
+    // vez de solo "ADULTOS: 4.3 - 5.8", que es ambiguo cuando el laboratorio
+    // configuró una banda "ADULTOS" distinta por cada sexo (como hacen los
+    // informes de los laboratorios de referencia grandes, y para que nunca
+    // quede duda de cuál de las dos se está mostrando).
+    var sufijoGenero = banda.genero && banda.genero !== "ambos" ? " (" + (banda.genero === "Masculino" ? "M" : "F") + ")" : "";
     return Object.assign({}, param, {
       min: banda.min, max: banda.max,
-      refText: tieneRangos ? param.refText : (banda.refText || ((banda.etiqueta ? banda.etiqueta + ": " : "") + banda.min + " - " + banda.max + " " + (param.unidad || ""))),
+      refText: tieneRangos ? param.refText : (banda.refText || ((banda.etiqueta ? banda.etiqueta + sufijoGenero + ": " : "") + banda.min + " - " + banda.max + " " + (param.unidad || ""))),
       bandaEtiqueta: banda.etiqueta || ("#" + bandas.indexOf(banda))
     });
   }

@@ -1222,6 +1222,10 @@
             // más arriba): el nombre del examen va en negrita en la columna
             // "Parámetro" ya que aquí hace las veces de fila-título.
             if (data.column.index === 0 && meta.nombreDestacado) data.cell.styles.fontStyle = "bold";
+            // Examen de un solo parámetro CON método: dejar espacio de
+            // sobra en la celda del nombre para la línea pequeña del
+            // método que dibuja didDrawCell más abajo.
+            if (data.column.index === 0 && meta.metodo) { data.cell.styles.minCellHeight = 24; data.cell.styles.valign = "top"; }
             if (colInterpretacion !== -1 && data.column.index === colInterpretacion && meta.anormal) {
               data.cell.styles.textColor = [214, 69, 69]; data.cell.styles.fontStyle = "bold";
             }
@@ -1237,6 +1241,20 @@
             if (colValorReferencia !== -1 && data.column.index === colValorReferencia && estiloDiscreto) {
               data.cell.styles.textColor = [0, 0, 0]; data.cell.styles.fontStyle = "normal";
             }
+          },
+          // Dibuja el método en letra pequeña y gris, justo debajo del
+          // nombre del examen, DENTRO de la misma celda (fila-título de un
+          // examen con varios parámetros, o la celda "Parámetro" de uno
+          // colapsado a un solo renglón) — nunca como una fila propia con
+          // su propia línea divisoria, para que se vea como lo hacen los
+          // informes de los laboratorios de referencia grandes.
+          didDrawCell: function (data) {
+            if (data.section !== "body" || data.column.index !== 0) return;
+            var meta = filaMeta[data.row.index];
+            if (!meta || !meta.metodo) return;
+            doc.setFont(fontFam, "italic"); doc.setFontSize(Math.max(6, tamanoBase - 1.5));
+            doc.setTextColor(estiloDiscreto ? 0 : 150, estiloDiscreto ? 0 : 150, estiloDiscreto ? 0 : 150);
+            doc.text("Método: " + meta.metodo, data.cell.x + data.cell.padding("left"), data.cell.y + data.cell.height - 5);
           }
         });
         y = doc.lastAutoTable.finalY + 10;
@@ -1258,12 +1276,15 @@
           yEstimado += necesita;
         }
         if (!colapsar) {
-          body.push([{ content: g.nombre, colSpan: numColumnasTabla, styles: { fillColor: [246, 247, 249], textColor: estiloDiscreto ? [0, 0, 0] : [50, 50, 50], fontStyle: "bold", fontSize: tamanoBase + 0.5 } }]);
-          filaMeta.push({ tipo: "titulo" });
-        }
-        if (g.metodo) {
-          body.push([{ content: "Método: " + g.metodo, colSpan: numColumnasTabla, styles: { fontStyle: "italic", textColor: estiloDiscreto ? [0, 0, 0] : [140, 140, 140], fontSize: tamanoBase - 1.2 } }]);
-          filaMeta.push({ tipo: "metodo" });
+          // El método (si lo tiene) ya NO sale en su propia fila aparte
+          // (con su propio renglón/línea divisoria) — se dibuja pequeño,
+          // debajo del nombre, DENTRO de esta misma celda (ver
+          // didDrawCell más abajo), como lo hacen los informes de los
+          // laboratorios de referencia grandes. minCellHeight le deja
+          // espacio de sobra a esa segunda línea sin agrandar la fila de
+          // más cuando no hace falta.
+          body.push([{ content: g.nombre, colSpan: numColumnasTabla, styles: { fillColor: [246, 247, 249], textColor: estiloDiscreto ? [0, 0, 0] : [50, 50, 50], fontStyle: "bold", fontSize: tamanoBase + 0.5, minCellHeight: g.metodo ? 24 : undefined, valign: g.metodo ? "top" : undefined } }]);
+          filaMeta.push({ tipo: "titulo", metodo: g.metodo || "" });
         }
         g.filas.forEach(function (f) {
           var fila = f.fila;
@@ -1273,7 +1294,7 @@
             fila[0] = g.nombre + sufijoCalculado;
           }
           body.push(fila);
-          filaMeta.push({ tipo: "dato", anormal: f.anormal, nombreDestacado: colapsar });
+          filaMeta.push({ tipo: "dato", anormal: f.anormal, nombreDestacado: colapsar, metodo: colapsar ? (g.metodo || "") : "" });
         });
       });
       volcarTablaSeccion();
@@ -1556,18 +1577,32 @@
       dibujarPiePagina(numPagina, totalPaginas);
     }
 
+    // Un examen que SÍ se procesó en este mismo laboratorio (nunca se
+    // remitió) puede igual traer un PDF propio del equipo que lo generó
+    // (ej. un cultivo/antibiograma, una prueba molecular) que el
+    // laboratorio quiere dejar anexado como respaldo del resultado — ver
+    // "Adjuntar PDF del equipo" en views-results.js. Se fusiona con el
+    // MISMO mecanismo que un resultado remitido (misma función de
+    // recorte/portada más abajo), solo que nunca reemplaza la tabla de
+    // parámetros normal (el examen sigue en "procesados") y el texto dice
+    // "anexo", no "remitido a otro laboratorio".
+    var anexados = examsToShow.filter(function (ex) { return ex.estado !== "remitido" && ex.pdfAnexoDataUrl; });
+    var paraFusionar = referidos.concat(anexados);
+
     var coverBytes = new Uint8Array(doc.output("arraybuffer"));
-    if (!referidos.length) return coverBytes;
+    if (!paraFusionar.length) return coverBytes;
 
     try {
       var PDFDocument = window.PDFLib.PDFDocument;
       var finalDoc = await PDFDocument.load(coverBytes);
-      for (var i = 0; i < referidos.length; i++) {
-        var refEx = referidos[i];
-        if (!refEx.pdfRemitidoDataUrl) continue;
-        var donorBytes = dataUrlToUint8Array(refEx.pdfRemitidoDataUrl);
+      for (var i = 0; i < paraFusionar.length; i++) {
+        var refEx = paraFusionar[i];
+        var esRemitido = refEx.estado === "remitido";
+        var pdfFusionDataUrl = esRemitido ? refEx.pdfRemitidoDataUrl : refEx.pdfAnexoDataUrl;
+        if (!pdfFusionDataUrl) continue;
+        var donorBytes = dataUrlToUint8Array(pdfFusionDataUrl);
         var donor = await PDFDocument.load(donorBytes);
-        var recorteMm = refEx.pdfRemitidoRecorteMm || 0;
+        var recorteMm = (esRemitido ? refEx.pdfRemitidoRecorteMm : refEx.pdfAnexoRecorteMm) || 0;
         if (!recorteMm) {
           // Sin recorte: se anexa el PDF del laboratorio de referencia
           // COMPLETO y tal cual, con su propio logo y membrete — así se
@@ -1583,16 +1618,16 @@
             var portadaDoc = new jsPDFCtor({ unit: "pt", format: "letter" });
             var yPortada = await dibujarMembrete(portadaDoc, tenant, margin);
             portadaDoc.setFont(fontFam, "bold"); portadaDoc.setFontSize(11); portadaDoc.setTextColor(rgb[0], rgb[1], rgb[2]);
-            portadaDoc.text("ANEXO — RESULTADO REMITIDO", margin, yPortada);
+            portadaDoc.text(esRemitido ? "ANEXO — RESULTADO REMITIDO" : "ANEXO — INFORME DEL EQUIPO", margin, yPortada);
             yPortada += 16;
             portadaDoc.setFont(fontFam, "bold"); portadaDoc.setFontSize(10); portadaDoc.setTextColor(20, 20, 20);
             portadaDoc.text(exCatAnexo ? exCatAnexo.nombre : refEx.examId, margin, yPortada);
             yPortada += 14;
             portadaDoc.setFont(fontFam, "normal"); portadaDoc.setFontSize(9); portadaDoc.setTextColor(90, 90, 90);
-            portadaDoc.text("Procesado y emitido originalmente por: " + (refEx.laboratorioRemision || "—"), margin, yPortada, { maxWidth: pageW - margin * 2 });
+            portadaDoc.text(esRemitido ? "Procesado y emitido originalmente por: " + (refEx.laboratorioRemision || "—") : "Informe generado directamente por el equipo de este laboratorio, anexado como respaldo del resultado.", margin, yPortada, { maxWidth: pageW - margin * 2 });
             yPortada += 14;
             portadaDoc.setFont(fontFam, "italic"); portadaDoc.setFontSize(8.5); portadaDoc.setTextColor(110, 110, 110);
-            portadaDoc.text("A continuación, el informe original completo de ese laboratorio, con su propio membrete, resultados y firma.", margin, yPortada, { maxWidth: pageW - margin * 2 });
+            portadaDoc.text(esRemitido ? "A continuación, el informe original completo de ese laboratorio, con su propio membrete, resultados y firma." : "A continuación, el informe original completo generado por el equipo.", margin, yPortada, { maxWidth: pageW - margin * 2 });
             var portadaBytes = new Uint8Array(portadaDoc.output("arraybuffer"));
             var portadaDonor = await PDFDocument.load(portadaBytes);
             var portadaPages = await finalDoc.copyPages(portadaDonor, [0]);
@@ -1622,10 +1657,10 @@
           var headerDoc = new jsPDFCtor({ unit: "pt", format: "letter" });
           var yHeader = await dibujarMembrete(headerDoc, tenant, margin);
           headerDoc.setFont(fontFam, "bold"); headerDoc.setFontSize(9.5); headerDoc.setTextColor(rgb[0], rgb[1], rgb[2]);
-          headerDoc.text("RESULTADO REMITIDO — " + (exCatRef ? exCatRef.nombre : ""), margin, yHeader);
+          headerDoc.text((esRemitido ? "RESULTADO REMITIDO — " : "ANEXO DEL EQUIPO — ") + (exCatRef ? exCatRef.nombre : ""), margin, yHeader);
           yHeader += 12;
           headerDoc.setFont(fontFam, "italic"); headerDoc.setFontSize(8); headerDoc.setTextColor(110, 110, 110);
-          headerDoc.text("Procesado por laboratorio de referencia: " + (refEx.laboratorioRemision || "—") + " — documento original disponible como respaldo interno.", margin, yHeader, { maxWidth: pageW - margin * 2 });
+          headerDoc.text(esRemitido ? "Procesado por laboratorio de referencia: " + (refEx.laboratorioRemision || "—") + " — documento original disponible como respaldo interno." : "Informe generado por el equipo del laboratorio — documento original disponible como respaldo interno.", margin, yHeader, { maxWidth: pageW - margin * 2 });
           yHeader += 16;
           var headerBytes = new Uint8Array(headerDoc.output("arraybuffer"));
           var headerDonor = await PDFDocument.load(headerBytes);

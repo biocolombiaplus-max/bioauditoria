@@ -135,7 +135,7 @@
 
     function abrirFormInsumo(insumo) {
       var isEdit = !!insumo;
-      insumo = insumo || { nombre: "", categoria: "Reactivo", unidadMedida: "", stockMinimo: 0, costoUnitario: 0, proveedor: "", lote: "", fechaVencimiento: "" };
+      insumo = insumo || { nombre: "", categoria: "Reactivo", unidadMedida: "", stockMinimo: 0, costoUnitario: 0, proveedor: "", lote: "", fechaVencimiento: "", registroInvima: "" };
       var wrap = U.openModal(
         '<h3 class="modal-title">' + (isEdit ? "Editar Insumo" : "Nuevo Insumo o Reactivo") + '</h3>' +
         '<form id="insumo-form"><div class="form-grid">' +
@@ -149,6 +149,10 @@
         F.inp("insProveedor", "Proveedor", insumo.proveedor) +
         F.inp("insLote", "Lote", insumo.lote) +
         F.inp("insVencimiento", "Fecha de Vencimiento", insumo.fechaVencimiento, false, "date") +
+        // Registro sanitario INVIMA del reactivo/insumo (Resolución 3100 de
+        // 2019, trazabilidad de reactivos e insumos de diagnóstico) — solo
+        // aplica en Colombia; en otros países este número no existe.
+        (tenant && tenant.pais === "CO" ? F.inp("insInvima", "Registro INVIMA", insumo.registroInvima) : "") +
         "</div>" +
         '<div class="flex gap-2 justify-between" style="margin-top:6px"><button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button><button type="submit" class="btn btn-primary">' + U.icon("check") + " Guardar</button></div>" +
         "</form>", { lg: true }
@@ -156,10 +160,12 @@
       wrap.querySelector("#insumo-form").addEventListener("submit", function (e) {
         e.preventDefault();
         var g = function (id) { return wrap.querySelector("#f_" + id).value; };
+        var elInvima = wrap.querySelector("#f_insInvima");
         var data = {
           nombre: g("insNombre").trim(), categoria: g("insCategoria"), unidadMedida: g("insUnidad").trim(),
           stockMinimo: parseFloat(g("insStockMinimo")) || 0, costoUnitario: parseFloat(g("insCosto")) || 0,
-          proveedor: g("insProveedor").trim(), lote: g("insLote").trim(), fechaVencimiento: g("insVencimiento")
+          proveedor: g("insProveedor").trim(), lote: g("insLote").trim(), fechaVencimiento: g("insVencimiento"),
+          registroInvima: elInvima ? elInvima.value.trim() : insumo.registroInvima
         };
         if (!data.nombre || !data.unidadMedida) { U.toast("Completa el nombre y la unidad de medida.", "error"); return; }
         if (isEdit) {

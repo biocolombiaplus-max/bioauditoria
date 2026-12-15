@@ -337,7 +337,7 @@
 
     function abrirFormControl(control) {
       var isEdit = !!control;
-      control = control || { seccion: "quimica", analitoCodigo: "", nivel: "Normal", lote: "", media: "", ds: "", vencimiento: "", activo: true, dsOrigen: "inserto", rangoMin: "", rangoMax: "", rangoEnDS: 2 };
+      control = control || { seccion: "quimica", analitoCodigo: "", nivel: "Normal", lote: "", media: "", ds: "", vencimiento: "", activo: true, dsOrigen: "inserto", rangoMin: "", rangoMax: "", rangoEnDS: 2, registroInvima: "" };
       // Un control ya existente SIN rango guardado (de antes de este ajuste,
       // o que el laboratorio ya recalculó con sus propios datos) arranca en
       // modo "propio" para no inventarle un rango de inserto que nunca tuvo.
@@ -351,6 +351,10 @@
         F.sel("qcNivel", "Nivel del Control", Q.NIVELES.map(function (n) { return "<option value='" + n + "' " + (n === control.nivel ? "selected" : "") + ">" + n + "</option>"; }).join("")) +
         F.inp("qcLote", "Número de Lote", control.lote) +
         F.inp("qcVencimiento", "Fecha de Vencimiento del Lote", control.vencimiento, false, "date") +
+        // Registro sanitario INVIMA del control/reactivo (Resolución 3100 de
+        // 2019, trazabilidad de reactivos e insumos de diagnóstico) — solo
+        // aplica en Colombia.
+        (tenant && tenant.pais === "CO" ? F.inp("qcInvima", "Registro INVIMA", control.registroInvima) : "") +
         "</div>" +
         '<div class="field" style="margin-top:4px"><label>¿De dónde salen la media y la DS de este control?</label>' +
         '<div class="crm-view-toggle"><button type="button" class="' + (origen === "inserto" ? "active" : "") + '" data-origen="inserto">📄 Datos del inserto</button>' +
@@ -409,9 +413,11 @@
       wrap.querySelector("#qc-form").addEventListener("submit", function (e) {
         e.preventDefault();
         var g = function (id) { return wrap.querySelector("#f_" + id).value; };
+        var elInvima = wrap.querySelector("#f_qcInvima");
         var data = {
           seccion: g("qcSeccion"), analitoCodigo: g("qcAnalito"), nivel: g("qcNivel"),
-          lote: g("qcLote").trim(), vencimiento: g("qcVencimiento"), activo: true
+          lote: g("qcLote").trim(), vencimiento: g("qcVencimiento"), activo: true,
+          registroInvima: elInvima ? elInvima.value.trim() : control.registroInvima
         };
         if (origen === "inserto") {
           var mediaI = parseFloat(g("qcMediaIns"));
