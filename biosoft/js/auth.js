@@ -212,9 +212,11 @@
     return false;
   }
 
-  /* Permiso adicional (ver catalog.js -> PERMISOS_EXTRA_BACTERIOLOGO), hoy
-     solo aplica a bacteriólogos con acceso extra a pantallas que
-     normalmente son de Recepción/Administración. */
+  /* Permiso adicional (ver catalog.js -> PERMISOS_EXTRA_DISPONIBLES),
+     otorgado uno por uno por el Administrador a cualquier usuario que no
+     sea él mismo (Bacteriólogo(a)/Bioanalista, Recepción/Auxiliar/
+     Asistente o Cajero(a)) para darle acceso extra a pantallas que no son
+     parte de su menú por defecto. */
   function tienePermisoExtra(id) {
     var s = getSession();
     return !!(s && s.permisosExtra && s.permisosExtra.indexOf(id) !== -1);

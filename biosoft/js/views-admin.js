@@ -87,7 +87,7 @@
         "<td>" + (u.rol === "aliado" ? (convenioDelAliado ? "🤝 " + U.esc(convenioDelAliado.nombre) : '<span class="text-danger">⚠ Sin convenio asignado</span>') : u.rol === "bacteriologo" ? (u.secciones && u.secciones.length ? u.secciones.map(function (s) { return C.seccionNombre(s, tenant); }).join(", ") : "—") : "") +
         (u.puedeGestionarRemisiones ? ' <span class="badge badge-preliminar" title="Puede gestionar remisiones a laboratorio de referencia">Remisiones</span>' : "") +
         (u.permisosExtra && u.permisosExtra.length ? u.permisosExtra.map(function (r) {
-          var p = C.PERMISOS_EXTRA_BACTERIOLOGO.concat(C.PERMISOS_EXTRA_RECEPCION).filter(function (x) { return x.route === r; })[0];
+          var p = C.PERMISOS_EXTRA_DISPONIBLES.filter(function (x) { return x.route === r; })[0];
           return p ? ' <span class="badge badge-preliminar" title="Permiso adicional">' + U.esc(p.label) + "</span>" : "";
         }).join("") : "") +
         (tenant && tenant.multisede ? ' <span class="badge ' + (u.sedeId ? "badge-rutina" : "badge-suspendido") + '" title="Sede asignada">' + U.icon("building", "ic-sm") + " " + (u.sedeId ? U.esc(C.sedeNombre(tenant, u.sedeId)) : "Todas las sedes") + "</span>" : "") +
@@ -153,25 +153,22 @@
           }).join("") + "</div>" +
           '<div class="checkbox-row" style="margin-top:10px"><input type="checkbox" id="f_puedeGestionarRemisiones" ' + (user.puedeGestionarRemisiones ? "checked" : "") + '/><label style="margin:0" for="f_puedeGestionarRemisiones">Puede gestionar remisiones a laboratorio de referencia (generar Hoja de Remisión, marcar exámenes remitidos y cargar los resultados externos)</label></div>';
       }
-      // Además de sus secciones, un Bacteriólogo(a)/Bioanalista puede recibir
-      // acceso a pantallas que normalmente son de Recepción/Administración
-      // (crear pacientes, crear órdenes, facturación, etc.) — útil en
-      // laboratorios pequeños donde la misma persona hace de todo. Se puede
-      // agregar o quitar en cualquier momento editando al usuario; "usuarios",
-      // "config" y "auditoría" nunca aparecen aquí, se quedan solo para
-      // Administrador. Un Auxiliar/Asistente de Recepción tiene un único
-      // permiso opcional que marcar aquí: "Caja" (ver PERMISOS_EXTRA_RECEPCION
-      // en catalog.js) — pacientes, órdenes y resultados (borrador/
-      // preliminar) ya son parte de su acceso base sin necesidad de
-      // marcarlos (ver router.js).
+      // Cualquier usuario que no sea Administrador (Bacteriólogo(a)/
+      // Bioanalista, Recepción/Auxiliar/Asistente o Cajero(a)) puede
+      // recibir, uno por uno, acceso a pantallas que no son parte de su
+      // menú por defecto (crear pacientes, cotizar, facturación, inventario,
+      // etc.) — útil en laboratorios pequeños donde la misma persona hace
+      // de todo. Se puede agregar o quitar en cualquier momento editando al
+      // usuario; "usuarios", "config", "auditoría" y "catálogo" nunca
+      // aparecen aquí, se quedan solo para Administrador — y lo que un rol
+      // ya tiene de por sí (ej. Pacientes/Órdenes/Resultados para Recepción)
+      // tampoco aparece, para no marcar dos veces lo mismo.
       function renderPermisosExtra() {
         var rol = wrap.querySelector("#f_rol").value;
         var box = wrap.querySelector("#permisos-extra-box");
-        var catalogo = rol === "bacteriologo" ? C.PERMISOS_EXTRA_BACTERIOLOGO : rol === "recepcion" ? C.PERMISOS_EXTRA_RECEPCION : null;
-        if (!catalogo) { box.innerHTML = ""; return; }
-        var disponibles = catalogo.filter(function (p) { return !p.soloCO || (tenant && tenant.pais === "CO"); });
+        var disponibles = BIO_ROUTER.permisosExtraDisponiblesParaRol(rol, tenant);
         if (!disponibles.length) { box.innerHTML = ""; return; }
-        box.innerHTML = "<label>Permisos adicionales" + (rol === "bacteriologo" ? " (además de sus secciones)" : "") + "</label><div class='form-grid'>" +
+        box.innerHTML = "<label>Permisos adicionales</label><div class='form-grid'>" +
           disponibles.map(function (p) {
             var checked = (user.permisosExtra || []).indexOf(p.route) !== -1;
             return '<div class="checkbox-row"><input type="checkbox" data-permextra="' + p.route + '" ' + (checked ? "checked" : "") + '/><label style="margin:0">' + U.esc(p.label) + "</label></div>";
@@ -254,7 +251,7 @@
           puedeGestionarRemisiones: false, sedeId: selSede ? selSede.value : ""
         };
         if (data.rol === "bacteriologo" && chkRemisiones) data.puedeGestionarRemisiones = chkRemisiones.checked;
-        if (data.rol === "bacteriologo" || data.rol === "recepcion") {
+        if (BIO_ROUTER.permisosExtraDisponiblesParaRol(data.rol, tenant).length) {
           data.permisosExtra = Array.prototype.slice.call(wrap.querySelectorAll("[data-permextra]:checked")).map(function (c) { return c.dataset.permextra; });
         } else {
           data.permisosExtra = [];

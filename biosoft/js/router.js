@@ -70,7 +70,7 @@
     // Un usuario de Recepción/Auxiliar/Asistente de Laboratorio SIEMPRE
     // puede crear/ver pacientes, crear/ver órdenes y capturar resultados
     // (borrador o preliminar) — esto ya no depende de que el Administrador
-    // marque un permiso adicional (ver catalog.js -> PERMISOS_EXTRA_RECEPCION,
+    // marque un permiso adicional (ver catalog.js -> PERMISOS_EXTRA_DISPONIBLES,
     // y el comentario en views-results.js -> puedeEditar): ese "opt-in" era
     // la causa más común de que un laboratorio reportara "no me deja crear
     // ni ver pacientes/órdenes/resultados" — la mayoría de administradores
@@ -93,18 +93,20 @@
     aliado: [
       { sec: "GENERAL", items: [{ route: "portal-aliado", label: "Portal de Resultados", icon: "flask" }] }
     ],
-    // Acceso financiero puro: abre, mueve y cierra la caja de su sede (o
-    // la del laboratorio completo, si no usa Multisede) y cobra órdenes
-    // con saldo pendiente — nunca ve pacientes, resultados clínicos,
-    // catálogo ni configuración. Ver views-caja.js y ALLOWED_ROUTES abajo.
+    // Acceso financiero puro por defecto: abre, mueve y cierra la caja de
+    // su sede (o la del laboratorio completo, si no usa Multisede) y cobra
+    // órdenes con saldo pendiente — nunca ve catálogo ni configuración, y
+    // tampoco pacientes/resultados clínicos salvo que el Administrador le
+    // otorgue ese permiso adicional puntual (ver PERMISOS_EXTRA_DISPONIBLES
+    // en catalog.js). Ver views-caja.js y ALLOWED_ROUTES abajo.
     cajero: [
       { sec: "GENERAL", items: [{ route: "caja", label: "Caja", icon: "wallet" }] }
     ]
   };
 
-  /* Un Bacteriólogo(a)/Bioanalista puede tener permisos extra (ver
-     catalog.js -> PERMISOS_EXTRA_BACTERIOLOGO, asignados por usuario desde
-     "Usuarios del Laboratorio") que le agregan pantallas de Recepción/
+  /* Cualquier usuario que no sea Administrador puede tener permisos extra
+     (ver catalog.js -> PERMISOS_EXTRA_DISPONIBLES, asignados por usuario
+     desde "Usuarios del Laboratorio") que le agregan pantallas de Recepción/
      Administración a su menú corto de por defecto. Estas dos funciones
      calculan el menú y las rutas permitidas de la sesión actual, en vez de
      leer NAV/ALLOWED_ROUTES directo por rol. */
@@ -117,13 +119,31 @@
   function paisTieneFacturacion(tenant) {
     return !!(tenant && PAISES_CON_FACTURACION.indexOf(tenant.pais) !== -1);
   }
+  // Administrador y Superadmin ya tienen acceso a todo lo que existe en su
+  // rol — un permiso extra no les agregaría nada. "aliado" es un acceso
+  // externo de solo consulta ligado a un convenio (ver renderConvenioAliado
+  // en views-admin.js), un concepto de seguridad aparte: nunca recibe
+  // permisos extra operativos del laboratorio.
+  var ROLES_SIN_PERMISOS_EXTRA = ["admin", "superadmin", "aliado"];
   function permisosExtraDeSesion(session, tenant) {
-    var catalogo = session.rol === "bacteriologo" ? BIO_CATALOG.PERMISOS_EXTRA_BACTERIOLOGO
-      : session.rol === "recepcion" ? BIO_CATALOG.PERMISOS_EXTRA_RECEPCION
-      : null;
-    if (!catalogo || !session.permisosExtra || !session.permisosExtra.length) return [];
-    return catalogo.filter(function (p) {
-      return session.permisosExtra.indexOf(p.route) !== -1 && (!p.soloCO || paisTieneFacturacion(tenant));
+    if (ROLES_SIN_PERMISOS_EXTRA.indexOf(session.rol) !== -1 || !session.permisosExtra || !session.permisosExtra.length) return [];
+    var base = ALLOWED_ROUTES[session.rol] || [];
+    return BIO_CATALOG.PERMISOS_EXTRA_DISPONIBLES.filter(function (p) {
+      // Nunca se ofrece (ni se duplica en el menú) un permiso que ya es
+      // parte del acceso base de este rol — ej. Pacientes/Órdenes/
+      // Resultados para Recepción/Auxiliar/Asistente.
+      return base.indexOf(p.route) === -1 && session.permisosExtra.indexOf(p.route) !== -1 && (!p.soloCO || paisTieneFacturacion(tenant));
+    });
+  }
+  // Qué permisos extra se le PUEDEN ofrecer a un rol dado (para el
+  // checklist en "Usuarios del Laboratorio" → Nuevo/Editar Usuario, ver
+  // views-admin.js) — el catálogo completo, menos lo que ese rol ya tiene
+  // de por sí en su acceso base.
+  function permisosExtraDisponiblesParaRol(rol, tenant) {
+    if (ROLES_SIN_PERMISOS_EXTRA.indexOf(rol) !== -1) return [];
+    var base = ALLOWED_ROUTES[rol] || [];
+    return BIO_CATALOG.PERMISOS_EXTRA_DISPONIBLES.filter(function (p) {
+      return base.indexOf(p.route) === -1 && (!p.soloCO || paisTieneFacturacion(tenant));
     });
   }
   function navGrupos(session, tenant) {
@@ -635,5 +655,8 @@
 
   document.addEventListener("DOMContentLoaded", boot);
 
-  global.BIO_ROUTER = { renderShell: renderShell, renderRoute: renderRoute, showApp: showApp, showLogin: showLogin, marcarFormularioSucio: marcarFormularioSucio };
+  global.BIO_ROUTER = {
+    renderShell: renderShell, renderRoute: renderRoute, showApp: showApp, showLogin: showLogin, marcarFormularioSucio: marcarFormularioSucio,
+    permisosExtraDisponiblesParaRol: permisosExtraDisponiblesParaRol
+  };
 })(window);

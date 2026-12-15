@@ -1464,7 +1464,7 @@
     ]).then(function (res) {
       var tenant = res[0], usuarios = res[1];
       var todasLasSecciones = BIO_CATALOG.seccionesEfectivas(tenant).map(function (s) { return s.id; });
-      var todosLosPermisosBact = BIO_CATALOG.PERMISOS_EXTRA_BACTERIOLOGO
+      var todosLosPermisosBact = (global.BIO_ROUTER ? global.BIO_ROUTER.permisosExtraDisponiblesParaRol("bacteriologo", tenant) : BIO_CATALOG.PERMISOS_EXTRA_DISPONIBLES)
         .filter(function (p) { return !p.soloCO || (tenant && tenant.pais === "CO"); })
         .map(function (p) { return p.route; });
       var actualizados = [];

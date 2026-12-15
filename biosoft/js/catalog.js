@@ -901,48 +901,43 @@
     { id: "ninguno", nombre: "Aún no tengo proveedor", url: "" }
   ];
 
-  /* Un Bacteriólogo(a)/Bioanalista tiene por defecto un menú reducido
-     (Panel, Resultados, Hojas de Trabajo, Control de Calidad). Un
-     Administrador puede además habilitarle, uno por uno, acceso a otras
-     pantallas que normalmente son de Recepción/Administración — ej. para
-     que en un laboratorio pequeño la misma persona también reciba
-     pacientes y cree órdenes. Cada permiso queda guardado en
-     usuario.permisosExtra (arreglo de estos "route") y se puede quitar
-     igual de fácil editando al usuario. "usuarios", "config" y "auditoria"
-     no están en esta lista a propósito: manejar otros usuarios, la
-     configuración del laboratorio y la trazabilidad se quedan como
-     exclusivas del Administrador, sin importar los permisos extra. */
-  var PERMISOS_EXTRA_BACTERIOLOGO = [
+  /* Catálogo ÚNICO de permisos adicionales por pantalla — un Administrador
+     puede otorgarle cualquiera de estos, uno por uno, a CUALQUIER usuario
+     que no sea ya Administrador (Bacteriólogo(a)/Bioanalista, Recepción/
+     Auxiliar/Asistente, o Cajero(a)), sin importar el menú reducido que
+     tenga por defecto su rol — útil en laboratorios pequeños donde la
+     misma persona hace de todo. Cada permiso queda guardado en
+     usuario.permisosExtra (arreglo de estos "route") y se puede agregar o
+     quitar en cualquier momento editando al usuario, sin tocarle el resto
+     de su acceso. "usuarios", "config", "auditoria", "catalogo" y
+     "medicos" NUNCA aparecen aquí a propósito: manejar otros usuarios, la
+     configuración del laboratorio, la trazabilidad y el catálogo de
+     valores de referencia se quedan exclusivos del Administrador, sin
+     importar los permisos extra que se marquen.
+
+     Validar/firmar un resultado sigue siendo SIEMPRE exclusivo de
+     Administrador y Bacteriólogo(a)/Bioanalista, sin excepción, sin
+     importar qué permisos extra tenga cualquier otro usuario (ver
+     views-results.js -> puedeValidar y firestore.rules -> esRecepcion()):
+     un permiso extra de "Resultados" solo deja VER la bandeja y capturar
+     en borrador/preliminar, nunca validar. Pacientes, Órdenes y Resultados
+     (borrador/preliminar) ya son parte del acceso BASE de Recepción/
+     Auxiliar/Asistente (ver router.js -> NAV y ALLOWED_ROUTES) — no hace
+     falta marcarlos aquí para ese rol en particular, aunque sí aparecen
+     disponibles para Bacteriólogo(a)/Bioanalista y Cajero(a). */
+  var PERMISOS_EXTRA_DISPONIBLES = [
     { route: "pacientes", label: "Pacientes", icon: "users" },
     { route: "ordenes", label: "Órdenes de Laboratorio", icon: "clipboard" },
+    { route: "resultados", label: "Resultados (bandeja, solo borrador/preliminar)", navLabel: "Resultados", icon: "flask" },
+    { route: "hojas-trabajo", label: "Hojas de Trabajo", icon: "printer" },
     { route: "reportes", label: "Reportes y Envíos", icon: "send" },
+    { route: "caja", label: "Caja (abrir, mover y cerrar turno)", navLabel: "Caja", icon: "wallet" },
     { route: "productividad", label: "Productividad Mensual", icon: "activity" },
+    { route: "calidad", label: "Control de Calidad", icon: "shield" },
     { route: "cotizador", label: "Cotizaciones", icon: "file" },
     { route: "marketing", label: "Marketing Digital", icon: "trending" },
     { route: "inventario", label: "Inventario y Reactivos", icon: "layers" },
     { route: "facturacion", label: "Facturación y RIPS", icon: "file", soloCO: true }
-  ];
-
-  /* Ingresar resultados (borrador o preliminar) ya NO es un permiso
-     adicional opcional para Recepción/Auxiliar/Asistente — es parte de su
-     acceso base, igual que Pacientes y Órdenes (ver router.js -> NAV y
-     ALLOWED_ROUTES). Antes había que marcarlo aquí uno por uno, y ese
-     "opt-in" era la causa más común de que un laboratorio reportara "no me
-     deja crear ni ver pacientes/órdenes/resultados": casi ningún
-     administrador encontraba este checkbox al crear al auxiliar. Validar/
-     firmar sigue siendo SIEMPRE exclusivo de Administrador y
-     Bacteriólogo(a)/Bioanalista, sin importar nada de esto (ver
-     views-results.js -> puedeValidar y firestore.rules -> esRecepcion()).
-
-     "Caja" sí es un permiso de verdad opcional: en muchos laboratorios
-     pequeños el mismo Auxiliar/Asistente que recibe al paciente y toma la
-     muestra es quien además abre y cierra caja según su turno — en vez de
-     obligarlo a elegir entre ser Auxiliar/Asistente o ser Cajero(a) (rol
-     aparte, de solo caja — ver router.js), el Administrador puede
-     agregarle este permiso puntual sin tocarle NADA de su acceso normal
-     (pacientes, órdenes, toma de muestra siguen intactos). */
-  var PERMISOS_EXTRA_RECEPCION = [
-    { route: "caja", label: "Caja (abrir, mover y cerrar turno)", navLabel: "Caja", icon: "wallet" }
   ];
 
   /* Tamaños de etiqueta térmica más comunes en laboratorios de la región,
@@ -2628,8 +2623,7 @@
     documentoTributarioLabel: documentoTributarioLabel,
     normalizarDocumentoTributario: normalizarDocumentoTributario,
     SECCIONES: SECCIONES,
-    PERMISOS_EXTRA_BACTERIOLOGO: PERMISOS_EXTRA_BACTERIOLOGO,
-    PERMISOS_EXTRA_RECEPCION: PERMISOS_EXTRA_RECEPCION,
+    PERMISOS_EXTRA_DISPONIBLES: PERMISOS_EXTRA_DISPONIBLES,
     TAMANOS_ETIQUETA_SUGERIDOS: TAMANOS_ETIQUETA_SUGERIDOS,
     IMPRESORAS_ETIQUETA_SUGERIDAS: IMPRESORAS_ETIQUETA_SUGERIDAS,
     TUBOS: TUBOS,

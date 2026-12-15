@@ -17,8 +17,14 @@
     // cualquier examen de cualquier sección (nunca valida/firma, ver
     // puedeValidar). Antes se exigía marcar secciones una por una y
     // olvidar una era la causa más común de "no me aparece el paciente
-    // para ingresar resultados".
-    if (session.rol === "recepcion") return true;
+    // para ingresar resultados". Lo mismo aplica a cualquier OTRO rol
+    // (ej. Cajero(a)) al que el Administrador le haya dado "Resultados"
+    // como permiso adicional (ver PERMISOS_EXTRA_DISPONIBLES en catalog.js)
+    // — el checklist de secciones del formulario de usuario solo existe
+    // para Bacteriólogo(a)/Bioanalista, así que cualquier otro rol llegaría
+    // aquí con session.secciones vacío y quedaría sin poder capturar nada
+    // si se le restringiera igual.
+    if (session.rol !== "bacteriologo") return true;
     return session.secciones.indexOf(seccion) !== -1;
   }
 
