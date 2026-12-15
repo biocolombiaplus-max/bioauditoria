@@ -146,16 +146,35 @@
       return base.indexOf(p.route) === -1 && (!p.soloCO || paisTieneFacturacion(tenant));
     });
   }
+  // Lo opuesto a los permisos extra: rutas que SÍ son parte del acceso
+  // base del rol, pero que el Administrador optó por quitarle a ESTE
+  // usuario en particular (ver catalog.js -> PERMISOS_BASE_RESTRINGIBLES,
+  // ej. "Marketing Digital" para Recepción/Auxiliar/Asistente).
+  function rutasRestringidasDeSesion(session) {
+    return (session.permisosRestringidos && session.permisosRestringidos.length) ? session.permisosRestringidos : [];
+  }
   function navGrupos(session, tenant) {
-    var base = NAV[session.rol] || [];
+    var restringidas = rutasRestringidasDeSesion(session);
+    var base = (NAV[session.rol] || []).map(function (g) {
+      return { sec: g.sec, items: g.items.filter(function (it) { return restringidas.indexOf(it.route) === -1; }) };
+    }).filter(function (g) { return g.items.length; });
     var extra = permisosExtraDeSesion(session, tenant);
     if (!extra.length) return base;
     return base.concat([{ sec: "PERMISOS ADICIONALES", items: extra.map(function (p) { return { route: p.route, label: p.navLabel || p.label, icon: p.icon }; }) }]);
   }
   function rutasPermitidas(session, tenant) {
-    var base = ALLOWED_ROUTES[session.rol] || [];
+    var restringidas = rutasRestringidasDeSesion(session);
+    var base = (ALLOWED_ROUTES[session.rol] || []).filter(function (r) { return restringidas.indexOf(r) === -1; });
     var extra = permisosExtraDeSesion(session, tenant).map(function (p) { return p.route; });
     return extra.length ? base.concat(extra) : base;
+  }
+  // Qué permisos base se le PUEDEN quitar a un rol dado (para el checklist
+  // en "Usuarios del Laboratorio" → Nuevo/Editar Usuario, ver
+  // views-admin.js) — vacío para casi todos los roles: por ahora solo
+  // Recepción/Auxiliar/Asistente tiene algo restringible (Marketing
+  // Digital).
+  function permisosBaseRestringiblesParaRol(rol) {
+    return BIO_CATALOG.PERMISOS_BASE_RESTRINGIBLES[rol] || [];
   }
 
   // El título del bacteriólogo/bioanalista y del auxiliar/asistente varía
@@ -657,6 +676,6 @@
 
   global.BIO_ROUTER = {
     renderShell: renderShell, renderRoute: renderRoute, showApp: showApp, showLogin: showLogin, marcarFormularioSucio: marcarFormularioSucio,
-    permisosExtraDisponiblesParaRol: permisosExtraDisponiblesParaRol
+    permisosExtraDisponiblesParaRol: permisosExtraDisponiblesParaRol, permisosBaseRestringiblesParaRol: permisosBaseRestringiblesParaRol
   };
 })(window);

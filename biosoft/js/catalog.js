@@ -947,6 +947,21 @@
      en la lista. El tamaño "Sticker BIOsoft estándar" es el que el sistema
      usaba antes de que esto fuera configurable, así nadie pierde su diseño
      actual al actualizar. */
+
+  /* Lo opuesto a PERMISOS_EXTRA_DISPONIBLES: rutas que SÍ son parte del
+     acceso base de un rol (por eso no aparecen en absoluto como "permiso
+     extra" para ofrecer), pero que el Administrador puede optar por
+     QUITARLE puntualmente a un usuario en particular, por rol — ej. un
+     laboratorio que no quiere que todo su personal de Recepción/Auxiliar/
+     Asistente gestione campañas de Marketing Digital, sin tener que
+     tocarle el resto de su acceso normal (pacientes, órdenes, resultados,
+     hojas de trabajo y reportes nunca son restringibles — son el acceso
+     operativo mínimo de ese rol). Se guarda en usuario.permisosRestringidos
+     (arreglo de estos "route") y, igual que los permisos extra, se puede
+     agregar o quitar en cualquier momento editando al usuario. */
+  var PERMISOS_BASE_RESTRINGIBLES = {
+    recepcion: [{ route: "marketing", label: "Marketing Digital", icon: "trending" }]
+  };
   var TAMANOS_ETIQUETA_SUGERIDOS = [
     { nombre: "5,5 x 1,9 cm", anchoMm: 55, altoMm: 19 },
     { nombre: "5,7 x 1,9 cm (rollo térmico típico, ej. Xprinter)", anchoMm: 57, altoMm: 19 },
@@ -2624,6 +2639,7 @@
     normalizarDocumentoTributario: normalizarDocumentoTributario,
     SECCIONES: SECCIONES,
     PERMISOS_EXTRA_DISPONIBLES: PERMISOS_EXTRA_DISPONIBLES,
+    PERMISOS_BASE_RESTRINGIBLES: PERMISOS_BASE_RESTRINGIBLES,
     TAMANOS_ETIQUETA_SUGERIDOS: TAMANOS_ETIQUETA_SUGERIDOS,
     IMPRESORAS_ETIQUETA_SUGERIDAS: IMPRESORAS_ETIQUETA_SUGERIDAS,
     TUBOS: TUBOS,

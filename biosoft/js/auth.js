@@ -66,6 +66,7 @@
       secciones: user.secciones || [], fotoUrl: user.fotoUrl || "", iniciadoEn: BIO_STORE.nowISO(), real: !!esReal,
       puedeGestionarRemisiones: !!user.puedeGestionarRemisiones,
       permisosExtra: user.permisosExtra || [],
+      permisosRestringidos: user.permisosRestringidos || [],
       convenioId: user.convenioId || ""
     };
   }
@@ -173,6 +174,7 @@
         if (usuarioActual) {
           s.secciones = usuarioActual.secciones || [];
           s.permisosExtra = usuarioActual.permisosExtra || [];
+          s.permisosRestringidos = usuarioActual.permisosRestringidos || [];
           s.puedeGestionarRemisiones = !!usuarioActual.puedeGestionarRemisiones;
           s.rol = usuarioActual.rol || s.rol;
           sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));

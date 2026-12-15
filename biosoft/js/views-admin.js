@@ -90,6 +90,10 @@
           var p = C.PERMISOS_EXTRA_DISPONIBLES.filter(function (x) { return x.route === r; })[0];
           return p ? ' <span class="badge badge-preliminar" title="Permiso adicional">' + U.esc(p.label) + "</span>" : "";
         }).join("") : "") +
+        (u.permisosRestringidos && u.permisosRestringidos.length ? u.permisosRestringidos.map(function (r) {
+          var p = (C.PERMISOS_BASE_RESTRINGIBLES[u.rol] || []).filter(function (x) { return x.route === r; })[0];
+          return p ? ' <span class="badge badge-suspendido" title="Permiso quitado a este usuario">🚫 ' + U.esc(p.label) + "</span>" : "";
+        }).join("") : "") +
         (tenant && tenant.multisede ? ' <span class="badge ' + (u.sedeId ? "badge-rutina" : "badge-suspendido") + '" title="Sede asignada">' + U.icon("building", "ic-sm") + " " + (u.sedeId ? U.esc(C.sedeNombre(tenant, u.sedeId)) : "Todas las sedes") + "</span>" : "") +
         "</td>" +
         "<td>" + (u.activo ? '<span class="badge badge-validado">Activo</span>' : '<span class="badge badge-pendiente">Inactivo</span>') + "</td>" +
@@ -128,6 +132,7 @@
             : "") +
           '<div id="secciones-box" class="field"></div>' +
           '<div id="permisos-extra-box" class="field"></div>' +
+          '<div id="permisos-restringidos-box" class="field"></div>' +
           '<div id="convenio-aliado-box" class="field"></div>' +
           '<div id="firma-box"></div>' +
           '<div class="flex gap-2 justify-between" style="margin-top:6px">' +
@@ -174,6 +179,24 @@
             return '<div class="checkbox-row"><input type="checkbox" data-permextra="' + p.route + '" ' + (checked ? "checked" : "") + '/><label style="margin:0">' + U.esc(p.label) + "</label></div>";
           }).join("") + "</div>" +
           '<p class="text-muted" style="margin:6px 0 0;font-size:12px">Marca solo lo que necesite este usuario en concreto — puedes agregar o quitar cualquiera de estos permisos después, editándolo de nuevo.</p>';
+      }
+      // Lo opuesto a los permisos adicionales: pantallas que SÍ son parte
+      // del acceso normal de este rol, pero que el laboratorio puede optar
+      // por quitarle a ESTE usuario en particular (ej. "Marketing Digital"
+      // para un Auxiliar/Asistente que no deba gestionar campañas) — ver
+      // PERMISOS_BASE_RESTRINGIBLES en catalog.js. No aparece nada aquí
+      // para un rol sin nada restringible.
+      function renderPermisosRestringidos() {
+        var rol = wrap.querySelector("#f_rol").value;
+        var box = wrap.querySelector("#permisos-restringidos-box");
+        var restringibles = BIO_ROUTER.permisosBaseRestringiblesParaRol(rol);
+        if (!restringibles.length) { box.innerHTML = ""; return; }
+        box.innerHTML = "<label>Quitarle estos permisos (los tiene por defecto)</label><div class='form-grid'>" +
+          restringibles.map(function (p) {
+            var checked = (user.permisosRestringidos || []).indexOf(p.route) !== -1;
+            return '<div class="checkbox-row"><input type="checkbox" data-permrestr="' + p.route + '" ' + (checked ? "checked" : "") + '/><label style="margin:0">' + U.esc(p.label) + "</label></div>";
+          }).join("") + "</div>" +
+          '<p class="text-muted" style="margin:6px 0 0;font-size:12px">Marca solo lo que de verdad quieras ocultarle a este usuario — el resto de su acceso normal no se toca.</p>';
       }
       // Un usuario "aliado" no es personal del laboratorio: es el acceso de
       // solo consulta que se le entrega a una empresa/convenio (ver
@@ -232,9 +255,10 @@
           reader.readAsDataURL(file);
         });
       }
-      wrap.querySelector("#f_rol").addEventListener("change", function () { renderSecciones(); renderPermisosExtra(); renderConvenioAliado(); renderFirma(); });
+      wrap.querySelector("#f_rol").addEventListener("change", function () { renderSecciones(); renderPermisosExtra(); renderPermisosRestringidos(); renderConvenioAliado(); renderFirma(); });
       renderSecciones();
       renderPermisosExtra();
+      renderPermisosRestringidos();
       renderConvenioAliado();
       renderFirma();
 
@@ -251,6 +275,11 @@
           puedeGestionarRemisiones: false, sedeId: selSede ? selSede.value : ""
         };
         if (data.rol === "bacteriologo" && chkRemisiones) data.puedeGestionarRemisiones = chkRemisiones.checked;
+        if (BIO_ROUTER.permisosBaseRestringiblesParaRol(data.rol).length) {
+          data.permisosRestringidos = Array.prototype.slice.call(wrap.querySelectorAll("[data-permrestr]:checked")).map(function (c) { return c.dataset.permrestr; });
+        } else {
+          data.permisosRestringidos = [];
+        }
         if (BIO_ROUTER.permisosExtraDisponiblesParaRol(data.rol, tenant).length) {
           data.permisosExtra = Array.prototype.slice.call(wrap.querySelectorAll("[data-permextra]:checked")).map(function (c) { return c.dataset.permextra; });
         } else {
