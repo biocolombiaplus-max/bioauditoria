@@ -1101,6 +1101,7 @@
         }).join("");
 
         var puedeFirmar = puedeValidar(session);
+        var permiteAnexo = C.examenPermiteAnexo(tenant, ex.examId) || !!ex.pdfAnexoDataUrl;
         card.innerHTML = headerHtml() +
           (!editable ? '<p class="text-muted">Esta sección no está asignada a tu usuario. Solo lectura.</p>' : "") +
           (editable && !puedeFirmar ? '<p class="text-muted" style="font-size:12.5px">✍️ Puedes guardar el resultado como borrador o preliminar — la validación y firma final le corresponde a un Bacteriólogo(a)/Bioanalista.</p>' : "") +
@@ -1113,12 +1114,17 @@
           // antibiograma, prueba molecular, etc.) — se anexa como respaldo
           // del resultado sin marcar el examen como remitido a un
           // laboratorio externo (eso es un concepto aparte, ver el
-          // checkbox de arriba).
+          // checkbox de arriba). Solo aparece si el laboratorio activó
+          // "PDF del equipo" en Configuración Y marcó este examen en
+          // particular (ver examenPermiteAnexo en catalog.js) — o si el
+          // examen YA tenía un archivo anexado de antes, para que nunca
+          // desaparezca de la vista aunque luego se desactive el permiso.
+          (permiteAnexo ?
           '<div class="field" style="margin-top:4px"><label>PDF del equipo (opcional) — se anexa al informe como respaldo</label>' +
           (editable ? '<input type="file" id="f-pdfanexo" accept="application/pdf"/>' : "") +
           '<div id="pdfanexo-preview" class="text-muted" style="font-size:12px;margin-top:4px">' + (ex.pdfAnexoNombre ? "Archivo actual: " + U.esc(ex.pdfAnexoNombre) : "Sin archivo adjunto") + "</div>" +
           (editable ? '<div class="field" style="margin:6px 0 0;max-width:280px"><label style="font-size:12px">Recortar encabezado del PDF (mm desde arriba, opcional)</label><input type="number" id="f-pdfanexo-recorte" min="0" step="1" value="' + (ex.pdfAnexoRecorteMm || 0) + '"/></div>' : "") +
-          '<div class="flex gap-2 wrap" style="margin-top:6px" id="pdfanexo-verbtn-wrap"></div></div>' +
+          '<div class="flex gap-2 wrap" style="margin-top:6px" id="pdfanexo-verbtn-wrap"></div></div>' : "") +
           '<div class="flex gap-2 wrap" style="margin-top:10px">' +
           (editable ? '<button class="btn btn-outline btn-sm" data-action="borrador">Guardar borrador</button>' : "") +
           (editable ? '<button class="btn btn-outline btn-sm" data-action="preliminar">Guardar como preliminar</button>' : "") +

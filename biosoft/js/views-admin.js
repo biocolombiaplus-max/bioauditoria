@@ -1064,6 +1064,12 @@
         F.inp("propio_muestra", "Tipo de Muestra (opcional)", exCat.muestra || "") +
         tuboSelectHtml("propio_tubo", "Tubo de Recolección", exCat.tubo) +
         "</div></fieldset>" : "") +
+      // Solo aparece si el laboratorio activó "PDF del equipo" en
+      // Configuración → Operación — ahí se decide SI se usa la función;
+      // aquí, examen por examen, CUÁLES la necesitan (ej. un cultivo con
+      // antibiograma de un equipo que genera su propio informe, pero no
+      // un hemograma manual).
+      (tenant.pdfAnexoHabilitado ? '<div class="checkbox-row" style="margin:10px 0"><input type="checkbox" id="f_cat_permiteAnexo" ' + (C.examenPermiteAnexo(tenant, examId) ? "checked" : "") + '/><label style="margin:0" for="f_cat_permiteAnexo">Permitir anexar el PDF del equipo en este examen</label></div>' : "") +
       '<div class="table-wrap"><table><thead><tr><th></th><th>Parámetro</th><th>Mínimo</th><th>Máximo</th><th>Texto de referencia</th><th>Original</th><th></th></tr></thead><tbody>' +
       efectivo.parametros.map(function (p, idx) { return paramRow(p, idx, efectivo.parametros.length); }).join("") +
       "</tbody></table></div>" +
@@ -1209,6 +1215,8 @@
       if (nuevoNombre === exCat.nombre) C.renombrarExamen(tenant, examId, ""); else C.renombrarExamen(tenant, examId, nuevoNombre);
       var nuevoMetodo = wrap.querySelector("#cat-metodo-examen").value.trim();
       C.cambiarMetodoExamen(tenant, examId, nuevoMetodo === exCat.metodo ? "" : nuevoMetodo);
+      var chkPermiteAnexo = wrap.querySelector("#f_cat_permiteAnexo");
+      if (chkPermiteAnexo) C.setExamenPermiteAnexo(tenant, examId, chkPermiteAnexo.checked);
       var seccionCambio = false;
       var tuboCambio = false;
       if (!propio) {
@@ -1298,7 +1306,7 @@
           cambios++;
         }
       });
-      S.updateTenant(tenant.id, { refOverrides: tenant.refOverrides || {}, examCustom: tenant.examCustom || {} });
+      S.updateTenant(tenant.id, { refOverrides: tenant.refOverrides || {}, examCustom: tenant.examCustom || {}, examenesConAnexo: tenant.examenesConAnexo || {} });
       if (nombreCambio) S.addAudit(session.tenantId, session.nombre, session.rol, "RENAME_EXAM", "catalogo", examId, "Renombró " + exCat.nombre + ' a "' + nuevoNombre + '" para su laboratorio.');
       if (seccionCambio) S.addAudit(session.tenantId, session.nombre, session.rol, "RECATEGORIZE_EXAM", "catalogo", examId, "Recategorizó " + exCat.nombre + " a la sección " + C.seccionNombre(wrap.querySelector("#f_cat_seccion").value, tenant) + " para su laboratorio.");
       if (tuboCambio) S.addAudit(session.tenantId, session.nombre, session.rol, "CHANGE_EXAM_TUBE", "catalogo", examId, "Cambió el tubo de recolección de " + exCat.nombre + " a " + C.tuboInfo(leerTuboSeleccionado(wrap, "cat_tubo")).nombre + " para su laboratorio.");
@@ -2241,6 +2249,8 @@
         '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Actívalo si tu laboratorio hace el cuadro hemático de forma manual o si tu equipo no entrega estos índices — BIOsoft los calcula solo, a partir de Hemoglobina, Hematocrito y Eritrocitos (fórmulas estándar), y quedan como campos de solo lectura en la captura y marcados "(calculado)" en el informe. Se queda desactivado por defecto: si tu equipo ya entrega VCM/HCM/CHCM directamente, déjalo así y síguelos digitando igual que siempre.</p>' +
         '<div class="checkbox-row"><input type="checkbox" id="f_reciboConvenioComoCredito" ' + (tenant.reciboConvenioComoCredito ? "checked" : "") + '/><label style="margin:0" for="f_reciboConvenioComoCredito">Recibo de Pago detallado (Valor Unitario por examen; convenios como crédito, sin método de pago)</label></div>' +
         '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Actívalo para que el Recibo de Pago muestre el precio de cada examen (columna "Valor Unitario" en vez de "Sección"). Si la orden pertenece a un convenio, el recibo muestra el nombre del convenio arriba, no pide método de pago (todo convenio se maneja a crédito) y dice "Saldo a Cargo del Convenio" en vez de "Pagado". Si es particular, se agrega el desglose de Valor Total / Abono / Saldo junto al método de pago.</p>' +
+        '<div class="checkbox-row"><input type="checkbox" id="f_pdfAnexoHabilitado" ' + (tenant.pdfAnexoHabilitado ? "checked" : "") + '/><label style="margin:0" for="f_pdfAnexoHabilitado">Permitir anexar el PDF que genera el equipo, como respaldo del resultado</label></div>' +
+        '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Actívalo si tu laboratorio tiene equipos (ej. inmunoanálisis, biología molecular) que generan su propio informe en PDF y quieres dejarlo anexado al informe final, sin marcar el examen como remitido a un laboratorio externo. No todos los exámenes lo necesitan: una vez activado, elige examen por examen cuáles lo permiten desde Catálogo → Valores de Referencia. Se queda desactivado por defecto — si tu laboratorio no usa esto, nadie ve el campo adicional al capturar resultados.</p>' +
         '<div class="field" style="max-width:420px"><label>Formato de Factura / Recibo</label><select id="f_formatoFactura">' +
         '<option value="biosoft"' + (!tenant.formatoFactura || tenant.formatoFactura === "biosoft" ? " selected" : "") + '>Recibo de Pago BIOsoft (el de siempre)</option>' +
         '<option value="clasica"' + (tenant.formatoFactura === "clasica" ? " selected" : "") + '>Factura Estilo Clásico (código / descripción / precio / cant. / importe, con N° de Factura)</option>' +
@@ -2627,6 +2637,7 @@
       tenant.reportarCIM = document.getElementById("f_reportarCIM").checked;
       tenant.calcularIndicesHematimetricos = document.getElementById("f_calcularIndicesHematimetricos").checked;
       tenant.reciboConvenioComoCredito = document.getElementById("f_reciboConvenioComoCredito").checked;
+      tenant.pdfAnexoHabilitado = document.getElementById("f_pdfAnexoHabilitado").checked;
       tenant.formatoFactura = document.getElementById("f_formatoFactura").value;
       tenant.facturaAgrupacion = document.getElementById("f_facturaAgrupacion").value;
       tenant.facturaConMembrete = document.getElementById("f_facturaConMembrete").checked;
@@ -2725,7 +2736,7 @@
           resolucionHabilitacion: tenant.resolucionHabilitacion, codigoREPS: tenant.codigoREPS, nivel: tenant.nivel,
           bacteriologoResponsable: tenant.bacteriologoResponsable, ingresoNombrePaciente: tenant.ingresoNombrePaciente, mostrarPrecioOrden: tenant.mostrarPrecioOrden, reportarCIM: tenant.reportarCIM,
           calcularIndicesHematimetricos: tenant.calcularIndicesHematimetricos,
-          reciboConvenioComoCredito: tenant.reciboConvenioComoCredito, formatoFactura: tenant.formatoFactura, facturaAgrupacion: tenant.facturaAgrupacion, facturaConMembrete: tenant.facturaConMembrete, facturaMembreteEspacioSuperior: tenant.facturaMembreteEspacioSuperior, formatoNumeroOrden: tenant.formatoNumeroOrden,
+          reciboConvenioComoCredito: tenant.reciboConvenioComoCredito, pdfAnexoHabilitado: tenant.pdfAnexoHabilitado, formatoFactura: tenant.formatoFactura, facturaAgrupacion: tenant.facturaAgrupacion, facturaConMembrete: tenant.facturaConMembrete, facturaMembreteEspacioSuperior: tenant.facturaMembreteEspacioSuperior, formatoNumeroOrden: tenant.formatoNumeroOrden,
           cobraIva: tenant.cobraIva, porcentajeIva: tenant.porcentajeIva, nombreImpuesto: tenant.nombreImpuesto,
           cuotaAdministrativaValor: tenant.cuotaAdministrativaValor, casheaRecargoPorcentaje: tenant.casheaRecargoPorcentaje,
           logoGrandeReporte: tenant.logoGrandeReporte, logoAnchoCompleto: tenant.logoAnchoCompleto, logoAnchoPorcentaje: tenant.logoAnchoPorcentaje, ocultarNombreEncabezado: tenant.ocultarNombreEncabezado,

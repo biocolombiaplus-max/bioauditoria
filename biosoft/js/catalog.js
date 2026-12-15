@@ -2125,6 +2125,23 @@
     return ordenFamilias.map(function (f) { return porFamilia[f]; });
   }
 
+  // "PDF del equipo" (ver tenant.pdfAnexoHabilitado en Configuración →
+  // Operación, y "PDF del equipo" en views-results.js): no todos los
+  // laboratorios lo necesitan, y de los que sí, no todos sus exámenes se
+  // procesan con un equipo que genere su propio PDF — por eso es un
+  // interruptor general Y, dentro de eso, examen por examen (ver el
+  // checkbox en Catálogo → Valores de Referencia de cada examen). Sin el
+  // interruptor general activo, esto nunca se evalúa (false para
+  // cualquier examen), así que un laboratorio que no lo usa no ve rastro
+  // de la función en ningún lado.
+  function examenPermiteAnexo(tenant, examId) {
+    return !!(tenant && tenant.pdfAnexoHabilitado && tenant.examenesConAnexo && tenant.examenesConAnexo[examId]);
+  }
+  function setExamenPermiteAnexo(tenant, examId, permite) {
+    tenant.examenesConAnexo = tenant.examenesConAnexo || {};
+    if (permite) tenant.examenesConAnexo[examId] = true; else delete tenant.examenesConAnexo[examId];
+  }
+
   function tieneOverride(examId, tenant) {
     if (!tenant) return false;
     if (!examenPorId(examId)) return true; // es un examen 100% propio del laboratorio
@@ -2706,6 +2723,7 @@
     agruparPorFamilia: agruparPorFamilia,
     parametroEfectivo: parametroEfectivo,
     tieneOverride: tieneOverride,
+    examenPermiteAnexo: examenPermiteAnexo, setExamenPermiteAnexo: setExamenPermiteAnexo,
     setOverride: setOverride,
     clearOverride: clearOverride,
     renombrarExamen: renombrarExamen,
