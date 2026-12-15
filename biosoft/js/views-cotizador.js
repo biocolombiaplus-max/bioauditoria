@@ -58,8 +58,16 @@
     var tenantId = session.tenantId;
     var tenant;
     var vista = "nueva";
-    var precios = {}; // examId -> precio
+    var precios = {}; // examId -> precio EFECTIVO (de la sede elegida, o general si no hay sede/override)
     var preciosOrigen = {}; // examId -> "manual" | "excel" (ver badge en renderPreciosTabla)
+    var preciosPropiosDeSede = {}; // examId -> true si este precio es un override propio de la sede elegida (no heredado del general)
+    // Lista de Precios por Sede (laboratorios con tenant.multisede): "" es
+    // la Lista General, la misma de siempre para todo laboratorio de una
+    // sola sede. Elegir una sede en el selector de "Lista de Precios" NO
+    // cambia la sede donde se está trabajando (eso lo sigue controlando
+    // BIO_AUTH.sedeVistaAdmin()/sedeRestringida en el resto del sistema) —
+    // es solo qué lista de precios se está viendo/editando en esta pantalla.
+    var sedeListaPreciosId = "";
     var cotizaciones = [];
     var customExams = []; // exámenes propios del laboratorio, fuera del catálogo global
     var convenios = [];
@@ -146,10 +154,22 @@
 
     function cargar() {
       tenant = S.getTenant(tenantId);
-      var lista = S.cotizador.listPrecios(tenantId);
+      // Si el laboratorio no usa Multisede, o se está viendo la Lista
+      // General, esto se comporta exactamente como siempre (un único
+      // precio por examen). Con una sede elegida, se cargan los precios
+      // EFECTIVOS de esa sede (su propio override cuando lo tiene, si no el
+      // general) — y aparte se guarda cuáles de esos SÍ son propios de la
+      // sede, para distinguirlos en la tabla (ver renderPreciosTabla).
+      var lista = sedeListaPreciosId
+        ? S.cotizador.listPreciosEfectivos(tenantId, sedeListaPreciosId)
+        : S.cotizador.listPrecios(tenantId);
       precios = {};
       preciosOrigen = {};
       lista.forEach(function (p) { precios[p.examId] = p.precio; preciosOrigen[p.examId] = p.origen || "manual"; });
+      preciosPropiosDeSede = {};
+      if (sedeListaPreciosId) {
+        S.cotizador.listPreciosDeSede(tenantId, sedeListaPreciosId).forEach(function (p) { preciosPropiosDeSede[p.examId] = true; });
+      }
       cotizaciones = S.cotizador.listCotizaciones(tenantId);
       customExams = S.cotizador.listExamenesPersonalizados(tenantId);
       paquetes = S.cotizador.listPaquetes(tenantId);
@@ -567,13 +587,30 @@
         avisoAtraso +
         "</div>";
     }
+    // Selector de "qué lista de precios" se está viendo/editando — solo
+    // aparece para un laboratorio Multisede con al menos una sede creada
+    // (ver "Sedes" en Configuración). Elegir una sede NO cambia dónde se
+    // está trabajando en el resto de BIOsoft, solo qué lista se ve aquí.
+    function sedesParaListaPrecios() { return (tenant.multisede ? C.sedesEfectivas(tenant) : []).filter(function (s) { return s.activa !== false; }); }
+    function selectorSedeListaPreciosHtml() {
+      var sedes = sedesParaListaPrecios();
+      if (!sedes.length) return "";
+      return '<fieldset style="margin-bottom:14px"><legend>🏢 Lista de Precios por Sede</legend>' +
+        '<p class="text-muted" style="margin-top:0;font-size:12.5px">Por defecto, todas tus sedes cobran según la Lista General de abajo. Si una sede en particular necesita precios distintos (ej. otro costo de arriendo o personal), elígela aquí y ajusta SOLO los exámenes que cambian — el resto sigue tomando automáticamente el precio general, sin tener que duplicar toda la lista.</p>' +
+        '<div class="field"><label>Viendo</label><select id="sel-sede-precios">' +
+        '<option value="" ' + (sedeListaPreciosId ? "" : "selected") + '>📋 Lista General (todas las sedes sin precio propio)</option>' +
+        sedes.map(function (s) { return '<option value="' + s.id + '" ' + (s.id === sedeListaPreciosId ? "selected" : "") + '>' + U.esc(s.nombre) + "</option>"; }).join("") +
+        "</select></div>" +
+        "</fieldset>";
+    }
     function buildPreciosHtml() {
       var moneda = tenant.monedaAdicional || {};
       var monedaBaseActual = C.monedaBaseLabel(tenant);
       return '<p class="text-muted" style="margin-top:14px">Define el precio de cada examen. También puedes descargar una plantilla en Excel, editarla y volver a subirla si son muchos.</p>' +
+        selectorSedeListaPreciosHtml() +
         '<div class="flex gap-2 wrap" style="margin-bottom:12px">' +
         '<button class="btn btn-outline btn-sm" id="btn-descargar-plantilla">' + U.icon("download") + " Descargar Plantilla Excel</button>" +
-        '<label class="btn btn-outline btn-sm" style="cursor:pointer">' + U.icon("plus") + ' Subir Excel de Precios<input type="file" id="input-excel-precios" accept=".xlsx,.xls,.csv" style="display:none"/></label>' +
+        '<label class="btn btn-outline btn-sm" style="cursor:pointer">' + U.icon("plus") + ' Subir Excel de Precios' + (sedeListaPreciosId ? ' (para esta sede)' : '') + '<input type="file" id="input-excel-precios" accept=".xlsx,.xls,.csv" style="display:none"/></label>' +
         "</div>" +
         '<fieldset style="margin-bottom:14px"><legend>Tu moneda y la tasa de cambio del día (para Venezuela / Ecuador)</legend>' +
         '<p class="text-muted" style="margin-top:0;font-size:12.5px">Primero indica en qué moneda tienes cargados tus precios (columna "Precio" de la tabla). Si además quieres que tus clientes vean el equivalente en otra moneda (ej. dólares o bolívares), actívala abajo con la tasa y la fecha del día — cada vez que cambie, todos los días si hace falta. El equivalente aparece junto al precio en esta lista, en cotizaciones, recibos, órdenes e historial, sin reemplazar tu moneda principal.</p>' +
@@ -610,7 +647,8 @@
         '<button type="button" class="btn btn-primary btn-sm" id="btn-guardar-monedas-caja" style="margin-top:8px;margin-left:8px">' + U.icon("check") + " Guardar Monedas de la Súper Caja</button>" +
         "</fieldset>" +
         '<div class="field" style="margin-bottom:12px"><input id="precio-search" placeholder="Buscar examen por nombre o código CUPS…"/></div>' +
-        '<div class="table-wrap" style="max-height:480px;overflow-y:auto"><table><thead><tr><th>Examen</th><th>Sección</th><th>CUPS</th><th style="min-width:150px">Precio (' + U.esc(monedaBaseActual) + ')</th></tr></thead><tbody id="precios-tbody"></tbody></table></div>' +
+        '<div class="table-wrap" style="max-height:480px;overflow-y:auto"><table><thead><tr><th>Examen</th><th>Sección</th><th>CUPS</th><th style="min-width:150px">Precio (' + U.esc(monedaBaseActual) + ')</th>' +
+        (sedeListaPreciosId ? "<th>Origen</th>" : "") + "</tr></thead><tbody id=\"precios-tbody\"></tbody></table></div>" +
         '<button class="btn btn-primary" id="btn-guardar-precios" style="margin-top:14px">' + U.icon("check") + " Guardar Cambios</button>";
     }
 
@@ -620,13 +658,22 @@
       var pool = term
         ? todos.filter(function (e) { return U.normalizar(e.nombre).indexOf(term) !== -1 || e.cups.indexOf(term) !== -1; })
         : todos;
+      var colspanVacio = sedeListaPreciosId ? 5 : 4;
       document.getElementById("precios-tbody").innerHTML = pool.map(function (e) {
         var valor = preciosEditados.hasOwnProperty(e.id) ? preciosEditados[e.id] : precioDe(e.id);
         var insigniaExcel = preciosOrigen[e.id] === "excel" ? ' <span class="badge badge-preliminar" title="Este precio llegó de la última plantilla de Excel que subiste">📊 Excel</span>' : "";
+        // Columna "Origen" (solo viendo una sede puntual): deja clarísimo
+        // si ESTE precio es propio de la sede elegida o si sigue heredando
+        // el general — y, si es propio, deja quitarlo para volver a
+        // heredar sin tener que poner el valor general a mano de nuevo.
+        var celdaOrigenSede = !sedeListaPreciosId ? "" :
+          preciosPropiosDeSede[e.id]
+            ? '<td><span class="badge badge-validado" title="Este precio es propio de esta sede">🏢 Propio de esta sede</span> <button type="button" class="btn btn-ghost btn-sm" data-quitar-precio-sede="' + e.id + '" title="Quitar — volver a heredar el precio general">' + U.icon("x") + "</button></td>"
+            : '<td><span class="text-muted" style="font-size:12px">↩ Heredado del general</span></td>';
         return "<tr><td>" + U.esc(e.nombre) + insigniaExcel + "</td><td>" + resolverSeccionNombre(e.seccion) + "</td><td>" + e.cups + "</td>" +
           "<td><input type='text' inputmode='decimal' data-precio-exam='" + e.id + "' value='" + (valor || "") + "' placeholder='0'/>" +
-          '<span data-precio-equiv="' + e.id + '" class="text-muted" style="display:block;font-size:11px;margin-top:2px">' + equivalenteMonedaTexto(valor) + "</span></td></tr>";
-      }).join("") || '<tr><td colspan="4" class="text-muted">Sin resultados.</td></tr>';
+          '<span data-precio-equiv="' + e.id + '" class="text-muted" style="display:block;font-size:11px;margin-top:2px">' + equivalenteMonedaTexto(valor) + "</span></td>" + celdaOrigenSede + "</tr>";
+      }).join("") || '<tr><td colspan="' + colspanVacio + '" class="text-muted">Sin resultados.</td></tr>';
       document.querySelectorAll("[data-precio-exam]").forEach(function (inp) {
         inp.addEventListener("input", function () {
           var precio = U.parseMonto(inp.value);
@@ -636,18 +683,33 @@
         });
         // Guarda de inmediato al salir del campo (clic afuera o Enter), para
         // que un solo precio quede aplicado al instante sin tener que buscar
-        // el botón "Guardar Cambios" al final de una lista larga.
+        // el botón "Guardar Cambios" al final de una lista larga. Si se está
+        // viendo una sede puntual, el precio se guarda COMO override de esa
+        // sede (nunca pisa el general de todas las demás sedes).
         inp.addEventListener("change", function () {
           var examId = inp.dataset.precioExam;
           var precio = U.parseMonto(inp.value);
-          S.cotizador.setPrecio(tenantId, examId, precio, "manual");
+          S.cotizador.setPrecio(tenantId, examId, precio, "manual", sedeListaPreciosId);
           delete preciosEditados[examId];
           precios[examId] = precio;
+          if (sedeListaPreciosId) preciosPropiosDeSede[examId] = true;
           // Si este precio venía "📊 Excel" y ahora se edita a mano, queda
           // registrado como manual — la insignia se quita en la próxima
           // repintada para reflejar quién lo mantiene de verdad.
           preciosOrigen[examId] = "manual";
-          U.toast("Precio guardado.", "success");
+          U.toast(sedeListaPreciosId ? "Precio de esta sede guardado." : "Precio guardado.", "success");
+          renderPreciosTabla();
+        });
+      });
+      document.querySelectorAll("[data-quitar-precio-sede]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var examId = b.dataset.quitarPrecioSede;
+          S.cotizador.quitarPrecioDeSede(tenantId, examId, sedeListaPreciosId);
+          delete preciosPropiosDeSede[examId];
+          var general = S.cotizador.listPrecios(tenantId).filter(function (p) { return p.examId === examId; })[0];
+          precios[examId] = general ? general.precio : 0;
+          U.toast("Se quitó el precio propio — esta sede vuelve a usar el precio general.", "success");
+          renderPreciosTabla();
         });
       });
     }
@@ -717,6 +779,14 @@
       renderPreciosTabla();
       wireMonedasCaja();
       document.getElementById("precio-search").addEventListener("input", function (e) { precioSearchTerm = e.target.value; renderPreciosTabla(); });
+      var selSedePrecios = document.getElementById("sel-sede-precios");
+      if (selSedePrecios) {
+        selSedePrecios.addEventListener("change", function () {
+          sedeListaPreciosId = selSedePrecios.value;
+          preciosEditados = {};
+          cargar();
+        });
+      }
       // Cambiar la moneda base o la moneda adicional actualiza al instante
       // la etiqueta de la tasa y el ejemplo, para que quede claro el sentido
       // del cálculo ANTES de guardar (evita el error típico de configurarla
@@ -794,9 +864,9 @@
       document.getElementById("btn-guardar-precios").addEventListener("click", function () {
         var pares = Object.keys(preciosEditados).map(function (examId) { return { examId: examId, precio: preciosEditados[examId] }; });
         if (!pares.length) { U.toast("No hay cambios para guardar.", "error"); return; }
-        S.cotizador.bulkSetPrecios(tenantId, pares, "manual");
+        S.cotizador.bulkSetPrecios(tenantId, pares, "manual", sedeListaPreciosId);
         preciosEditados = {};
-        U.toast("Precios guardados.", "success");
+        U.toast(sedeListaPreciosId ? "Precios de esta sede guardados." : "Precios guardados.", "success");
         cargar();
       });
       document.getElementById("btn-descargar-plantilla").addEventListener("click", descargarPlantillaExcel);
@@ -935,7 +1005,7 @@
       wrap.querySelector("#conf-aplicar").addEventListener("click", function () {
         var idsMarcados = Array.prototype.slice.call(wrap.querySelectorAll("[data-conf-match]:checked")).map(function (c) { return c.dataset.confMatch; });
         var pares = matches.filter(function (m) { return idsMarcados.indexOf(m.examId) !== -1; }).map(function (m) { return { examId: m.examId, precio: m.precio }; });
-        if (pares.length) S.cotizador.bulkSetPrecios(tenantId, pares, "excel");
+        if (pares.length) S.cotizador.bulkSetPrecios(tenantId, pares, "excel", sedeListaPreciosId);
         var partes = [];
         if (pares.length) partes.push(pares.length + " precio(s) de tu catálogo actualizados");
         if (totalPersonalizados) partes.push(totalPersonalizados + " examen(es) de referencia agregados a tu lista personalizada");

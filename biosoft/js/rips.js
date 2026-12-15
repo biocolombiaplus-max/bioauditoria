@@ -23,7 +23,7 @@
      tiene varias órdenes dentro del período seleccionado, sus procedimientos
      quedan todos bajo el mismo usuario (como exige la estructura RIPS), no
      duplicado por cada orden. */
-  function buildRipsJSON(tenant, orders, patientsById, preciosPorExamen) {
+  function buildRipsJSON(tenant, orders, patientsById, preciosDeSede) {
     var usuariosPorPaciente = {};
     var ordenPacientes = [];
 
@@ -68,7 +68,7 @@
           codDiagnosticoPrincipal: order.diagnosticoCIE10 || "",
           codDiagnosticoRelacionado: "",
           codComplicacion: "",
-          vrServicio: preciosPorExamen[ex.examId] || 0
+          vrServicio: preciosDeSede(order.sedeId)[ex.examId] || 0
         });
       });
     });
@@ -91,9 +91,23 @@
       var p = S.getPatient(o.patientId);
       if (p) patients[p.id] = p;
     });
-    var precios = {};
-    S.cotizador.listPrecios(tenant.id).forEach(function (p) { precios[p.examId] = p.precio; });
-    return buildRipsJSON(tenant, orders, patients, precios);
+    // Lista de precios EFECTIVA por sede (ver listPreciosEfectivos en
+    // store.js): un mismo corte de RIPS puede agrupar órdenes de varias
+    // sedes del mismo laboratorio, y cada una debe reportar el precio de la
+    // sede donde de verdad se tomó esa muestra — nunca uno solo para todo
+    // el lote. Se calcula una sola vez por sede (nunca por orden) para no
+    // repetir el mismo cálculo cientos de veces en un corte grande.
+    var cachePorSede = {};
+    function preciosDeSede(sedeId) {
+      var clave = sedeId || "";
+      if (!cachePorSede[clave]) {
+        var mapa = {};
+        S.cotizador.listPreciosEfectivos(tenant.id, sedeId).forEach(function (p) { mapa[p.examId] = p.precio; });
+        cachePorSede[clave] = mapa;
+      }
+      return cachePorSede[clave];
+    }
+    return buildRipsJSON(tenant, orders, patients, preciosDeSede);
   }
 
   function contarProcedimientos(ripsJson) {

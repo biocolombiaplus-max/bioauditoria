@@ -2667,9 +2667,49 @@
   // COTIZADOR DE EXÁMENES — lista de precios por examen y cotizaciones
   // generadas, por laboratorio (tenant).
   // ---------------------------------------------------------------------
+  // Lista de precios por SEDE (opcional): un registro sin "sedeId" (o con
+  // "" vacío) es el precio GENERAL del laboratorio, el único que existía
+  // antes de esto — sigue siendo la base para todo laboratorio de una sola
+  // sede o que no necesite precios distintos por sede. Un laboratorio
+  // multisede puede, sede por sede, fijar un precio propio solo para los
+  // exámenes que de verdad cambian ahí (ej. una sede con otro costo de
+  // arriendo/personal) — el resto de su catálogo sigue tomando
+  // automáticamente el precio general, sin tener que copiar la lista
+  // completa a cada sede. Por eso listPrecios() (sin sedeId) SOLO devuelve
+  // los generales: es el inventario que ya leían todas las pantallas que
+  // existían antes de esto, y debe seguir siendo exactamente ese — nunca
+  // debe mezclarse con un registro de sede, o un precio de "Sede Norte"
+  // terminaría usándose por error para facturar en "Sede Sur".
   function listPrecios(tenantId) {
     var db = loadDB();
-    return db.preciosExamenes.filter(function (p) { return p.tenantId === tenantId; });
+    return db.preciosExamenes.filter(function (p) { return p.tenantId === tenantId && !p.sedeId; });
+  }
+  // Solo los precios que ESTA sede fijó aparte (sin mezclar los generales)
+  // — es lo que pinta el editor de "Lista de Precios" cuando el laboratorio
+  // está viendo/editando una sede puntual, para que quede clarísimo cuáles
+  // exámenes tienen de verdad un precio propio ahí y cuáles siguen
+  // heredando el general.
+  function listPreciosDeSede(tenantId, sedeId) {
+    if (!sedeId) return [];
+    var db = loadDB();
+    return db.preciosExamenes.filter(function (p) { return p.tenantId === tenantId && p.sedeId === sedeId; });
+  }
+  // Lista EFECTIVA a cobrar en una sede dada: el precio propio de esa sede
+  // cuando existe, y si no, el general — es la que deben usar todos los
+  // lugares que de verdad cobran (crear una orden, facturar, cotizar,
+  // RIPS...), nunca listPrecios() a secas, para que la sede sí tenga efecto
+  // real sobre lo que se cobra. Sin sedeId (laboratorio de una sola sede,
+  // o pantalla sin ese dato a mano) se comporta exactamente como siempre:
+  // devuelve solo la lista general.
+  function listPreciosEfectivos(tenantId, sedeId) {
+    var db = loadDB();
+    var generales = db.preciosExamenes.filter(function (p) { return p.tenantId === tenantId && !p.sedeId; });
+    if (!sedeId) return generales;
+    var deEstaSede = db.preciosExamenes.filter(function (p) { return p.tenantId === tenantId && p.sedeId === sedeId; });
+    var mapa = {};
+    generales.forEach(function (p) { mapa[p.examId] = p; });
+    deEstaSede.forEach(function (p) { mapa[p.examId] = p; });
+    return Object.keys(mapa).map(function (k) { return mapa[k]; });
   }
   // origen ("manual" | "excel"): de dónde vino ESTE precio — se muestra
   // como insignia "📊 Desde Excel" en Lista de Precios (ver
@@ -2678,28 +2718,44 @@
   // última plantilla que subió, sin que eso oculte ni reemplace el
   // catálogo de BIOsoft — el examen sigue siendo el mismo, solo cambia de
   // dónde se sabe que vino el número.
-  function upsertPrecioEnDB(db, tenantId, examId, precio, origen) {
-    var reg = db.preciosExamenes.filter(function (p) { return p.tenantId === tenantId && p.examId === examId; })[0];
+  function upsertPrecioEnDB(db, tenantId, examId, precio, origen, sedeId) {
+    var reg = db.preciosExamenes.filter(function (p) { return p.tenantId === tenantId && p.examId === examId && (p.sedeId || "") === (sedeId || ""); })[0];
     if (reg) { reg.precio = precio; reg.actualizadoEn = nowISO(); reg.origen = origen || "manual"; }
-    else { reg = { id: uid("prc"), tenantId: tenantId, examId: examId, precio: precio, actualizadoEn: nowISO(), origen: origen || "manual" }; db.preciosExamenes.push(reg); }
+    else {
+      reg = { id: uid("prc"), tenantId: tenantId, examId: examId, precio: precio, actualizadoEn: nowISO(), origen: origen || "manual" };
+      if (sedeId) reg.sedeId = sedeId;
+      db.preciosExamenes.push(reg);
+    }
     return reg;
   }
-  function setPrecio(tenantId, examId, precio, origen) {
+  function setPrecio(tenantId, examId, precio, origen, sedeId) {
     var db = loadDB();
-    var reg = upsertPrecioEnDB(db, tenantId, examId, precio, origen);
+    var reg = upsertPrecioEnDB(db, tenantId, examId, precio, origen, sedeId);
     saveDB(db);
     fbWrite("preciosExamenes", reg.id, reg);
     return reg;
   }
-  function bulkSetPrecios(tenantId, pares, origen) {
+  function bulkSetPrecios(tenantId, pares, origen, sedeId) {
     // pares: [{ examId, precio }] — se carga y guarda la base de datos UNA
     // sola vez para todo el lote (listas de precios reales pueden traer
     // cientos o miles de filas; guardar por cada una sería demasiado lento).
     var db = loadDB();
-    var regs = pares.map(function (par) { return upsertPrecioEnDB(db, tenantId, par.examId, par.precio, origen); });
+    var regs = pares.map(function (par) { return upsertPrecioEnDB(db, tenantId, par.examId, par.precio, origen, sedeId); });
     saveDB(db);
     regs.forEach(function (reg) { fbWrite("preciosExamenes", reg.id, reg); });
     return regs;
+  }
+  // Quita el precio propio de una sede para UN examen puntual — vuelve a
+  // heredar el precio general de inmediato, sin dejar un registro "fantasma"
+  // en Firestore con un precio viejo que ya nadie edita desde la pantalla.
+  function quitarPrecioDeSede(tenantId, examId, sedeId) {
+    var db = loadDB();
+    var reg = db.preciosExamenes.filter(function (p) { return p.tenantId === tenantId && p.examId === examId && p.sedeId === sedeId; })[0];
+    if (!reg) return false;
+    db.preciosExamenes = db.preciosExamenes.filter(function (p) { return p.id !== reg.id; });
+    saveDB(db);
+    fbDelete("preciosExamenes", reg.id);
+    return true;
   }
 
   // Exámenes de referencia propios de un laboratorio (ej. tarifas de un
@@ -3468,6 +3524,7 @@
     },
     cotizador: {
       listPrecios: listPrecios, setPrecio: setPrecio, bulkSetPrecios: bulkSetPrecios,
+      listPreciosDeSede: listPreciosDeSede, listPreciosEfectivos: listPreciosEfectivos, quitarPrecioDeSede: quitarPrecioDeSede,
       listCotizaciones: listCotizaciones, createCotizacion: createCotizacion, updateCotizacion: updateCotizacion,
       listExamenesPersonalizados: listExamenesPersonalizados, bulkUpsertExamenesPersonalizados: bulkUpsertExamenesPersonalizados,
       listConvenios: listConvenios, createConvenio: createConvenio, updateConvenio: updateConvenio, eliminarConvenio: eliminarConvenio,

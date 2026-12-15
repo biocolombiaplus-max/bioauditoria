@@ -227,7 +227,7 @@
       var host = document.getElementById("fv-detalle");
       var pac = S.getPatient(ordenCargada.patientId);
       var precios = {};
-      S.cotizador.listPrecios(tenant.id).forEach(function (p) { precios[p.examId] = p.precio; });
+      S.cotizador.listPreciosEfectivos(tenant.id, ordenCargada.sedeId).forEach(function (p) { precios[p.examId] = p.precio; });
       var items = ordenCargada.examenes.map(function (ex) {
         var exCat = C.examenEfectivo(ex.examId, tenant);
         return { examId: ex.examId, nombre: exCat ? exCat.nombre : ex.examId, cups: exCat ? exCat.cups : "", precio: precios[ex.examId] || 0 };

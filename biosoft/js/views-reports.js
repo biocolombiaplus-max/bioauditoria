@@ -538,7 +538,20 @@
         var fecha = (o.fechaOrden || "").slice(0, 10);
         return fecha >= desde && fecha <= hasta;
       });
-      var preciosPorId = {}; S.cotizador.listPrecios(tenantId).forEach(function (p) { preciosPorId[p.examId] = p.precio; });
+      // Lista de precios EFECTIVA por sede: este rango de fechas puede
+      // mezclar órdenes de varias sedes del mismo laboratorio, y cada una
+      // debe valorarse con el precio de la sede donde de verdad se tomó —
+      // se calcula una sola vez por sede, no por orden.
+      var cachePreciosPorSede = {};
+      function preciosDeSede(sedeId) {
+        var clave = sedeId || "";
+        if (!cachePreciosPorSede[clave]) {
+          var mapa = {};
+          S.cotizador.listPreciosEfectivos(tenantId, sedeId).forEach(function (p) { mapa[p.examId] = p.precio; });
+          cachePreciosPorSede[clave] = mapa;
+        }
+        return cachePreciosPorSede[clave];
+      }
       var convenios = S.cotizador.listConvenios(tenantId);
       var cachePorConvenio = {};
       var porDia = {}, porAliado = {};
@@ -551,7 +564,7 @@
           porDia[fecha] = (porDia[fecha] || 0) + 1;
           var aliado = o.convenioNombre || "Particulares";
           porAliado[aliado] = (porAliado[aliado] || 0) + 1;
-          totalIngresos += valorExamenEnConvenio(tenantId, examId, o.convenioId, preciosPorId, convenios, cachePorConvenio);
+          totalIngresos += valorExamenEnConvenio(tenantId, examId, o.convenioId, preciosDeSede(o.sedeId), convenios, cachePorConvenio);
           if ((ex.estado === "validado" || ex.estado === "remitido") && ex.fechaValidacion) {
             var dias = (new Date(ex.fechaValidacion) - new Date(o.fechaOrden)) / 86400000;
             if (dias >= 0) { sumaDiasEntrega += dias; countEntrega++; }
@@ -796,8 +809,20 @@
         // no guardan un precio por examen individual, así que esto es el
         // mejor cálculo disponible, igual que la sugerencia automática de
         // "Valor a Cobrar" al crear la orden.
-        var preciosPorId = {};
-        S.cotizador.listPrecios(tenantId).forEach(function (p) { preciosPorId[p.examId] = p.precio; });
+        // Lista de precios EFECTIVA por sede (ver listPreciosEfectivos en
+        // store.js): esta relación puede mezclar órdenes de varias sedes
+        // del mismo laboratorio, cada una valorada con el precio de la
+        // sede donde de verdad se tomó la muestra.
+        var cachePreciosPorSedeRelacion = {};
+        function preciosDeSedeRelacion(sedeId) {
+          var clave = sedeId || "";
+          if (!cachePreciosPorSedeRelacion[clave]) {
+            var mapa = {};
+            S.cotizador.listPreciosEfectivos(tenantId, sedeId).forEach(function (p) { mapa[p.examId] = p.precio; });
+            cachePreciosPorSedeRelacion[clave] = mapa;
+          }
+          return cachePreciosPorSedeRelacion[clave];
+        }
         var convenios = S.cotizador.listConvenios(tenantId);
         var convenioPreciosPorConvenio = {};
         function preciosDeConvenio(convenioId) {
@@ -808,8 +833,8 @@
           }
           return convenioPreciosPorConvenio[convenioId];
         }
-        function valorExamen(examId, convenioId) {
-          var base = preciosPorId[examId] || 0;
+        function valorExamen(examId, convenioId, sedeId) {
+          var base = preciosDeSedeRelacion(sedeId)[examId] || 0;
           if (!convenioId) return base;
           var convenio = convenios.filter(function (c) { return c.id === convenioId; })[0];
           if (!convenio) return base;
@@ -836,7 +861,7 @@
             aliado: o.convenioNombre || "Particulares",
             examenes: o.examenes.map(function (ex) {
               var exCat = BIO_CATALOG.examenEfectivo(ex.examId, tenant);
-              return { nombre: exCat ? exCat.nombre : ex.examId, valor: valorExamen(ex.examId, o.convenioId) };
+              return { nombre: exCat ? exCat.nombre : ex.examId, valor: valorExamen(ex.examId, o.convenioId, o.sedeId) };
             })
           };
         }).sort(function (a, b) { return a.fecha.localeCompare(b.fecha); });

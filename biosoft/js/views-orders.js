@@ -405,9 +405,20 @@
     // digitarlo a mano. Sigue siendo editable: si quien registra la orden lo
     // cambia manualmente, ya no se vuelve a recalcular solo.
     var preciosPorId = {};
-    if (tenant.mostrarPrecioOrden) {
-      S.cotizador.listPrecios(session.tenantId).forEach(function (p) { preciosPorId[p.examId] = p.precio; });
+    // Si el laboratorio usa Multisede y esta sede tiene su propia lista de
+    // precios (ver "Lista de Precios por Sede" en Cotizador), el "Valor a
+    // Cobrar" sugerido debe salir de ESA lista, no de la general — se
+    // recalcula también cada vez que cambia la sede elegida (ver
+    // selSedeOrden más abajo). Al abrir el formulario se usa la sede fija
+    // del usuario (session.sedeId) o la que el superadmin esté viendo
+    // (BIO_AUTH.sedeVistaAdmin()) como mejor estimado hasta que se elija
+    // una explícitamente en el propio formulario.
+    function cargarPreciosDeSede(sedeId) {
+      preciosPorId = {};
+      if (!tenant.mostrarPrecioOrden) return;
+      S.cotizador.listPreciosEfectivos(session.tenantId, sedeId).forEach(function (p) { preciosPorId[p.examId] = p.precio; });
     }
+    cargarPreciosDeSede(tenant.multisede ? (session.sedeId || BIO_AUTH.sedeVistaAdmin()) : "");
     var precioEditadoManualmente = false;
     // Convenio/aliado (empresa con precios especiales — ver "🤝 Convenios"
     // en Cotizaciones): opcional, para dejar la orden ligada a esa empresa.
@@ -728,6 +739,11 @@
         tomas.map(function (t) { return '<option value="' + t.id + '">' + U.esc(t.nombre) + "</option>"; }).join("");
     }
     if (selSedeOrden) selSedeOrden.addEventListener("change", renderTomasMuestraOrden);
+    if (selSedeOrden) selSedeOrden.addEventListener("change", function () {
+      cargarPreciosDeSede(selSedeOrden.value);
+      precioEditadoManualmente = false;
+      renderSections(); renderExams(); renderChips(); sugerirValorCobrar();
+    });
     renderTomasMuestraOrden();
 
     function renderSections() {
@@ -1345,7 +1361,7 @@
   async function abrirReciboOrden(order, tenant, onDone) {
     var pac = S.getPatient(order.patientId);
     var precios = {};
-    S.cotizador.listPrecios(order.tenantId).forEach(function (p) { precios[p.examId] = p.precio; });
+    S.cotizador.listPreciosEfectivos(order.tenantId, order.sedeId).forEach(function (p) { precios[p.examId] = p.precio; });
     // En Venezuela, el cajero elige por ORDEN si este cobro sale como
     // Recibo o como Factura (ver el selector en el modal de abajo) — en
     // vez de depender de un único formato fijo para todo el laboratorio
@@ -1614,7 +1630,7 @@
         "Registró un abono de " + fmtMoneda(monto) + " para la orden " + order.numeroOrden + " (" + (nuevoSaldo > 0 ? "saldo pendiente: " + fmtMoneda(nuevoSaldo) : "queda totalmente pagada") + ").");
       U.closeModal(wrap);
       var precios = {};
-      S.cotizador.listPrecios(order.tenantId).forEach(function (p) { precios[p.examId] = p.precio; });
+      S.cotizador.listPreciosEfectivos(order.tenantId, order.sedeId).forEach(function (p) { precios[p.examId] = p.precio; });
       var bytes = await BIO_PDF_RECIBO_ORDEN.buildReciboOrdenPDF(order, pac, tenant, order.pago, precios);
       U.downloadBytes(bytes, "Recibo_Abono_Orden_" + order.numeroOrden + ".pdf");
       U.toast("Abono registrado" + (nuevoSaldo > 0 ? " — saldo pendiente: " + fmtMoneda(nuevoSaldo) : " — orden totalmente pagada") + ".", "success");
@@ -1999,7 +2015,7 @@
     var idsExistentes = {};
     order.examenes.forEach(function (ex) { idsExistentes[ex.examId] = true; });
     var precios = {};
-    S.cotizador.listPrecios(tenant.id).forEach(function (p) { precios[p.examId] = p.precio; });
+    S.cotizador.listPreciosEfectivos(tenant.id, order.sedeId).forEach(function (p) { precios[p.examId] = p.precio; });
     var seleccionados = [];
     var searchTerm = "";
 
@@ -2098,7 +2114,7 @@
     var precioExamen = 0;
     if (ajustaValor) {
       var precios = {};
-      S.cotizador.listPrecios(tenant.id).forEach(function (p) { precios[p.examId] = p.precio; });
+      S.cotizador.listPreciosEfectivos(tenant.id, order.sedeId).forEach(function (p) { precios[p.examId] = p.precio; });
       precioExamen = precios[ex.examId] || 0;
     }
     var sugerido = ajustaValor ? Math.max(0, order.valorCobrar - precioExamen) : 0;
