@@ -670,13 +670,72 @@
         var btnIgnorar = document.getElementById("btn-ignorar-orden-hoy");
         if (btnIgnorar) btnIgnorar.addEventListener("click", function () { elOrdenHoyBanner.classList.add("hidden"); });
       }
-      function mostrarSeleccionado(p) {
+      function mostrarSeleccionadoFinal(p) {
         elIdOculto.value = p.id;
         elSeleccionadoTxt.textContent = textoPaciente(p);
         elSeleccionado.classList.remove("hidden");
         inpBusqueda.classList.add("hidden");
         elResultados.classList.add("hidden");
         actualizarAvisoOrdenHoy(p);
+      }
+      // Paso de confirmación "muy pro" al reconocer a un paciente que YA
+      // existe (vuelve al laboratorio): antes de seguir armando la orden,
+      // se le pregunta de una vez si su teléfono/correo siguen igual (el
+      // dato que más cambia entre una visita y otra) y se le pide elegir
+      // quién toma la muestra ESTA VEZ — nunca se asume en silencio que es
+      // la misma persona de la última orden. Si nada cambió, "Continuar" es
+      // un solo clic; si algo cambió, se corrige ahí mismo sin salir a otra
+      // pantalla. "Editar otros datos" abre el formulario completo solo
+      // para lo que no sea teléfono/correo (dirección, EPS, etc.).
+      function mostrarSeleccionado(p) {
+        var wrapConf = U.openModal(
+          '<h3 class="modal-title">👤 ' + U.esc(U.nombreCompleto(p)) + ' ya está registrado</h3>' +
+          '<p class="text-muted" style="margin-top:0">Confirma que su teléfono y correo sigan igual (o corrígelos de una vez) y elige quién toma la muestra esta vez.</p>' +
+          '<div class="form-grid">' +
+          U.telefonoInputHtml("confPacTelefono", "Teléfono / WhatsApp", p.celular, p.pais) +
+          F.inp("confPacCorreo", "Correo Electrónico", p.email, false, "email") +
+          "</div>" +
+          '<div style="margin:0 0 14px"><button type="button" class="btn btn-ghost btn-sm" id="btn-conf-editar-otros">' + U.icon("edit") + " Editar otros datos del paciente (dirección, EPS, etc.)</button></div>" +
+          '<div class="field"><label>🧪 Tomado por</label><select id="confPacTomadoPor">' +
+          '<option value="">Sin especificar</option>' +
+          usuariosParaToma.map(function (u) { return '<option value="' + u.id + '" ' + (u.id === session.userId ? "selected" : "") + ">" + U.esc(u.nombre) + "</option>"; }).join("") +
+          "</select></div>" +
+          '<div class="flex gap-2 justify-between" style="margin-top:16px">' +
+          '<button type="button" class="btn btn-ghost" id="btn-conf-cambiar-paciente">✕ No es este paciente</button>' +
+          '<button type="button" class="btn btn-primary" id="btn-conf-continuar">' + U.icon("check") + " Continuar</button>" +
+          "</div>",
+          {}
+        );
+        wrapConf.querySelector("#btn-conf-cambiar-paciente").addEventListener("click", function () { U.closeModal(wrapConf); mostrarBuscador(); });
+        wrapConf.querySelector("#btn-conf-editar-otros").addEventListener("click", function () {
+          U.closeModal(wrapConf);
+          window.BIO_openPatientForm(p, function () {
+            var actualizado = S.getPatient(p.id);
+            if (actualizado) {
+              var idx = patients.findIndex(function (x) { return x.id === p.id; });
+              if (idx >= 0) patients[idx] = actualizado;
+              mostrarSeleccionado(actualizado);
+            }
+          });
+        });
+        wrapConf.querySelector("#btn-conf-continuar").addEventListener("click", function () {
+          var telefonoNuevo = U.leerTelefonoCompuesto(wrapConf, "confPacTelefono");
+          var correoNuevo = wrapConf.querySelector("#f_confPacCorreo").value.trim();
+          var patch = {};
+          if (telefonoNuevo !== (p.celular || "")) patch.celular = telefonoNuevo;
+          if (correoNuevo !== (p.email || "")) patch.email = correoNuevo;
+          var pFinal = p;
+          if (Object.keys(patch).length) {
+            pFinal = S.updatePatient(p.id, patch) || p;
+            var idxPatch = patients.findIndex(function (x) { return x.id === p.id; });
+            if (idxPatch >= 0) patients[idxPatch] = pFinal;
+          }
+          var selTomadoPorConf = wrapConf.querySelector("#confPacTomadoPor");
+          var elTomadoPorForm = document.getElementById("f_tomadoPorId");
+          if (elTomadoPorForm && selTomadoPorConf) elTomadoPorForm.value = selTomadoPorConf.value;
+          U.closeModal(wrapConf);
+          mostrarSeleccionadoFinal(pFinal);
+        });
       }
       function mostrarBuscador() {
         elIdOculto.value = "";
@@ -723,11 +782,16 @@
           if (actualizado) {
             var idx = patients.findIndex(function (x) { return x.id === p.id; });
             if (idx >= 0) patients[idx] = actualizado;
-            mostrarSeleccionado(actualizado);
+            mostrarSeleccionadoFinal(actualizado);
           }
         });
       });
 
+      // Un paciente que llega PREELEGIDO (ej. botón "Nueva Orden" desde su
+      // propio perfil) sigue siendo un paciente que ya existe — se le pide
+      // la misma confirmación rápida de datos y "Tomado por" que a uno
+      // elegido por el buscador, nunca se salta ese paso solo porque ya
+      // venía preseleccionado.
       var prefillPaciente = prefillId ? patients.filter(function (p) { return p.id === prefillId; })[0] : null;
       if (prefillPaciente) mostrarSeleccionado(prefillPaciente); else mostrarBuscador();
     })();
