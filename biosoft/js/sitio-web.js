@@ -22,7 +22,23 @@
 (function () {
   "use strict";
 
-  function normalizarDocumento(v) { return (v || "").toString().replace(/[^A-Za-z0-9]/g, "").toUpperCase(); }
+  // En Venezuela el paciente casi siempre escribe su cédula con el prefijo
+  // "V-" (venezolano) o "E-" (extranjero) delante del número — igual que
+  // aparece impreso en su cédula física — pero ese prefijo puede o no
+  // haber quedado guardado en su ficha, según cómo lo haya digitado quien
+  // registró al paciente. Sin esto, "V-27521402" (lo que escribe el
+  // paciente en la Página Web) nunca calzaba con "27521402" (lo que quedó
+  // guardado), y el paciente veía "no encontrado" aunque su resultado SÍ
+  // estuviera publicado — bug real reportado, confirmado verificando
+  // directo en la base de datos que el resultado sí existía bien publicado.
+  // Se quita ese prefijo ANTES de comparar, solo cuando le siguen varios
+  // dígitos seguidos — nunca a un documento tipo CURP/INE mexicano, que sí
+  // puede empezar por esas letras pero seguido de más letras, no de puros
+  // dígitos, así que nunca se ve afectado.
+  function normalizarDocumento(v) {
+    var s = (v || "").toString().trim().replace(/^[veVE][-.\s]?(?=\d{4,})/, "");
+    return s.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  }
 
   // ---------------------------------------------------------------------
   // Contenido genérico de respaldo — se usa mientras carga la personalización
