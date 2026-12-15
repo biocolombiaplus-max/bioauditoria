@@ -198,10 +198,28 @@
           minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
           maxX = Math.min(canvas.width - 1, maxX + pad); maxY = Math.min(canvas.height - 1, maxY + pad);
           var w = maxX - minX + 1, h = maxY - minY + 1;
+          // El recorte SIEMPRE se exporta a una resolución razonable (tope
+          // de 300px de lado, el mismo límite que ya se aplica al subir un
+          // logo desde Configuración), nunca a la del archivo original —
+          // un logo o firma subido hace tiempo (de antes de que existiera
+          // ese límite) o llegado por cualquier otra vía puede venir a
+          // miles de píxeles de lado; jsPDF embebe la imagen TAL CUAL en
+          // el PDF sin volver a comprimirla, sin importar en qué tamaño
+          // tan chico se vaya a imprimir (ej. un logo de 821×436px
+          // mostrado en apenas 63×34pt) — eso es lo que puede inflar el
+          // PDF final muy por encima del límite de 1 MiB de Firestore
+          // (bug real: una orden no se podía publicar en la Página Web
+          // porque su PDF pesaba casi 1.8 MB, casi todo por un solo logo
+          // embebido así de grande). 300px de lado sigue siendo de sobra
+          // para imprimirse nítido en cualquier tamaño de logo real de un
+          // informe.
+          var LADO_MAX_RECORTE = 300;
+          var factorEscala = Math.min(1, LADO_MAX_RECORTE / Math.max(w, h));
+          var outW = Math.max(1, Math.round(w * factorEscala)), outH = Math.max(1, Math.round(h * factorEscala));
           var out = document.createElement("canvas");
-          out.width = w; out.height = h;
-          out.getContext("2d").drawImage(canvas, minX, minY, w, h, 0, 0, w, h);
-          resolverUnaVez({ url: out.toDataURL("image/png"), w: w, h: h });
+          out.width = outW; out.height = outH;
+          out.getContext("2d").drawImage(canvas, minX, minY, w, h, 0, 0, outW, outH);
+          resolverUnaVez({ url: out.toDataURL("image/png"), w: outW, h: outH });
         } catch (e) {
           resolverUnaVez({ url: dataUrl, w: img.naturalWidth || 200, h: img.naturalHeight || 80 });
         }
