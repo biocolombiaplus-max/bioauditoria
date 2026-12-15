@@ -195,7 +195,14 @@
   function renderShell() {
     var session = BIO_AUTH.getSession();
     var tenant = BIO_AUTH.currentTenant();
-    BIO_UI.applyTenantTheme(tenant);
+    // Si este usuario está parado en una sede (restringido a la suya, o un
+    // Administrador "viendo" una en particular — ver BIO_AUTH.sedeEnUso) y
+    // esa sede tiene su propio diseño configurado, el menú y los colores
+    // de TODA la app cambian a los de esa sede — así cualquiera distingue
+    // de un vistazo en cuál sede está trabajando, sin tener que leer nada
+    // (ver tenantEfectivoParaSede en catalog.js). Viendo "Todas las sedes"
+    // (o sin Multisede), se ve el diseño general de siempre.
+    BIO_UI.applyTenantTheme(BIO_CATALOG.tenantEfectivoParaSede(tenant, BIO_AUTH.sedeEnUso()));
 
     var esDemo = !!(tenant && tenant.id === "demo");
     document.getElementById("demo-banner").classList.toggle("hidden", !esDemo);

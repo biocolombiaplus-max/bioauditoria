@@ -1041,7 +1041,8 @@
     var id = "SEDE_" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
     var nueva = {
       id: id, nombre: (datos.nombre || "").trim(), direccion: (datos.direccion || "").trim(),
-      ciudad: (datos.ciudad || "").trim(), telefono: (datos.telefono || "").trim(), activa: true
+      ciudad: (datos.ciudad || "").trim(), telefono: (datos.telefono || "").trim(), activa: true,
+      branding: datos.branding || null
     };
     tenant.sedes.push(nueva);
     return nueva;
@@ -1108,10 +1109,39 @@
   // ver ambas a la vez sin confundirlas. Estable mientras no se reordenen
   // las sedes (se agregan siempre al final, nunca se reinsertan).
   var PALETA_COLOR_SEDE = ["#2563eb", "#059669", "#d97706", "#db2777", "#7c3aed", "#0891b2", "#dc2626", "#65a30d", "#9333ea", "#0d9488"];
+  // Si el laboratorio le configuró su propio "Diseño" a esta sede (ver
+  // sede.branding y tenantEfectivoParaSede más abajo), el color de su
+  // etiqueta pasa a ser el MISMO Color Primario de ese diseño — así la
+  // etiqueta que distingue la sede en pacientes/órdenes/bandeja coincide
+  // con el color que esa sede ya usa en su propio menú y sus informes, en
+  // vez de ser un color aparte sin relación. Sin diseño propio, sigue
+  // siendo automático (de la paleta), sin que el laboratorio tenga que
+  // configurar nada.
   function sedeColor(tenant, sedeId) {
     if (!sedeId) return "";
-    var idx = sedesEfectivas(tenant).map(function (s) { return s.id; }).indexOf(sedeId);
+    var s = sedePorId(tenant, sedeId);
+    if (s && s.branding && s.branding.activo && s.branding.colorPrimario) return s.branding.colorPrimario;
+    var idx = sedesEfectivas(tenant).map(function (x) { return x.id; }).indexOf(sedeId);
     return idx === -1 ? "#6b7280" : PALETA_COLOR_SEDE[idx % PALETA_COLOR_SEDE.length];
+  }
+  // Devuelve un tenant "efectivo" para dibujar el menú de la app o un
+  // informe de ESTA sede en particular: si el laboratorio le activó su
+  // propio diseño (sede.branding.activo), se superponen sus colores y
+  // tipografía sobre una copia del tenant general — el logo y todo lo
+  // demás (nombre, NIT, dirección, etc.) siguen siendo los del
+  // laboratorio, solo cambia la parte visual que la sede personalizó.
+  // Sin diseño propio (el caso de siempre, sin ninguna sede configurada
+  // así) devuelve el MISMO tenant sin tocarlo, para no gastar una copia de
+  // más en el caso común.
+  function tenantEfectivoParaSede(tenant, sedeId) {
+    if (!tenant || !sedeId) return tenant;
+    var s = sedePorId(tenant, sedeId);
+    if (!s || !s.branding || !s.branding.activo) return tenant;
+    var b = s.branding;
+    var campos = ["colorPrimario", "colorSecundario", "colorBandaSeccion", "colorTextoMenu", "colorTitulos", "colorSubtitulos", "fuenteReporte", "tamanoFuenteReporte"];
+    var overrides = {};
+    campos.forEach(function (c) { if (b[c] != null && b[c] !== "") overrides[c] = b[c]; });
+    return Object.assign({}, tenant, overrides);
   }
   // Etiqueta HTML lista para usar junto al nombre de un paciente/orden,
   // coloreada según la sede — devuelve "" si no aplica (laboratorio sin
@@ -2686,6 +2716,7 @@
     actualizarTomaMuestra: actualizarTomaMuestra,
     eliminarTomaMuestra: eliminarTomaMuestra,
     sedeNombre: sedeNombre, sedeColor: sedeColor, sedeTagHtml: sedeTagHtml, sedeProcesamientoDelExamen: sedeProcesamientoDelExamen,
+    tenantEfectivoParaSede: tenantEfectivoParaSede,
     tomaMuestraNombre: tomaMuestraNombre,
     // Constructores de parámetro (ver su definición arriba, cerca de
     // EXAMENES) — se exportan para que "Subir Excel de Exámenes"

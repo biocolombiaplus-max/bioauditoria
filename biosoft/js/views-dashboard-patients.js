@@ -91,6 +91,10 @@
     if (selSedeVista) selSedeVista.addEventListener("change", function () {
       BIO_AUTH.setSedeVistaAdmin(selSedeVista.value);
       U.toast(selSedeVista.value ? "Ahora viendo solo: " + (C.sedeNombre(tenant, selSedeVista.value) || "esa sede") + "." : "Ahora viendo todas las sedes juntas.", "success");
+      // Si la sede tiene su propio diseño, el menú/colores de toda la app
+      // deben reflejarlo de inmediato al cambiar aquí, sin esperar a salir
+      // y volver a entrar a otra pantalla (ver renderShell en router.js).
+      if (window.BIO_ROUTER) window.BIO_ROUTER.renderShell();
       window.BIO_VIEWS.dashboard(root);
     });
   };

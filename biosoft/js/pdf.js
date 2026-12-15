@@ -679,6 +679,12 @@
   }
 
   async function buildResultadosPDF(order, patient, tenant, modo) {
+    // Si el laboratorio le configuró su propio diseño (colores/tipografía)
+    // a la sede donde se tomó esta orden, el informe se dibuja con ESE
+    // diseño en vez del general — ver tenantEfectivoParaSede en
+    // catalog.js. Sin diseño propio en esa sede, es el mismo tenant de
+    // siempre, sin ningún cambio.
+    tenant = C.tenantEfectivoParaSede(tenant, order.sedeId);
     var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
     var doc = new jsPDFCtor({ unit: "pt", format: "letter" });
     var pageW = doc.internal.pageSize.getWidth();

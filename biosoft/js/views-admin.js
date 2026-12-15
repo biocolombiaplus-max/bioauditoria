@@ -1839,7 +1839,7 @@
         (sedes.length
           ? '<div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Ciudad</th><th>Dirección</th><th>Teléfono</th><th>Tomas de muestra</th><th>Estado</th><th></th></tr></thead><tbody>' +
             sedes.map(function (s) {
-              return "<tr><td>" + U.esc(s.nombre) + "</td><td>" + U.esc(s.ciudad || "—") + "</td><td>" + U.esc(s.direccion || "—") + "</td><td>" + U.esc(s.telefono || "—") + "</td>" +
+              return "<tr><td><span style='display:inline-block;width:10px;height:10px;border-radius:50%;background:" + C.sedeColor(tenant, s.id) + ";margin-right:6px' title='Color de esta sede'></span>" + U.esc(s.nombre) + (s.branding && s.branding.activo ? ' <span class="text-muted" style="font-size:11px">🎨 diseño propio</span>' : "") + "</td><td>" + U.esc(s.ciudad || "—") + "</td><td>" + U.esc(s.direccion || "—") + "</td><td>" + U.esc(s.telefono || "—") + "</td>" +
                 "<td>" + C.tomasMuestraEfectivas(tenant, s.id).length + "</td>" +
                 "<td>" + (s.activa ? '<span class="badge badge-validado">Activa</span>' : '<span class="badge badge-suspendido">Inactiva</span>') + "</td>" +
                 '<td><div class="flex gap-1 wrap"><button type="button" class="btn btn-ghost btn-sm" data-editar-sede="' + s.id + '">' + U.icon("edit") + "</button>" +
@@ -1923,6 +1923,16 @@
 
   function abrirFormSede(tenant, sede, onSaved) {
     var editando = !!sede;
+    // Diseño propio de esta sede (colores y tipografía): opcional, igual
+    // concepto que "Marca e Identidad Visual" del laboratorio en general
+    // (ver Configuración), pero solo para ESTA sede — ver
+    // tenantEfectivoParaSede en catalog.js, que lo aplica tanto al menú de
+    // quien esté parado en esta sede como a los informes de sus órdenes.
+    // Sin activar, la sede sigue heredando el diseño general tal cual,
+    // sin ningún cambio.
+    var b = (sede && sede.branding) || {};
+    var colorPrimarioDef = b.colorPrimario || tenant.colorPrimario || "#f97316";
+    var colorSecundarioDef = b.colorSecundario || tenant.colorSecundario || "#2e1065";
     var wrap = U.openModal(
       '<h3 class="modal-title">' + (editando ? "Editar Sede" : "Agregar Sede") + "</h3>" +
       '<form id="sede-form"><div class="form-grid">' +
@@ -1932,16 +1942,78 @@
       F.inp("telefono", "Teléfono", sede ? sede.telefono : "") +
       "</div>" +
       (editando ? '<label class="checkbox-row"><input type="checkbox" id="f_activa" ' + (sede.activa !== false ? "checked" : "") + '/> Sede activa (aparece para elegir en órdenes nuevas)</label>' : "") +
+      '<div class="checkbox-row" style="margin-top:10px"><input type="checkbox" id="f_sede_diseno_activo" ' + (b.activo ? "checked" : "") + '/><label style="margin:0" for="f_sede_diseno_activo">🎨 Usar un diseño propio para esta sede (colores y tipografía)</label></div>' +
+      '<p class="text-muted" style="margin:4px 0 10px;font-size:12px">Sin esto activado, la sede usa el mismo diseño general del laboratorio (Configuración → Marca e Identidad Visual). Con esto activado, cambia el color del menú y de los informes de quien esté trabajando en ESTA sede — también sirve para distinguirla de un vistazo en los listados de pacientes/órdenes.</p>' +
+      '<div id="sede-diseno-box" class="' + (b.activo ? "" : "hidden") + '">' +
+      '<div class="form-grid">' +
+      '<div class="field"><label>Color Primario</label><input type="color" id="f_sede_colorPrimario" value="' + colorPrimarioDef + '"/></div>' +
+      '<div class="field"><label>Color Secundario (fondo del menú)</label><input type="color" id="f_sede_colorSecundario" value="' + colorSecundarioDef + '"/></div>' +
+      '<div class="field"><label>Color del Texto del Menú</label>' +
+      '<div class="flex gap-2" style="align-items:center">' +
+      '<input type="color" id="f_sede_colorTextoMenu" value="' + (b.colorTextoMenu || U.contrastColor(colorSecundarioDef)) + '"/>' +
+      '<button type="button" class="btn btn-ghost btn-sm" id="btn-sede-texto-auto">Automático</button>' +
+      "</div></div>" +
+      '<div class="field"><label>Color de Títulos</label>' +
+      '<div class="flex gap-2" style="align-items:center">' +
+      '<input type="color" id="f_sede_colorTitulos" value="' + (b.colorTitulos || colorSecundarioDef) + '"/>' +
+      '<button type="button" class="btn btn-ghost btn-sm" id="btn-sede-titulos-auto">Automático</button>' +
+      "</div></div>" +
+      '<div class="field"><label>Color de Subtítulos</label>' +
+      '<div class="flex gap-2" style="align-items:center">' +
+      '<input type="color" id="f_sede_colorSubtitulos" value="' + (b.colorSubtitulos || colorPrimarioDef) + '"/>' +
+      '<button type="button" class="btn btn-ghost btn-sm" id="btn-sede-subtitulos-auto">Automático</button>' +
+      "</div></div>" +
+      '<div class="field"><label>Color de las Barras de Sección (informes)</label><input type="color" id="f_sede_colorBandaSeccion" value="' + (b.colorBandaSeccion || colorPrimarioDef) + '"/></div>' +
+      '<div class="field"><label>Tipografía del Reporte</label><select id="f_sede_fuenteReporte">' +
+      '<option value="helvetica"' + (!b.fuenteReporte || b.fuenteReporte === "helvetica" ? " selected" : "") + '>Helvetica (moderna, sin serifa)</option>' +
+      '<option value="times"' + (b.fuenteReporte === "times" ? " selected" : "") + '>Times (clásica, con serifa)</option>' +
+      '<option value="courier"' + (b.fuenteReporte === "courier" ? " selected" : "") + '>Courier (monoespaciada, tipo consola)</option>' +
+      "</select></div>" +
+      '<div class="field"><label>Tamaño de Letra del Reporte</label><select id="f_sede_tamanoFuenteReporte">' +
+      '<option value="7"' + (b.tamanoFuenteReporte === 7 ? " selected" : "") + '>Pequeña</option>' +
+      '<option value="8"' + (!b.tamanoFuenteReporte || b.tamanoFuenteReporte === 8 ? " selected" : "") + '>Normal</option>' +
+      '<option value="9"' + (b.tamanoFuenteReporte === 9 ? " selected" : "") + '>Grande</option>' +
+      '<option value="10"' + (b.tamanoFuenteReporte === 10 ? " selected" : "") + '>Muy grande</option>' +
+      "</select></div>" +
+      "</div></div>" +
       '<div class="flex gap-2 justify-between" style="margin-top:10px"><button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button><button type="submit" class="btn btn-primary">' + U.icon("check") + " Guardar</button></div>" +
       "</form>"
     );
+    var chkDiseno = wrap.querySelector("#f_sede_diseno_activo");
+    var boxDiseno = wrap.querySelector("#sede-diseno-box");
+    chkDiseno.addEventListener("change", function () { boxDiseno.classList.toggle("hidden", !chkDiseno.checked); });
+    var btnTextoAuto = wrap.querySelector("#btn-sede-texto-auto");
+    if (btnTextoAuto) btnTextoAuto.addEventListener("click", function () {
+      wrap.querySelector("#f_sede_colorTextoMenu").value = U.contrastColor(wrap.querySelector("#f_sede_colorSecundario").value);
+    });
+    var btnTitulosAuto = wrap.querySelector("#btn-sede-titulos-auto");
+    if (btnTitulosAuto) btnTitulosAuto.addEventListener("click", function () {
+      wrap.querySelector("#f_sede_colorTitulos").value = wrap.querySelector("#f_sede_colorSecundario").value;
+    });
+    var btnSubtitulosAuto = wrap.querySelector("#btn-sede-subtitulos-auto");
+    if (btnSubtitulosAuto) btnSubtitulosAuto.addEventListener("click", function () {
+      wrap.querySelector("#f_sede_colorSubtitulos").value = wrap.querySelector("#f_sede_colorPrimario").value;
+    });
     wrap.querySelector("#sede-form").addEventListener("submit", function (e) {
       e.preventDefault();
       var session = BIO_AUTH.getSession();
       var g = function (id) { return wrap.querySelector("#f_" + id).value.trim(); };
       var nombre = g("nombre");
       if (!nombre) { U.toast("Ponle un nombre a la sede.", "error"); return; }
-      var datos = { nombre: nombre, ciudad: g("ciudad"), direccion: g("direccion"), telefono: g("telefono") };
+      var datos = {
+        nombre: nombre, ciudad: g("ciudad"), direccion: g("direccion"), telefono: g("telefono"),
+        branding: {
+          activo: chkDiseno.checked,
+          colorPrimario: wrap.querySelector("#f_sede_colorPrimario").value,
+          colorSecundario: wrap.querySelector("#f_sede_colorSecundario").value,
+          colorTextoMenu: wrap.querySelector("#f_sede_colorTextoMenu").value,
+          colorTitulos: wrap.querySelector("#f_sede_colorTitulos").value,
+          colorSubtitulos: wrap.querySelector("#f_sede_colorSubtitulos").value,
+          colorBandaSeccion: wrap.querySelector("#f_sede_colorBandaSeccion").value,
+          fuenteReporte: wrap.querySelector("#f_sede_fuenteReporte").value,
+          tamanoFuenteReporte: parseInt(wrap.querySelector("#f_sede_tamanoFuenteReporte").value, 10) || 8
+        }
+      };
       if (editando) {
         if (wrap.querySelector("#f_activa")) datos.activa = wrap.querySelector("#f_activa").checked;
         C.actualizarSede(tenant, sede.id, datos);
