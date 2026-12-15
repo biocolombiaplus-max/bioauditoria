@@ -1091,6 +1091,39 @@
     var s = sedePorId(tenant, sedeId);
     return s ? s.nombre : "Sede eliminada";
   }
+  // Un color distinto por sede, automático (sin que el laboratorio tenga
+  // que configurar nada) — para la etiqueta de color en pacientes/órdenes
+  // que distingue de un vistazo de qué sede es cada registro, sobre todo
+  // útil cuando una sede envía muestras a otra para procesarse y conviene
+  // ver ambas a la vez sin confundirlas. Estable mientras no se reordenen
+  // las sedes (se agregan siempre al final, nunca se reinsertan).
+  var PALETA_COLOR_SEDE = ["#2563eb", "#059669", "#d97706", "#db2777", "#7c3aed", "#0891b2", "#dc2626", "#65a30d", "#9333ea", "#0d9488"];
+  function sedeColor(tenant, sedeId) {
+    if (!sedeId) return "";
+    var idx = sedesEfectivas(tenant).map(function (s) { return s.id; }).indexOf(sedeId);
+    return idx === -1 ? "#6b7280" : PALETA_COLOR_SEDE[idx % PALETA_COLOR_SEDE.length];
+  }
+  // Etiqueta HTML lista para usar junto al nombre de un paciente/orden,
+  // coloreada según la sede — devuelve "" si no aplica (laboratorio sin
+  // Multisede, o registro sin sede asignada), para que el llamador nunca
+  // tenga que repetir esa condición.
+  function sedeTagHtml(tenant, sedeId) {
+    if (!tenant || !tenant.multisede || !sedeId) return "";
+    var nombre = sedeNombre(tenant, sedeId);
+    var color = sedeColor(tenant, sedeId);
+    return '<span class="badge-sede" style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:10.5px;font-weight:700;color:#fff;background:' + color + '" title="Sede: ' + nombre.replace(/"/g, "&quot;") + '">' + nombre + "</span>";
+  }
+  // Sede donde de verdad se PROCESA este examen puntual: por defecto la
+  // misma donde se tomó la muestra (order.sedeId), salvo que el examen
+  // tenga su propia sede de procesamiento asignada (ex.sedeProcesamientoId)
+  // — el caso real de una sede que toma la muestra pero envía algunos
+  // exámenes a otra sede del mismo laboratorio para procesarlos (ej. un
+  // cultivo que solo procesa la sede central). Es justo lo que decide en
+  // qué bandeja de resultados aparece cada examen (ver renderBandeja en
+  // views-results.js) — nunca la sede de toma por sí sola.
+  function sedeProcesamientoDelExamen(ex, order) {
+    return (ex && ex.sedeProcesamientoId) || (order && order.sedeId) || "";
+  }
   function tomaMuestraNombre(tenant, tomaId) {
     if (!tomaId) return "";
     var t = tomaMuestraPorId(tenant, tomaId);
@@ -2625,7 +2658,7 @@
     crearTomaMuestra: crearTomaMuestra,
     actualizarTomaMuestra: actualizarTomaMuestra,
     eliminarTomaMuestra: eliminarTomaMuestra,
-    sedeNombre: sedeNombre,
+    sedeNombre: sedeNombre, sedeColor: sedeColor, sedeTagHtml: sedeTagHtml, sedeProcesamientoDelExamen: sedeProcesamientoDelExamen,
     tomaMuestraNombre: tomaMuestraNombre,
     // Constructores de parámetro (ver su definición arriba, cerca de
     // EXAMENES) — se exportan para que "Subir Excel de Exámenes"

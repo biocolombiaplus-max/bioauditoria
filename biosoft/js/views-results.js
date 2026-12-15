@@ -66,7 +66,17 @@
   function renderBandeja(root) {
     var session = BIO_AUTH.getSession();
     var tenant = BIO_AUTH.currentTenant();
-    var orders = BIO_AUTH.filtrarPorSedeActual(S.listOrders(session.tenantId));
+    // A diferencia de la mayoría de pantallas (que filtran la orden COMPLETA
+    // por su sede de toma — ver BIO_AUTH.filtrarPorSedeActual), la bandeja
+    // de resultados filtra examen por examen: una orden tomada en la Sede A
+    // puede traer un examen que se procesa en la Sede B (ver
+    // sedeProcesamientoDelExamen en catalog.js) — ese examen puntual solo
+    // debe aparecer en la bandeja de la sede que de verdad lo procesa,
+    // nunca en la de la sede que solo tomó la muestra. Por eso aquí se
+    // cargan TODAS las órdenes del laboratorio (sin filtrar por sede) y el
+    // filtro real ocurre más abajo, examen por examen.
+    var sedeEnUso = BIO_AUTH.sedeEnUso();
+    var orders = S.listOrders(session.tenantId);
     var filtroEstado = "todos";
     var filtroSeccion = "todas";
     // Qué órdenes con más de un examen están desplegadas mostrando cada
@@ -109,6 +119,7 @@
         orders.forEach(function (o) {
           (o.examenes || []).forEach(function (ex, idx) {
             if (!puedeEditar(session, ex.seccion)) return;
+            if (sedeEnUso && C.sedeProcesamientoDelExamen(ex, o) !== sedeEnUso) return;
             rows.push({ order: o, ex: ex, idx: idx });
           });
         });
@@ -200,6 +211,17 @@
       return exCat ? U.esc(exCat.nombre) : '<span class="text-danger">⚠ Examen no disponible (código ' + U.esc(r.ex.examId) + ")</span>";
     }
 
+    // Etiqueta de color por sede (ver sedeTagHtml en catalog.js) junto al
+    // nombre del paciente/examen — distingue de un vistazo de qué sede es
+    // cada fila, útil sobre todo cuando una sede envía exámenes puntuales a
+    // otra para procesarlos (ver sedeProcesamientoDelExamen) y, viendo
+    // "Todas las sedes", se mezclan filas de varias sedes en la misma
+    // bandeja. No aplica a laboratorios de una sola sede.
+    function sedeTagParaFila(r) {
+      if (!tenant.multisede) return "";
+      var sp = C.sedeProcesamientoDelExamen(r.ex, r.order);
+      return sp ? " " + C.sedeTagHtml(tenant, sp) : "";
+    }
     function grupoHtml(g) {
       var pac = S.getPatient(g.order.patientId);
       var nombrePac = pac ? U.esc(U.nombreCompleto(pac)) : "—";
@@ -216,7 +238,7 @@
         // importar si esa orden tiene uno o varios exámenes; antes, sin
         // este espacio, la columna se veía despareja (unos nombres más a
         // la izquierda que otros).
-        return "<tr><td>" + prioridadHtml + "</td><td>" + g.order.numeroOrden + "</td><td>" + U.icon("chevron-down", "fila-grupo-chevron invisible") + nombrePac + "</td><td>" + nombreExamenDe(r) + "</td><td>" + C.seccionNombre(r.ex.seccion, tenant) + "</td>" +
+        return "<tr><td>" + prioridadHtml + "</td><td>" + g.order.numeroOrden + "</td><td>" + U.icon("chevron-down", "fila-grupo-chevron invisible") + nombrePac + sedeTagParaFila(r) + "</td><td>" + nombreExamenDe(r) + "</td><td>" + C.seccionNombre(r.ex.seccion, tenant) + "</td>" +
           "<td>" + window.BIO_badgeEstado(r.ex.estado === "en_proceso" ? "pendiente" : r.ex.estado) + '</td><td><button class="btn btn-outline btn-sm" data-go="' + g.order.id + '">Abrir</button></td></tr>';
       }
       // Con varios exámenes: una fila RESUMEN (clicable para desplegar) con
@@ -231,9 +253,19 @@
         .map(function (e) { return conteos[e] + " " + (conteos[e] === 1 ? ESTADO_SINGULAR[e] : ESTADO_PLURAL[e]); }).join(" · ");
       var secciones = g.exams.reduce(function (acc, r) { if (acc.indexOf(r.ex.seccion) === -1) acc.push(r.ex.seccion); return acc; }, []);
       var seccionTexto = secciones.length === 1 ? C.seccionNombre(secciones[0], tenant) : "Varias secciones";
+      // Si todos los exámenes de esta orden se procesan en la MISMA sede,
+      // la etiqueta sale junto al paciente, igual que en la fila simple. Si
+      // están repartidos entre varias sedes, se deja sin etiqueta aquí (cada
+      // examen desplegado muestra la suya propia en filaExamen).
+      var sedesDistintas = tenant.multisede ? g.exams.reduce(function (acc, r) {
+        var sp = C.sedeProcesamientoDelExamen(r.ex, r.order);
+        if (sp && acc.indexOf(sp) === -1) acc.push(sp);
+        return acc;
+      }, []) : [];
+      var tagGrupo = sedesDistintas.length === 1 ? " " + C.sedeTagHtml(tenant, sedesDistintas[0]) : "";
       var abierto = !!gruposAbiertos[g.order.id];
       var html = '<tr class="fila-grupo-resumen" data-toggle-grupo="' + g.order.id + '"><td>' + prioridadHtml + "</td><td>" + g.order.numeroOrden + "</td>" +
-        "<td>" + U.icon("chevron-down", "fila-grupo-chevron" + (abierto ? " abierto" : "")) + nombrePac + "</td>" +
+        "<td>" + U.icon("chevron-down", "fila-grupo-chevron" + (abierto ? " abierto" : "")) + nombrePac + tagGrupo + "</td>" +
         "<td><b>" + g.exams.length + " exámenes</b><br/><span class=\"text-muted\" style=\"font-size:12px\">" + resumenEstados + "</span></td>" +
         "<td>" + U.esc(seccionTexto) + "</td>" +
         "<td>" + window.BIO_badgeEstado(g.order.estadoGeneral) + '</td><td><button class="btn btn-outline btn-sm" data-go="' + g.order.id + '">Abrir</button></td></tr>';
@@ -248,7 +280,7 @@
     // justo arriba), más liviana y con un poco de sangría para que se lea
     // claramente como "parte de" la orden de encima.
     function filaExamen(r) {
-      return "<tr class=\"fila-examen-detalle\"><td></td><td></td><td></td><td>" + nombreExamenDe(r) + "</td><td>" + C.seccionNombre(r.ex.seccion, tenant) + "</td>" +
+      return "<tr class=\"fila-examen-detalle\"><td></td><td></td><td></td><td>" + nombreExamenDe(r) + sedeTagParaFila(r) + "</td><td>" + C.seccionNombre(r.ex.seccion, tenant) + "</td>" +
         "<td>" + window.BIO_badgeEstado(r.ex.estado === "en_proceso" ? "pendiente" : r.ex.estado) + "</td><td></td></tr>";
     }
     build();
@@ -258,7 +290,13 @@
     var session = BIO_AUTH.getSession();
     var order = S.getOrder(orderId);
     var sedeEnUso = BIO_AUTH.sedeEnUso();
-    if (!order || (sedeEnUso && order.sedeId !== sedeEnUso)) { root.innerHTML = '<div class="card">Orden no encontrada.</div>'; return; }
+    // Una orden tomada en otra sede puede traer un examen que SÍ se procesa
+    // en la sede actual (ver sedeProcesamientoDelExamen en catalog.js) — esa
+    // sede debe poder abrir la orden para capturarlo, aunque la orden en sí
+    // se haya tomado en otra parte. Cada tarjeta de examen (ver
+    // buildExamCard) sigue bloqueando los exámenes que no le corresponden.
+    var tieneAlgoDeEstaSede = sedeEnUso && (order && order.examenes || []).some(function (ex) { return C.sedeProcesamientoDelExamen(ex, order) === sedeEnUso; });
+    if (!order || (sedeEnUso && order.sedeId !== sedeEnUso && !tieneAlgoDeEstaSede)) { root.innerHTML = '<div class="card">Orden no encontrada.</div>'; return; }
     var pac = S.getPatient(order.patientId);
     var tenant = BIO_AUTH.currentTenant();
 
@@ -435,6 +473,22 @@
       var editable = puedeEditar(session, ex.seccion);
       var locked = ex.estado === "validado" || ex.estado === "remitido";
       var modoRemision = !!ex.remitido;
+      // Examen que esta sede NO procesa (ver sedeProcesamientoDelExamen en
+      // catalog.js): una orden puede tomarse en una sede y enviarse a otra
+      // del mismo laboratorio para procesar solo ESTE examen puntual (ej.
+      // un cultivo que únicamente procesa la sede central). Solo la sede
+      // que de verdad procesa puede capturarlo — aquí solo se deja ver que
+      // existe y su estado actual, nunca tocarlo, para que dos sedes no
+      // terminen trabajando el mismo examen a la vez.
+      var sedeProceso = C.sedeProcesamientoDelExamen(ex, order);
+      var bloqueadoPorOtraSede = !!(sedeEnUso && sedeProceso && sedeProceso !== sedeEnUso);
+      if (bloqueadoPorOtraSede) {
+        card.innerHTML = '<div class="card-header"><div><h3 class="card-title">' + U.esc(exCat.nombre) + '</h3>' +
+          '<span class="text-muted" style="font-size:12px">' + C.seccionNombre(ex.seccion, tenant) + "</span></div>" +
+          window.BIO_badgeEstado(ex.estado === "en_proceso" ? "pendiente" : ex.estado) + "</div>" +
+          '<p style="margin:8px 0 0">' + C.sedeTagHtml(tenant, sedeProceso) + " Este examen se procesa en otra sede de tu laboratorio — aquí solo se ve su estado, sin poder capturarlo.</p>";
+        return card;
+      }
       var pdfPendienteDataUrl = "";
       var pdfPendienteNombre = "";
       // PDF propio del equipo (ver "Adjuntar PDF del equipo" más abajo,
@@ -1270,6 +1324,29 @@
       else if (locked) renderCapturaNormalReadOnly();
       else if (modoRemision) renderFormularioRemision();
       else renderCapturaNormal();
+
+      // Control para enviar ESTE examen a procesar en otra sede del mismo
+      // laboratorio (distinto de "remisión a laboratorio externo", que ya
+      // existe arriba) — solo mientras el examen sigue sin validar/remitir,
+      // y solo si el laboratorio tiene más de una sede activa.
+      var sedesParaRuteo = C.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false; });
+      if (tenant.multisede && sedesParaRuteo.length > 1 && !locked) {
+        card.insertAdjacentHTML("beforeend",
+          '<div class="field" style="margin-top:10px"><label>🔀 Sede que procesa este examen</label><select data-action="sede-proceso">' +
+          sedesParaRuteo.map(function (s) {
+            return "<option value='" + s.id + "' " + (s.id === sedeProceso ? "selected" : "") + ">" + U.esc(s.nombre) + (s.id === order.sedeId ? " (sede de toma)" : "") + "</option>";
+          }).join("") + "</select></div>");
+        var selSedeProceso = card.querySelector('[data-action="sede-proceso"]');
+        if (selSedeProceso) {
+          selSedeProceso.addEventListener("change", function () {
+            var nuevaSede = selSedeProceso.value;
+            ex.sedeProcesamientoId = nuevaSede === order.sedeId ? null : nuevaSede;
+            S.saveOrder(order);
+            U.toast(nuevaSede === order.sedeId ? "Este examen vuelve a procesarse en la sede de toma." : "Examen enviado a procesar en " + C.sedeNombre(tenant, nuevaSede) + ".", "success");
+            build();
+          });
+        }
+      }
 
       return card;
     }

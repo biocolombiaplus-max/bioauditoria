@@ -342,7 +342,7 @@
     var abierto = !!ordenesExpandidas[o.id];
     var muestrasPendientes = o.examenes.filter(function (ex) { return ex.muestraPendiente; }).length;
     var colspanTotal = 7 + (conPrecio ? 1 : 0) + (conEstadoPago ? 1 : 0) + (mostrarSede ? 1 : 0);
-    var celdaSede = mostrarSede ? "<td>" + (o.sedeId ? U.esc(C.sedeNombre(tenant, o.sedeId)) : '<span class="text-muted">—</span>') + "</td>" : "";
+    var celdaSede = mostrarSede ? "<td>" + (o.sedeId ? C.sedeTagHtml(tenant, o.sedeId) : '<span class="text-muted">—</span>') + "</td>" : "";
     var filaPrincipal = "<tr><td><b>" + o.numeroOrden + "</b>" + (o.convenioNombre ? '<div class="text-muted" style="font-size:11px">🤝 ' + U.esc(o.convenioNombre) + "</div>" : "") +
       (o.descuentoMonto > 0 ? '<div style="font-size:11px;color:var(--brand-primary);font-weight:600">🏷️ Descuento ' + (o.descuentoTipo === "porcentaje" ? (o.descuentoValorIngresado + "%") : fmtMoneda(o.descuentoValorIngresado)) + " (−" + fmtMoneda(o.descuentoMonto) + ")</div>" : "") +
       (muestrasPendientes ? '<div class="badge-muestra-pendiente-mini">🧪 Muestra pendiente' + (muestrasPendientes > 1 ? " (" + muestrasPendientes + ")" : "") + "</div>" : "") +
