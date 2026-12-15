@@ -391,7 +391,12 @@
       // fila, centrada como el resto del membrete.
       doc.setFont(fontFam, "normal"); doc.setFontSize(8);
       if (tenant.datosPacienteEstiloDiscreto) doc.setTextColor(0, 0, 0); else doc.setTextColor(90, 90, 90);
-      metaLines.forEach(function (line) { doc.text(line, cx, y, { align: "center" }); y += 8.5; });
+      // Cada línea se parte si no cabe en el ancho de la hoja (ej. una
+      // dirección larga en una sola línea) en vez de salirse del borde.
+      var anchoDisponibleMetaC = pageW - margin * 2;
+      metaLines.forEach(function (line) {
+        doc.splitTextToSize(line, anchoDisponibleMetaC).forEach(function (parte) { doc.text(parte, cx, y, { align: "center" }); y += 8.5; });
+      });
       y += 2;
       doc.setDrawColor(rgbBanda[0], rgbBanda[1], rgbBanda[2]); doc.setLineWidth(2);
       doc.line(margin, y, pageW - margin, y); y += 14;
@@ -450,7 +455,18 @@
       }
       doc.setFont(fontFam, "normal"); doc.setFontSize(8.5);
       if (tenant.datosPacienteEstiloDiscreto) doc.setTextColor(0, 0, 0); else doc.setTextColor(90, 90, 90);
-      metaLines.forEach(function (line, i) { doc.text(line, textX, y + metaStartOffset + offsetTextoLab + i * 10); });
+      // Cada línea se parte si no cabe en el ancho disponible (desde el
+      // texto hasta el borde derecho, o hasta el logo secundario si lo
+      // hay) — una dirección larga en una sola línea ya no se sale de la
+      // hoja, se reparte en varios renglones.
+      var anchoDisponibleMeta = (tenant.logoSecundarioDataUrl ? pageW - margin - logoSize - 14 : pageW - margin) - textX;
+      var metaRenglonesTotal = 0;
+      metaLines.forEach(function (line) {
+        doc.splitTextToSize(line, anchoDisponibleMeta).forEach(function (parte) {
+          doc.text(parte, textX, y + metaStartOffset + offsetTextoLab + metaRenglonesTotal * 10);
+          metaRenglonesTotal++;
+        });
+      });
 
       doc.setDrawColor(rgbBanda[0], rgbBanda[1], rgbBanda[2]); doc.setLineWidth(2);
       // El alto reservado para este bloque asumía siempre exactamente 2
@@ -459,7 +475,7 @@
       // metaLines puede tener más de 2 líneas — se suma 10pt extra por cada
       // línea adicional (el mismo paso vertical que usa el forEach de
       // arriba) para que la línea divisoria no quede pisando el texto.
-      y += (tenant.slogan ? 74 : 64) + Math.max(0, metaLines.length - 2) * 10;
+      y += (tenant.slogan ? 74 : 64) + Math.max(0, metaRenglonesTotal - 2) * 10;
       doc.line(margin, y, pageW - margin, y); y += 12;
     }
     return y;
@@ -573,7 +589,12 @@
       }
       doc.setFont(fontFam, "normal"); doc.setFontSize(8);
       if (tenant.datosPacienteEstiloDiscreto) doc.setTextColor(0, 0, 0); else doc.setTextColor(90, 90, 90);
-      metaLines.forEach(function (line) { doc.text(line, cx, y, { align: "center" }); y += 8.5; });
+      // Cada línea se parte si no cabe en el ancho de la hoja (ej. una
+      // dirección larga en una sola línea) en vez de salirse del borde.
+      var anchoDisponibleMetaC = pageW - margin * 2;
+      metaLines.forEach(function (line) {
+        doc.splitTextToSize(line, anchoDisponibleMetaC).forEach(function (parte) { doc.text(parte, cx, y, { align: "center" }); y += 8.5; });
+      });
       y += 2;
       doc.setDrawColor(rgbBanda[0], rgbBanda[1], rgbBanda[2]); doc.setLineWidth(2);
       doc.line(margin, y, pageW - margin, y); y += 14;
@@ -613,7 +634,18 @@
       }
       doc.setFont(fontFam, "normal"); doc.setFontSize(8.5);
       if (tenant.datosPacienteEstiloDiscreto) doc.setTextColor(0, 0, 0); else doc.setTextColor(90, 90, 90);
-      metaLines.forEach(function (line, i) { doc.text(line, textX, y + metaStartOffset + offsetTextoLab + i * 10); });
+      // Cada línea se parte si no cabe en el ancho disponible (desde el
+      // texto hasta el borde derecho, o hasta el logo secundario si lo
+      // hay) — una dirección larga en una sola línea ya no se sale de la
+      // hoja, se reparte en varios renglones.
+      var anchoDisponibleMeta = (tenant.logoSecundarioDataUrl ? pageW - margin - logoSize - 14 : pageW - margin) - textX;
+      var metaRenglonesTotal = 0;
+      metaLines.forEach(function (line) {
+        doc.splitTextToSize(line, anchoDisponibleMeta).forEach(function (parte) {
+          doc.text(parte, textX, y + metaStartOffset + offsetTextoLab + metaRenglonesTotal * 10);
+          metaRenglonesTotal++;
+        });
+      });
 
       doc.setDrawColor(rgbBanda[0], rgbBanda[1], rgbBanda[2]); doc.setLineWidth(2);
       // El alto reservado para este bloque asumía siempre exactamente 2
@@ -622,7 +654,7 @@
       // metaLines puede tener más de 2 líneas — se suma 10pt extra por cada
       // línea adicional (el mismo paso vertical que usa el forEach de
       // arriba) para que la línea divisoria no quede pisando el texto.
-      y += (tenant.slogan ? 74 : 64) + Math.max(0, metaLines.length - 2) * 10;
+      y += (tenant.slogan ? 74 : 64) + Math.max(0, metaRenglonesTotal - 2) * 10;
       doc.line(margin, y, pageW - margin, y); y += 12;
     }
     return y;
