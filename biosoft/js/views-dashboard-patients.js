@@ -373,6 +373,7 @@
   // ------------------------------------------------------------------
   window.BIO_VIEWS.pacientes = function (root) {
     var session = BIO_AUTH.getSession();
+    var tenant = BIO_AUTH.currentTenant();
     renderList("");
 
     function renderList(filter) {
@@ -396,8 +397,8 @@
           '<div class="card-header"><h3 class="card-title">Pacientes (' + patients.length + ')</h3>' +
           '<div class="flex gap-2"><input id="pac-search" placeholder="Buscar por nombre o documento…" style="width:260px" value="' + U.esc(filter) + '"/>' +
           '<button class="btn btn-primary" id="btn-new-pac">' + U.icon("plus") + ' Nuevo Paciente</button></div></div>' +
-          '<div class="table-wrap"><table><thead><tr><th>Documento</th><th>Nombre</th><th>Edad</th><th>Sexo</th><th>EPS / Seguro</th><th>Ciudad</th><th>Acciones</th></tr></thead><tbody>' +
-          (patients.length ? patients.map(rowPatient).join("") : '<tr><td colspan="7" class="text-muted">No hay pacientes registrados. Crea el primero con "Nuevo Paciente".</td></tr>') +
+          '<div class="table-wrap"><table><thead><tr><th>Documento</th><th>Nombre</th><th>Edad</th><th>Sexo</th>' + (tenant.pais === "CO" ? "<th>EPS / Seguro</th>" : "") + '<th>Ciudad</th><th>Acciones</th></tr></thead><tbody>' +
+          (patients.length ? patients.map(rowPatient).join("") : '<tr><td colspan="' + (tenant.pais === "CO" ? 7 : 6) + '" class="text-muted">No hay pacientes registrados. Crea el primero con "Nuevo Paciente".</td></tr>') +
           "</tbody></table></div></div>";
 
       document.getElementById("btn-new-pac").addEventListener("click", function () { openPatientForm(null, renderList); });
@@ -436,7 +437,9 @@
 
     function rowPatient(p) {
       var esAdmin = session.rol === "admin";
-      return "<tr><td>" + p.tipoDocumento + " " + U.esc(p.numeroDocumento) + "</td><td>" + U.esc(U.nombreCompleto(p)) + "</td><td>" + U.edadTexto(p) + "</td><td>" + p.sexo + "</td><td>" + (p.pais === "CO" ? U.esc(p.eps || "—") : "—") + "</td><td>" + U.esc(p.ciudad || "—") + "</td>" +
+      return "<tr><td>" + p.tipoDocumento + " " + U.esc(p.numeroDocumento) + "</td><td>" + U.esc(U.nombreCompleto(p)) + "</td><td>" + U.edadTexto(p) + "</td><td>" + p.sexo + "</td>" +
+        (tenant.pais === "CO" ? "<td>" + (p.pais === "CO" ? U.esc(p.eps || "—") : "—") + "</td>" : "") +
+        "<td>" + U.esc(p.ciudad || "—") + "</td>" +
         '<td><div class="flex gap-2 wrap"><button class="btn btn-outline btn-sm" data-historial="' + p.id + '">' + U.icon("history") + " Historial</button>" +
         '<button class="btn btn-ghost btn-sm" data-edit="' + p.id + '">' + U.icon("edit") + " Editar</button>" +
         (session.rol !== "bacteriologo" || BIO_AUTH.tienePermisoExtra("ordenes") ? '<button class="btn btn-outline btn-sm" data-neworden="' + p.id + '">' + U.icon("plus") + " Orden</button>" : "") +
