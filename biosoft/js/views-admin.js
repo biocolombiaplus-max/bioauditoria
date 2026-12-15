@@ -2483,6 +2483,7 @@
         (tenant.pais === "CO" ? '<div class="checkbox-row"><input type="checkbox" id="f_campoEps" ' + (campos.eps !== false ? "checked" : "") + '/><label style="margin:0" for="f_campoEps">EPS / Asegurador</label></div>' : "") +
         '<div class="checkbox-row"><input type="checkbox" id="f_campoMedico" ' + (campos.medico !== false ? "checked" : "") + '/><label style="margin:0" for="f_campoMedico">Médico Remitente</label></div>' +
         '<div class="checkbox-row"><input type="checkbox" id="f_campoProcedencia" ' + (campos.procedencia !== false ? "checked" : "") + '/><label style="margin:0" for="f_campoProcedencia">Procedencia</label></div>' +
+        '<div class="checkbox-row"><input type="checkbox" id="f_campoTomadoPor" ' + (campos.tomadoPor !== false ? "checked" : "") + '/><label style="margin:0" for="f_campoTomadoPor">Tomado por (solo si la orden lo tiene registrado)</label></div>' +
         '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">El nombre, documento, N° de orden y fecha siempre aparecen — son los datos básicos de identificación de cualquier informe. Desmarca aquí solo los que no necesites.</p>' +
         "</div>" +
         '<div class="field"><label>Pie de página personalizado (aparece justo antes de la firma en cada informe)</label><textarea id="f_piePaginaPersonalizado" rows="2" placeholder="Ej: Nuestro laboratorio garantiza la calidad de sus análisis y el cumplimiento del sistema de control de calidad.">' + U.esc(tenant.piePaginaPersonalizado || "") + "</textarea></div>" +
@@ -2788,7 +2789,8 @@
         edadSexo: document.getElementById("f_campoEdadSexo").checked,
         eps: campoEpsEl ? campoEpsEl.checked : (campos.eps !== false),
         medico: document.getElementById("f_campoMedico").checked,
-        procedencia: document.getElementById("f_campoProcedencia").checked
+        procedencia: document.getElementById("f_campoProcedencia").checked,
+        tomadoPor: document.getElementById("f_campoTomadoPor").checked
       };
       tenant.piePaginaPersonalizado = g("piePaginaPersonalizado");
       tenant.colorPrimario = document.getElementById("f_colorPrimario").value;

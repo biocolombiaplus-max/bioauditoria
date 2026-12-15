@@ -977,6 +977,7 @@
       right.push(["Fecha de Impresión:", U.fmtFecha(new Date().toISOString())]);
       if (campos.medico !== false) right.push(["Médico Remitente:", order.medicoRemitente || "—"]);
       if (campos.procedencia !== false) right.push(["Procedencia:", order.procedencia || "—"]);
+      if (campos.tomadoPor !== false && order.tomadoPor) right.push(["Tomado por:", order.tomadoPor]);
       // Los datos del paciente van en negrita (etiqueta y valor) para un
       // informe con más carácter profesional, en vez de valores en fuente
       // normal más discretos. El valor arranca a un ancho fijo desde el

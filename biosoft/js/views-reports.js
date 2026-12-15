@@ -350,6 +350,13 @@
       var insumos = S.inventario.listInsumos(tenantId);
       var conveniosActivos = S.cotizador.listConvenios(tenantId).filter(function (c) { return c.activo; });
       var medicosRemitentes = S.medicos.list(tenantId);
+      // "Tomado por": cualquier usuario del laboratorio que alguna vez
+      // quedó registrado tomando una muestra (ver "Tomado por" en Nueva
+      // Orden) — se ofrece como filtro aunque ya no esté activo, para no
+      // perder del selector a alguien que ya no trabaja ahí pero cuyas
+      // muestras de antes siguen queriendo consultarse.
+      var usuariosParaFiltroToma = S.listUsers(tenantId).slice().sort(function (a, b) { return (a.nombre || "").localeCompare(b.nombre || ""); });
+      var sedesActivasReporte = tenant.multisede ? BIO_CATALOG.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false; }) : [];
       return '<div class="lp-grid" style="margin-top:14px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">' +
         '<div class="lp-feature">' +
         '<div class="lp-ic">💊</div><h3>Gasto de Reactivos</h3>' +
@@ -481,6 +488,23 @@
           "</select></div>" :
           '<p class="text-muted" style="font-size:12px">Aún no has registrado ningún médico remitente — hazlo en Administración → Médicos Remitentes.</p>') +
         '<button class="btn btn-primary btn-block" id="btn-rep-comisiones" ' + (medicosRemitentes.length ? "" : "disabled") + '>' + U.icon("download") + " Generar PDF</button>" +
+        "</div>" +
+        '<div class="lp-feature">' +
+        '<div class="lp-ic">🧪</div><h3>Informe de Toma de Muestra</h3>' +
+        '<p>Quién tomó cada muestra entre fechas — agrupado por persona, con el total de muestras de cada una y el detalle día por día, para confirmar fácilmente quién tomó una muestra en particular. Descárgalo en PDF o en Excel.</p>' +
+        '<div class="form-grid" style="margin:10px 0">' +
+        '<div class="field"><label>Desde</label><input type="date" id="rep-toma-desde" value="' + primerDiaMes() + '"/></div>' +
+        '<div class="field"><label>Hasta</label><input type="date" id="rep-toma-hasta" value="' + hoyISO() + '"/></div>' +
+        "</div>" +
+        '<div class="field" style="margin:0 0 10px"><label>Tomado por (opcional)</label><select id="rep-toma-usuario"><option value="">Todas las personas</option>' +
+        usuariosParaFiltroToma.map(function (u) { return '<option value="' + u.id + '">' + U.esc(u.nombre) + (u.activo ? "" : " (inactivo)") + "</option>"; }).join("") +
+        "</select></div>" +
+        (sedesActivasReporte.length ?
+          '<div class="field" style="margin:0 0 10px"><label>Sede (opcional)</label><select id="rep-toma-sede"><option value="">Todas las sedes</option>' +
+          sedesActivasReporte.map(function (s) { return '<option value="' + s.id + '">' + U.esc(s.nombre) + "</option>"; }).join("") +
+          "</select></div>" : "") +
+        '<div class="flex gap-2"><button class="btn btn-primary" style="flex:1" id="btn-rep-toma-pdf">' + U.icon("download") + " PDF</button>" +
+        '<button class="btn btn-outline" style="flex:1" id="btn-rep-toma-excel">' + U.icon("download") + " Excel</button></div>" +
         "</div>" +
         "</div>" +
         buildEstadisticasExamenHtml(tenant);
@@ -705,6 +729,7 @@
       var tenant = BIO_AUTH.currentTenant();
       var conveniosActivos = S.cotizador.listConvenios(tenantId).filter(function (c) { return c.activo; });
       var medicosRemitentes = S.medicos.list(tenantId);
+      var usuariosParaFiltroToma = S.listUsers(tenantId);
       var btnGasto = document.getElementById("btn-rep-gasto");
       if (btnGasto) btnGasto.addEventListener("click", function () {
         var desde = document.getElementById("rep-gasto-desde").value;
@@ -1155,6 +1180,62 @@
         var sufijoMedico = medicoFiltroLabel ? "_" + medicoFiltroLabel.replace(/\s+/g, "_") : "";
         U.downloadBytes(bytesComisiones, "Comisiones_Medicos_" + desde + "_a_" + hasta + sufijoMedico + ".pdf");
         U.toast("Reporte de comisiones descargado.", "success");
+      });
+      // Informe de Toma de Muestra: se basa en la fecha de la orden (no hay
+      // una fecha de toma aparte) — es el mismo día en que, en la práctica,
+      // se registra la orden y se toma la muestra. "Tomado por" se lee de
+      // order.tomadoPorId, elegido al crear/editar la orden (ver
+      // views-orders.js).
+      function datosTomaMuestra() {
+        var desde = document.getElementById("rep-toma-desde").value;
+        var hasta = document.getElementById("rep-toma-hasta").value;
+        var elUsuario = document.getElementById("rep-toma-usuario");
+        var usuarioIdFiltro = elUsuario ? elUsuario.value : "";
+        var elSede = document.getElementById("rep-toma-sede");
+        var sedeIdFiltro = elSede ? elSede.value : "";
+        var usuariosPorIdToma = {};
+        usuariosParaFiltroToma.forEach(function (u) { usuariosPorIdToma[u.id] = u; });
+        var filas = BIO_AUTH.filtrarPorSedeActual(S.listOrders(tenantId)).filter(function (o) {
+          var fecha = (o.fechaOrden || "").slice(0, 10);
+          if (!o.tomadoPorId) return false;
+          if (usuarioIdFiltro && o.tomadoPorId !== usuarioIdFiltro) return false;
+          if (sedeIdFiltro && o.sedeId !== sedeIdFiltro) return false;
+          return fecha >= desde && fecha <= hasta;
+        }).map(function (o) {
+          var pac = S.getPatient(o.patientId);
+          return {
+            numeroOrden: o.numeroOrden, fecha: o.fechaOrden,
+            paciente: pac ? U.nombreCompleto(pac) : "—", documento: pac ? pac.numeroDocumento : "",
+            tomadoPorId: o.tomadoPorId, tomadoPorNombre: o.tomadoPor || (usuariosPorIdToma[o.tomadoPorId] ? usuariosPorIdToma[o.tomadoPorId].nombre : "(usuario eliminado)"),
+            sedeNombre: tenant.multisede ? (BIO_CATALOG.sedeNombre(tenant, o.sedeId) || "—") : ""
+          };
+        }).sort(function (a, b) { return a.fecha.localeCompare(b.fecha); });
+        var usuarioFiltroLabel = usuarioIdFiltro && usuariosPorIdToma[usuarioIdFiltro] ? usuariosPorIdToma[usuarioIdFiltro].nombre : "";
+        return { filas: filas, desde: desde, hasta: hasta, usuarioFiltroLabel: usuarioFiltroLabel };
+      }
+      var btnTomaPdf = document.getElementById("btn-rep-toma-pdf");
+      if (btnTomaPdf) btnTomaPdf.addEventListener("click", function () {
+        var d = datosTomaMuestra();
+        var bytesToma = BIO_PDF_TOMA_MUESTRA.buildTomaMuestraPDF(d.filas, tenant, d.desde, d.hasta, d.usuarioFiltroLabel, tenant.multisede);
+        var sufijoUsuario = d.usuarioFiltroLabel ? "_" + d.usuarioFiltroLabel.replace(/\s+/g, "_") : "";
+        U.downloadBytes(bytesToma, "Toma_de_Muestra_" + d.desde + "_a_" + d.hasta + sufijoUsuario + ".pdf");
+        U.toast("Informe de toma de muestra descargado.", "success");
+      });
+      var btnTomaExcel = document.getElementById("btn-rep-toma-excel");
+      if (btnTomaExcel) btnTomaExcel.addEventListener("click", function () {
+        var d = datosTomaMuestra();
+        if (!d.filas.length) { U.toast("No hay órdenes con \"Tomado por\" registrado en ese periodo.", "error"); return; }
+        var filasExcel = d.filas.map(function (f) {
+          var fila = { "N° Orden": f.numeroOrden, Fecha: U.fmtFechaCorta(f.fecha), Paciente: f.paciente, Documento: f.documento, "Tomado por": f.tomadoPorNombre };
+          if (tenant.multisede) fila.Sede = f.sedeNombre;
+          return fila;
+        });
+        var ws = XLSX.utils.json_to_sheet(filasExcel);
+        var wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Toma de Muestra");
+        var sufijoUsuarioExcel = d.usuarioFiltroLabel ? "_" + d.usuarioFiltroLabel.replace(/\s+/g, "_") : "";
+        XLSX.writeFile(wb, "Toma_de_Muestra_" + d.desde + "_a_" + d.hasta + sufijoUsuarioExcel + ".xlsx");
+        U.toast("Informe de toma de muestra descargado.", "success");
       });
       var btnStatVer = document.getElementById("btn-stat-ver");
       if (btnStatVer) btnStatVer.addEventListener("click", function () {

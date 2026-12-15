@@ -433,6 +433,14 @@
     // medicoRemitenteId) para poder calcular su comisión más adelante en
     // "Comisiones a Médicos Remitentes" (Reportes Administrativos).
     var medicosRemitentes = S.medicos.list(session.tenantId).filter(function (m) { return m.activo !== false; });
+    // Quién tomó la muestra: cualquier usuario activo del laboratorio
+    // (nunca un "aliado", que es solo un acceso externo de consulta) — se
+    // preselecciona a quien está registrando la orden ahora mismo, porque
+    // en la mayoría de laboratorios es la misma persona, pero queda libre
+    // para cambiarlo cuando sea otra (ej. recepción registra, bacteriólogo
+    // toma la muestra). Dato opcional, solo informativo.
+    var usuariosParaToma = S.listUsers(session.tenantId).filter(function (u) { return u.activo && u.rol !== "aliado"; })
+      .sort(function (a, b) { return (a.nombre || "").localeCompare(b.nombre || ""); });
     var convenios = S.cotizador.listConvenios(session.tenantId).filter(function (c) { return c.activo; });
     var convenioPreciosPorConvenio = {};
     convenios.forEach(function (cv) {
@@ -496,6 +504,10 @@
             medicosRemitentes.map(function (m) { return '<option value="' + m.id + '">' + U.esc(m.nombre) + "</option>"; }).join("") +
             "</select>" +
             '<input id="f_medicoRemitenteTexto" placeholder="Nombre del médico" style="margin-top:6px"/></div>' +
+          '<div class="field"><label>Tomado por (opcional)</label><select id="f_tomadoPorId">' +
+            '<option value="">Sin especificar</option>' +
+            usuariosParaToma.map(function (u) { return '<option value="' + u.id + '" ' + (u.id === session.userId ? "selected" : "") + ">" + U.esc(u.nombre) + "</option>"; }).join("") +
+            "</select></div>" +
           F.sel("procedencia", "Procedencia", C.PROCEDENCIAS.map(function (p) { return "<option>" + p + "</option>"; }).join("")) +
           // Sede/Toma de Muestra (ver tenant.multisede/tomasMuestraHabilitado
           // en catalog.js): dónde se tomó ESTA muestra en particular — queda
@@ -1004,6 +1016,8 @@
       var formaPagoConvenioEl = document.getElementById("f_formaPagoConvenio");
       var esCreditoConvenio = !!(convenioIdSel && formaPagoConvenioEl && formaPagoConvenioEl.value === "credito");
       var medicoRemitenteSel = selMedicoRemitente.value ? medicosRemitentes.filter(function (m) { return m.id === selMedicoRemitente.value; })[0] : null;
+      var selTomadoPor = document.getElementById("f_tomadoPorId");
+      var tomadoPorSel = selTomadoPor && selTomadoPor.value ? usuariosParaToma.filter(function (u) { return u.id === selTomadoPor.value; })[0] : null;
       // El descuento (si se indicó alguno en "Descuento") se congela aquí,
       // en pesos/dólares ya calculados — igual que cuotaAdministrativaValor
       // más abajo — para que un cambio posterior al catálogo de precios no
@@ -1032,6 +1046,8 @@
         procedencia: document.getElementById("f_procedencia").value,
         medicoRemitente: medicoRemitenteSel ? medicoRemitenteSel.nombre : document.getElementById("f_medicoRemitenteTexto").value.trim(),
         medicoRemitenteId: selMedicoRemitente.value || "",
+        tomadoPor: tomadoPorSel ? tomadoPorSel.nombre : "",
+        tomadoPorId: tomadoPorSel ? tomadoPorSel.id : "",
         diagnostico: document.getElementById("f_diagnostico").value,
         observacionesClinicas: document.getElementById("f_observacionesClinicas").value.trim(),
         numAutorizacion: tenant.pais === "CO" ? document.getElementById("f_numAutorizacion").value : "",
@@ -1815,6 +1831,7 @@
           seccionBoxHtml("🩺 Datos Clínicos",
             field("Médico Remitente", order.medicoRemitente || "—") +
             field("Procedencia", order.procedencia) +
+            field("Tomado por", order.tomadoPor || "—") +
             field("Prioridad", order.prioridad) +
             field("Fecha de Orden", U.fmtFecha(order.fechaOrden)) +
             field("Diagnóstico", order.diagnostico || "—") +
@@ -2289,6 +2306,8 @@
   function abrirEditarOrden(order, tenant, onDone) {
     var session = BIO_AUTH.getSession();
     var medicosRemitentes = S.medicos.list(session.tenantId).filter(function (m) { return m.activo !== false; });
+    var usuariosParaToma = S.listUsers(session.tenantId).filter(function (u) { return u.activo && u.rol !== "aliado"; })
+      .sort(function (a, b) { return (a.nombre || "").localeCompare(b.nombre || ""); });
     var convenios = S.cotizador.listConvenios(session.tenantId).filter(function (c) { return c.activo; });
     var tienePago = !!order.pago;
     var wrap = U.openModal(
@@ -2300,6 +2319,10 @@
           medicosRemitentes.map(function (m) { return '<option value="' + m.id + '" ' + (m.id === order.medicoRemitenteId ? "selected" : "") + '>' + U.esc(m.nombre) + "</option>"; }).join("") +
           "</select>" +
           '<input id="eo_medicoRemitenteTexto" placeholder="Nombre del médico" value="' + U.esc(order.medicoRemitenteId ? "" : (order.medicoRemitente || "")) + '" style="margin-top:6px' + (order.medicoRemitenteId ? ";display:none" : "") + '"/></div>' +
+        '<div class="field"><label>Tomado por (opcional)</label><select id="eo_tomadoPorId">' +
+          '<option value="">Sin especificar</option>' +
+          usuariosParaToma.map(function (u) { return '<option value="' + u.id + '" ' + (u.id === order.tomadoPorId ? "selected" : "") + ">" + U.esc(u.nombre) + "</option>"; }).join("") +
+          "</select></div>" +
         F.sel("eo_procedencia", "Procedencia", C.PROCEDENCIAS.map(function (p) { return "<option " + (p === order.procedencia ? "selected" : "") + ">" + p + "</option>"; }).join("")) +
         F.inp("eo_diagnostico", "Diagnóstico / Motivo", order.diagnostico || "") +
         (tenant.pais === "CO" ? F.inp("eo_numAutorizacion", "N° de Autorización (si aplica, para RIPS)", order.numAutorizacion || "") + F.inp("eo_diagnosticoCIE10", "Código CIE-10 (opcional, para RIPS)", order.diagnosticoCIE10 || "") : "") +
@@ -2327,6 +2350,8 @@
     wrap.querySelector("#edit-orden-form").addEventListener("submit", function (e) {
       e.preventDefault();
       var medicoSel = selMedico.value ? medicosRemitentes.filter(function (m) { return m.id === selMedico.value; })[0] : null;
+      var selTomadoPorEdit = wrap.querySelector("#eo_tomadoPorId");
+      var tomadoPorSelEdit = selTomadoPorEdit && selTomadoPorEdit.value ? usuariosParaToma.filter(function (u) { return u.id === selTomadoPorEdit.value; })[0] : null;
       var convenioIdNuevo = wrap.querySelector("#eo_convenio").value;
       var convenioSel = convenioIdNuevo ? convenios.filter(function (c) { return c.id === convenioIdNuevo; })[0] : null;
       var cambios = {
@@ -2334,6 +2359,8 @@
         procedencia: wrap.querySelector("#f_eo_procedencia").value,
         medicoRemitente: medicoSel ? medicoSel.nombre : inpMedicoTexto.value.trim(),
         medicoRemitenteId: selMedico.value || "",
+        tomadoPor: tomadoPorSelEdit ? tomadoPorSelEdit.nombre : "",
+        tomadoPorId: tomadoPorSelEdit ? tomadoPorSelEdit.id : "",
         diagnostico: wrap.querySelector("#f_eo_diagnostico").value,
         observacionesClinicas: wrap.querySelector("#f_eo_observacionesClinicas").value.trim(),
         convenioId: convenioIdNuevo || "",
