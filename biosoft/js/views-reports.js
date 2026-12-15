@@ -31,15 +31,26 @@
   // usada desde views-results.js). Nunca bloquea el flujo que la llama si
   // falla (sin internet, PDF grande, etc.).
   function publicarResultadoPublico(order, pac, tenant, bytes) {
-    if (!(tenant.paginaWeb && tenant.paginaWeb.activo && order.codigoConsulta)) return Promise.resolve();
+    // Devuelve siempre {publicado, razon} (nunca un simple resolve "a
+    // ciegas") — igual que publicarAutomaticamenteSiCorresponde — para que
+    // quien llame (ej. el botón manual "Enviar Resultados") pueda avisarle
+    // al usuario cuando de verdad no se publicó, en vez de que el único
+    // rastro quede en la consola del navegador y nadie se entere (bug real
+    // reportado: el laboratorio daba clic en "Enviar" y creía que ya había
+    // quedado disponible en su Página Web, sin ningún aviso de que no fue
+    // así — por Página Web desactivada, orden sin código de consulta, o PDF
+    // demasiado grande).
+    if (!(tenant.paginaWeb && tenant.paginaWeb.activo)) return Promise.resolve({ publicado: false, razon: "La Página Web no está activada en Configuración." });
+    if (!order.codigoConsulta) return Promise.resolve({ publicado: false, razon: "Esta orden no tiene código de consulta generado." });
     var pdfBase64 = bytesABase64(bytes);
     // Firestore limita cada documento a 1 MB — un informe con MUCHOS
     // exámenes/páginas podría acercarse a ese límite codificado en base64
     // (~33% más pesado que el PDF original). Se deja un margen amplio en
     // vez de dejar que la escritura falle sola.
     if (pdfBase64.length >= 900000) {
-      console.warn("BIOsoft: el PDF de esta orden es demasiado grande para publicarlo en la Página Web (límite de Firestore).");
-      return Promise.resolve();
+      var razonGrande = "El PDF de esta orden es demasiado grande para publicarlo en la Página Web (límite de Firestore).";
+      console.warn("BIOsoft: " + razonGrande);
+      return Promise.resolve({ publicado: false, razon: razonGrande });
     }
     // Historial de resultados anteriores del MISMO paciente, ya publicados
     // con su propio código — nunca se arma buscando por número de documento
@@ -93,6 +104,8 @@
       // volvía a aparecer como "pendiente" en el siguiente intento del
       // relleno masivo aunque el resultado ya estuviera público de verdad.
       return S.fbWriteConfirmado("orders", order.id, order);
+    }).then(function () {
+      return { publicado: true };
     });
   }
 
@@ -131,9 +144,12 @@
     return window.BIO_PDF.buildResultadosPDF(order, pac, tenant, "final").then(function (bytes) {
       order.enviado = true; order.fechaEnvio = order.fechaEnvio || S.nowISO();
       S.saveOrder(order);
+      // Se propaga el resultado real de publicarResultadoPublico (en vez de
+      // reemplazarlo siempre por {publicado:true}) — antes, un PDF
+      // demasiado grande para Firestore (ver publicarResultadoPublico)
+      // igual terminaba mostrando éxito aquí, dejando la orden marcada como
+      // "publicada" sin que el paciente pudiera verla nunca en la Página Web.
       return publicarResultadoPublico(order, pac, tenant, bytes);
-    }).then(function () {
-      return { publicado: true };
     });
   }
 
@@ -1222,8 +1238,23 @@
         // Página Web real del laboratorio (ver "Página Web" en
         // Configuración) — nunca bloquea el envío normal si falla (sin
         // internet, PDF grande, etc.): el paciente igual recibe su
-        // resultado por el canal que se eligió aquí.
-        publicarResultadoPublico(order, pac, tenant, bytes).catch(function (err) { console.warn("BIOsoft: no se pudo publicar el resultado en la Página Web ->", err); });
+        // resultado por el canal que se eligió aquí. Pero si la Página Web
+        // SÍ está activada y aun así no se publicó (orden sin código, PDF
+        // muy grande, o la escritura falló), el laboratorio tiene que
+        // enterarse con un aviso visible — antes ese error solo quedaba en
+        // la consola del navegador (bug real reportado: el laboratorio daba
+        // clic en "Enviar" sin ningún error en pantalla y el paciente nunca
+        // podía consultar su resultado en la página).
+        publicarResultadoPublico(order, pac, tenant, bytes).then(function (estado) {
+          if (tenant.paginaWeb && tenant.paginaWeb.activo && estado && !estado.publicado) {
+            U.toast("El resultado se envió, pero NO quedó publicado en la Página Web: " + (estado.razon || "motivo desconocido") + ".", "error");
+          }
+        }).catch(function (err) {
+          console.warn("BIOsoft: no se pudo publicar el resultado en la Página Web ->", err);
+          if (tenant.paginaWeb && tenant.paginaWeb.activo) {
+            U.toast("El resultado se envió, pero falló la publicación en la Página Web (revisa tu conexión e inténtalo de nuevo desde Reportes).", "error");
+          }
+        });
         return bytes;
       });
     }

@@ -552,7 +552,16 @@
           ex.pdfRemitidoRecorteMm = isNaN(recorteMm) ? 0 : Math.max(0, recorteMm);
           ex.estado = "remitido"; ex.validadoPor = session.nombre; ex.validadoPorUserId = session.userId; ex.fechaValidacion = S.nowISO();
           S.recalcEstadoGeneral(order); S.saveOrder(order);
-          if (window.BIO_REPORTS) window.BIO_REPORTS.publicarAutomaticamenteSiCorresponde(order).catch(function (err) {
+          if (window.BIO_REPORTS) window.BIO_REPORTS.publicarAutomaticamenteSiCorresponde(order).then(function (r) {
+            // Se resuelve con {publicado:false, razon} cuando no correspondía
+            // publicar (PDF muy grande, orden sin código, etc.) — eso NO cae
+            // en el .catch de abajo, así que sin este aviso el laboratorio no
+            // se enteraba de que, aun con la Página Web activa, este
+            // resultado puntual no quedó disponible para el paciente.
+            if (r && !r.publicado && tenant && tenant.paginaWeb && tenant.paginaWeb.activo) {
+              U.toast("El resultado se guardó bien, pero no quedó publicado en la Página Web: " + (r.razon || "motivo desconocido") + ".", "error");
+            }
+          }).catch(function (err) {
             console.warn("BIOsoft: no se pudo publicar automáticamente el resultado en la Página Web ->", err);
             U.toast("El resultado se guardó bien, pero no se pudo publicar en la Página Web: " + (err && (err.message || err.code) || "error desconocido") + ". Avisa a soporte con este mensaje.", "error");
           });
@@ -1217,7 +1226,11 @@
             ex.estado = "validado"; ex.validadoPor = session.nombre; ex.validadoPorUserId = session.userId; ex.fechaValidacion = S.nowISO();
             if (!ex.ingresadoPor) { ex.ingresadoPor = session.username; ex.fechaIngreso = S.nowISO(); }
             S.recalcEstadoGeneral(order); S.saveOrder(order);
-            if (window.BIO_REPORTS) window.BIO_REPORTS.publicarAutomaticamenteSiCorresponde(order).catch(function (err) {
+            if (window.BIO_REPORTS) window.BIO_REPORTS.publicarAutomaticamenteSiCorresponde(order).then(function (r) {
+              if (r && !r.publicado && tenant && tenant.paginaWeb && tenant.paginaWeb.activo) {
+                U.toast("El resultado se guardó bien, pero no quedó publicado en la Página Web: " + (r.razon || "motivo desconocido") + ".", "error");
+              }
+            }).catch(function (err) {
             console.warn("BIOsoft: no se pudo publicar automáticamente el resultado en la Página Web ->", err);
             U.toast("El resultado se guardó bien, pero no se pudo publicar en la Página Web: " + (err && (err.message || err.code) || "error desconocido") + ". Avisa a soporte con este mensaje.", "error");
           });
@@ -1366,7 +1379,12 @@
       ex.version = (ex.version || 1) + 1;
       ex.fechaValidacion = S.nowISO(); ex.validadoPor = session.nombre; ex.validadoPorUserId = session.userId;
       S.recalcEstadoGeneral(order); S.saveOrder(order);
-      if (window.BIO_REPORTS) window.BIO_REPORTS.publicarAutomaticamenteSiCorresponde(order).catch(function (err) {
+      if (window.BIO_REPORTS) window.BIO_REPORTS.publicarAutomaticamenteSiCorresponde(order).then(function (r) {
+        var t = BIO_AUTH.currentTenant();
+        if (r && !r.publicado && t && t.paginaWeb && t.paginaWeb.activo) {
+          U.toast("El resultado se guardó bien, pero no quedó publicado en la Página Web: " + (r.razon || "motivo desconocido") + ".", "error");
+        }
+      }).catch(function (err) {
         console.warn("BIOsoft: no se pudo publicar automáticamente el resultado en la Página Web ->", err);
         U.toast("El resultado se guardó bien, pero no se pudo publicar en la Página Web: " + (err && (err.message || err.code) || "error desconocido") + ". Avisa a soporte con este mensaje.", "error");
       });
@@ -1428,7 +1446,12 @@
       ex.validadoPor = session.nombre; ex.validadoPorUserId = session.userId;
       ex.estado = "validado";
       S.recalcEstadoGeneral(order); S.saveOrder(order);
-      if (window.BIO_REPORTS) window.BIO_REPORTS.publicarAutomaticamenteSiCorresponde(order).catch(function (err) {
+      if (window.BIO_REPORTS) window.BIO_REPORTS.publicarAutomaticamenteSiCorresponde(order).then(function (r) {
+        var t = BIO_AUTH.currentTenant();
+        if (r && !r.publicado && t && t.paginaWeb && t.paginaWeb.activo) {
+          U.toast("El resultado se guardó bien, pero no quedó publicado en la Página Web: " + (r.razon || "motivo desconocido") + ".", "error");
+        }
+      }).catch(function (err) {
         console.warn("BIOsoft: no se pudo publicar automáticamente el resultado en la Página Web ->", err);
         U.toast("El resultado se guardó bien, pero no se pudo publicar en la Página Web: " + (err && (err.message || err.code) || "error desconocido") + ". Avisa a soporte con este mensaje.", "error");
       });
