@@ -2569,7 +2569,12 @@
       var tieneResultado = ex.estado === "preliminar" || ex.estado === "validado";
       if (tieneResultado && !ex.reactivosDescontados) {
         var exCatOrden = BIO_CATALOG.examenEfectivo(ex.examId, tenantDeLaOrden);
-        descontarInventarioPorExamenEnDB(db, order.tenantId, ex.examId, "Consumo automático — Orden " + order.numeroOrden + " (" + (exCatOrden ? exCatOrden.nombre : ex.examId) + ")", order.id);
+        // Con "Inventario por Sede" activo, el consumo automático le resta
+        // al stock de la sede que de verdad PROCESÓ este examen (nunca la
+        // de toma si se envió a otra) — totalmente invisible para quien
+        // valida el resultado, igual que siempre.
+        var sedeConsumo = (tenantDeLaOrden && tenantDeLaOrden.inventarioPorSede) ? BIO_CATALOG.sedeProcesamientoDelExamen(ex, order) : "";
+        descontarInventarioPorExamenEnDB(db, order.tenantId, ex.examId, "Consumo automático — Orden " + order.numeroOrden + " (" + (exCatOrden ? exCatOrden.nombre : ex.examId) + ")", order.id, sedeConsumo);
         ex.reactivosDescontados = true;
       }
     });
@@ -3201,24 +3206,50 @@
   // para poder combinarse de forma atómica con otras operaciones sobre el
   // mismo db (p.ej. dentro de saveOrder), evitando que un saveDB(db) más
   // reciente sobrescriba/pierda los cambios de otro saveDB(db) anterior.
-  function _aplicarMovimientoInventario(db, tenantId, insumoId, tipo, cantidad, motivo, extra) {
+  // El stock de un insumo es UN SOLO número (stockActual) — el caso de
+  // siempre, para cualquier laboratorio de una sola sede o que no haya
+  // activado "Inventario por Sede" (tenant.inventarioPorSede). Un
+  // laboratorio que sí lo activó mantiene, ADEMÁS, un desglose por sede
+  // (insumo.stockPorSede = { sedeId: cantidad }) — la MISMA definición de
+  // insumo (nombre, costo, proveedor, lote...) y la MISMA receta por
+  // examen siguen sirviendo para todas las sedes, solo el STOCK se reparte
+  // aparte. stockActual se mantiene siempre como el TOTAL de todas las
+  // sedes (suma de stockPorSede), para que cualquier pantalla que todavía
+  // no distingue sede (ej. alertas generales) siga viendo un número
+  // correcto sin tener que enterarse de este detalle.
+  function _stockEfectivo(ins, sedeId) {
+    if (!sedeId) return ins.stockActual || 0;
+    return (ins.stockPorSede && ins.stockPorSede[sedeId]) || 0;
+  }
+  function _fijarStockEfectivo(ins, sedeId, nuevoValor) {
+    if (!sedeId) { ins.stockActual = nuevoValor; return; }
+    ins.stockPorSede = ins.stockPorSede || {};
+    ins.stockPorSede[sedeId] = nuevoValor;
+    // El total se recalcula SIEMPRE a partir del desglose por sede en vez
+    // de sumarle/restarle el delta a mano — así nunca se desincroniza
+    // aunque alguna sede quede en 0 o el insumo tenga sedes sin stock
+    // todavía.
+    ins.stockActual = round2(Object.keys(ins.stockPorSede).reduce(function (acc, k) { return acc + (ins.stockPorSede[k] || 0); }, 0));
+  }
+  function _aplicarMovimientoInventario(db, tenantId, insumoId, tipo, cantidad, motivo, extra, sedeId) {
     var ins = db.insumos.filter(function (i) { return i.id === insumoId; })[0];
     if (!ins) return null;
-    var saldoAnterior = ins.stockActual;
+    var saldoAnterior = _stockEfectivo(ins, sedeId);
     var saldoNuevo = tipo === "salida" ? round2(saldoAnterior - cantidad) : round2(saldoAnterior + cantidad);
-    ins.stockActual = saldoNuevo;
+    _fijarStockEfectivo(ins, sedeId, saldoNuevo);
     ins.actualizadoEn = nowISO();
     var mov = Object.assign({
       id: uid("kdx"), tenantId: tenantId, insumoId: insumoId, fecha: nowISO(), tipo: tipo, cantidad: cantidad,
       motivo: motivo || "", saldoAnterior: saldoAnterior, saldoNuevo: saldoNuevo, costoUnitario: ins.costoUnitario || 0
     }, extra || {});
+    if (sedeId) mov.sedeId = sedeId;
     db.kardexInventario.push(mov);
     return { mov: mov, insumo: ins };
   }
 
-  function registrarMovimientoInventario(tenantId, insumoId, tipo, cantidad, motivo, extra) {
+  function registrarMovimientoInventario(tenantId, insumoId, tipo, cantidad, motivo, extra, sedeId) {
     var db = loadDB();
-    var r = _aplicarMovimientoInventario(db, tenantId, insumoId, tipo, cantidad, motivo, extra);
+    var r = _aplicarMovimientoInventario(db, tenantId, insumoId, tipo, cantidad, motivo, extra, sedeId);
     if (!r) return null;
     saveDB(db);
     fbWrite("insumos", r.insumo.id, r.insumo);
@@ -3227,11 +3258,14 @@
   }
 
   // Usada dentro de saveOrder: opera sobre el mismo "db" ya cargado por el
-  // llamador, para que quede todo en el mismo saveDB() final.
-  function descontarInventarioPorExamenEnDB(db, tenantId, examId, motivo, ordenId) {
+  // llamador, para que quede todo en el mismo saveDB() final. sedeId es la
+  // sede que de verdad PROCESA el examen (ver sedeProcesamientoDelExamen en
+  // catalog.js) — nunca la de toma — para que el consumo automático le
+  // reste al stock correcto cuando el laboratorio usa Inventario por Sede.
+  function descontarInventarioPorExamenEnDB(db, tenantId, examId, motivo, ordenId, sedeId) {
     var recetas = db.recetasReactivos.filter(function (r) { return r.tenantId === tenantId && r.examId === examId; });
     recetas.forEach(function (r) {
-      var res = _aplicarMovimientoInventario(db, tenantId, r.insumoId, "salida", r.cantidad, motivo, { examId: examId, ordenId: ordenId, usuario: "Sistema (automático)" });
+      var res = _aplicarMovimientoInventario(db, tenantId, r.insumoId, "salida", r.cantidad, motivo, { examId: examId, ordenId: ordenId, usuario: "Sistema (automático)" }, sedeId);
       if (res) { fbWrite("insumos", res.insumo.id, res.insumo); fbWrite("kardexInventario", res.mov.id, res.mov); }
     });
   }
@@ -3241,6 +3275,11 @@
     var db = loadDB();
     var ins = db.insumos.filter(function (i) { return i.id === insumoId; })[0];
     if (!ins) return null;
+    // El costo unitario promedio sigue siendo UNO SOLO para el insumo (no
+    // por sede) — de ordinario todas las sedes compran al mismo proveedor
+    // a precios parecidos, y promediarlo por separado por sede sería un
+    // detalle contable que no aporta nada real a un bioanalista — se sigue
+    // calculando sobre el TOTAL (stockActual), igual que siempre.
     if (costoUnitarioNuevo != null && costoUnitarioNuevo >= 0) {
       var valorAnterior = (ins.stockActual || 0) * (ins.costoUnitario || 0);
       var valorNuevo = cantidad * costoUnitarioNuevo;
@@ -3250,21 +3289,21 @@
     if (opts.lote) ins.lote = opts.lote;
     if (opts.fechaVencimiento) ins.fechaVencimiento = opts.fechaVencimiento;
     if (opts.proveedor) ins.proveedor = opts.proveedor;
-    var r = _aplicarMovimientoInventario(db, tenantId, insumoId, "entrada", cantidad, opts.motivo || "Compra / Entrada de stock", { usuario: opts.usuario || "" });
+    var r = _aplicarMovimientoInventario(db, tenantId, insumoId, "entrada", cantidad, opts.motivo || "Compra / Entrada de stock", { usuario: opts.usuario || "" }, opts.sedeId);
     saveDB(db);
     fbWrite("insumos", ins.id, ins);
     if (r) fbWrite("kardexInventario", r.mov.id, r.mov);
     return r ? r.mov : null;
   }
 
-  function registrarAjusteInventario(tenantId, insumoId, nuevaCantidad, motivo, usuario) {
+  function registrarAjusteInventario(tenantId, insumoId, nuevaCantidad, motivo, usuario, sedeId) {
     var db = loadDB();
     var ins = db.insumos.filter(function (i) { return i.id === insumoId; })[0];
     if (!ins) return null;
-    var delta = round2(nuevaCantidad - ins.stockActual);
+    var delta = round2(nuevaCantidad - _stockEfectivo(ins, sedeId));
     if (delta === 0) return null;
     var tipo = delta > 0 ? "entrada" : "salida";
-    var r = _aplicarMovimientoInventario(db, tenantId, insumoId, tipo, Math.abs(delta), motivo || "Ajuste de inventario", { ajuste: true, usuario: usuario || "" });
+    var r = _aplicarMovimientoInventario(db, tenantId, insumoId, tipo, Math.abs(delta), motivo || "Ajuste de inventario", { ajuste: true, usuario: usuario || "" }, sedeId);
     saveDB(db);
     if (r) { fbWrite("insumos", r.insumo.id, r.insumo); fbWrite("kardexInventario", r.mov.id, r.mov); }
     return r ? r.mov : null;
@@ -3541,7 +3580,8 @@
     inventario: {
       listInsumos: listInsumos, getInsumo: getInsumo, createInsumo: createInsumo, updateInsumo: updateInsumo, deleteInsumo: deleteInsumo,
       listRecetas: listRecetas, guardarRecetaExamen: guardarRecetaExamen,
-      listKardex: listKardex, registrarEntrada: registrarEntradaInventario, registrarAjuste: registrarAjusteInventario
+      listKardex: listKardex, registrarEntrada: registrarEntradaInventario, registrarAjuste: registrarAjusteInventario,
+      stockDeSede: _stockEfectivo
     },
     facturacion: {
       listRipsGenerados: listRipsGenerados, guardarRipsGenerado: guardarRipsGenerado,

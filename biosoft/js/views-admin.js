@@ -1812,7 +1812,9 @@
                 '<button type="button" class="btn btn-ghost btn-sm" data-quitar-sede="' + s.id + '">' + U.icon("trash") + "</button></div></td></tr>";
             }).join("") + "</tbody></table></div>"
           : '<p class="text-muted" style="font-size:12.5px">Aún no has agregado ninguna sede.</p>') +
-        '<button type="button" class="btn btn-outline btn-sm" id="btn-agregar-sede" style="margin-top:8px">' + U.icon("plus") + " Agregar Sede</button>";
+        '<button type="button" class="btn btn-outline btn-sm" id="btn-agregar-sede" style="margin-top:8px">' + U.icon("plus") + " Agregar Sede</button>" +
+        '<div class="checkbox-row" style="margin:16px 0 4px"><input type="checkbox" id="f_inventarioPorSede" ' + (tenant.inventarioPorSede ? "checked" : "") + '/><label style="margin:0" for="f_inventarioPorSede">📦 Cada sede maneja su propio inventario de reactivos e insumos</label></div>' +
+        '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Con esto activado, cada sede lleva su propio stock, entradas y ajustes por separado (el mismo catálogo de insumos y la misma receta de consumo por examen sirven para todas — el descuento automático al validar un resultado ya sabe solo de qué sede restar, sin que el bioanalista tenga que hacer nada distinto). Déjalo apagado si todas tus sedes comparten un solo almacén/stock, como funciona hoy.</p>';
     }
     if (tenant.tomasMuestraHabilitado) {
       html += '<h4 style="margin:18px 0 6px;font-size:13.5px">Tomas de Muestra</h4>' +
@@ -1834,6 +1836,16 @@
   function wireSedesCard(tenant, reabrir) {
     if (!tenant.multisede && !tenant.tomasMuestraHabilitado) return;
     var session = BIO_AUTH.getSession();
+    var chkInventarioPorSede = document.getElementById("f_inventarioPorSede");
+    if (chkInventarioPorSede) {
+      chkInventarioPorSede.addEventListener("change", function () {
+        tenant.inventarioPorSede = chkInventarioPorSede.checked;
+        S.updateTenant(tenant.id, { inventarioPorSede: tenant.inventarioPorSede });
+        S.addAudit(session.tenantId, session.nombre, session.rol, "CONFIG_CHANGE", "laboratorio", tenant.id,
+          tenant.inventarioPorSede ? "Activó inventario independiente por sede." : "Desactivó inventario independiente por sede (vuelve a ser compartido).");
+        U.toast("Preferencia de inventario guardada.", "success");
+      });
+    }
     var btnAgregarSede = document.getElementById("btn-agregar-sede");
     if (btnAgregarSede) btnAgregarSede.addEventListener("click", function () { abrirFormSede(tenant, null, reabrir); });
     document.querySelectorAll("[data-editar-sede]").forEach(function (btn) {

@@ -38,6 +38,27 @@
     var insumos = [];
     var recetas = [];
     var tenant;
+    // Inventario por Sede (tenant.inventarioPorSede, activado desde
+    // Configuración): cada sede del laboratorio maneja su PROPIO stock,
+    // separado del de las demás — el mismo insumo y la misma receta de
+    // consumo sirven para todas las sedes, solo la CANTIDAD se reparte
+    // aparte (ver stockPorSede en store.js). Mientras no se active, todo
+    // funciona exactamente igual que siempre (un único stock compartido) —
+    // sin que el bioanalista que valida resultados tenga que enterarse
+    // nunca de este detalle, el descuento automático ya sabe solo de qué
+    // sede restar (ver descontarInventarioPorExamenEnDB en store.js).
+    var sedeInventarioId = "";
+    function usaInventarioPorSede() {
+      return !!(tenant && tenant.multisede && tenant.inventarioPorSede && sedesActivasInventario().length);
+    }
+    function sedesActivasInventario() {
+      return (tenant ? C.sedesEfectivas(tenant) : []).filter(function (s) { return s.activa !== false; });
+    }
+    // Stock que se ve/edita en pantalla: el de la sede elegida si el
+    // laboratorio usa Inventario por Sede, o el único stock de siempre.
+    function stockVista(i) {
+      return usaInventarioPorSede() && sedeInventarioId ? S.inventario.stockDeSede(i, sedeInventarioId) : (i.stockActual || 0);
+    }
 
     function cargar() {
       tenant = S.getTenant(tenantId);
@@ -48,6 +69,13 @@
       // laboratorio) — antes de esto no existe todavía, así que no se puede
       // calcular en la declaración de recetaActiveSection más abajo.
       if (recetaActiveSection === null) recetaActiveSection = C.seccionesEfectivas(tenant)[0].id;
+      // Con Inventario por Sede activo, siempre hay UNA sede elegida (nunca
+      // "todas" — cada sede es un stock aparte, no hay un total editable):
+      // por defecto la sede propia de quien entró (si está restringido a
+      // una), si no la primera sede activa del laboratorio.
+      if (usaInventarioPorSede() && (!sedeInventarioId || !sedesActivasInventario().some(function (s) { return s.id === sedeInventarioId; }))) {
+        sedeInventarioId = BIO_AUTH.sedeEnUso() || sedesActivasInventario()[0].id;
+      }
       build();
     }
 
@@ -77,29 +105,41 @@
     // ---------------------------------------------------------------------
     var insumoSearchTerm = "";
 
+    // Selector de "qué sede se está viendo" — solo aparece con Inventario
+    // por Sede activo. Cambiarlo NO cambia la sede de trabajo del resto de
+    // BIOsoft, solo qué stock se ve/edita en esta pantalla.
+    function selectorSedeInventarioHtml() {
+      if (!usaInventarioPorSede()) return "";
+      var restringida = BIO_AUTH.sedeRestringida();
+      return '<div class="field" style="margin-bottom:12px;max-width:320px"><label>🏢 Viendo el stock de</label><select id="sel-sede-inventario" ' + (restringida ? "disabled" : "") + ">" +
+        sedesActivasInventario().map(function (s) { return '<option value="' + s.id + '" ' + (s.id === sedeInventarioId ? "selected" : "") + ">" + U.esc(s.nombre) + "</option>"; }).join("") +
+        "</select></div>";
+    }
     function buildInsumosHtml() {
-      var bajos = insumos.filter(function (i) { return i.stockActual <= (i.stockMinimo || 0); }).length;
+      var bajos = insumos.filter(function (i) { return stockVista(i) <= (i.stockMinimo || 0); }).length;
       var porVencer = insumos.filter(function (i) { var d = diasHasta(i.fechaVencimiento); return d !== null && d <= DIAS_ALERTA_VENCIMIENTO; }).length;
       var alertas = "";
       if (bajos) alertas += '<span class="badge badge-urgente" style="margin-right:8px">⚠️ ' + bajos + " con stock bajo</span>";
       if (porVencer) alertas += '<span class="badge badge-pendiente">⏳ ' + porVencer + " por vencer / vencidos</span>";
-      return (alertas ? '<p style="margin:14px 0">' + alertas + "</p>" : "") +
+      return selectorSedeInventarioHtml() +
+        (alertas ? '<p style="margin:14px 0">' + alertas + "</p>" : "") +
         '<div class="field" style="margin-bottom:12px"><input id="insumo-search" placeholder="Buscar insumo por nombre…"/></div>' +
-        '<div class="table-wrap"><table><thead><tr><th>Insumo</th><th>Categoría</th><th>Stock</th><th>Costo Unit.</th><th>Valor en Stock</th><th>Vence</th><th></th></tr></thead><tbody id="insumos-tbody"></tbody></table></div>';
+        '<div class="table-wrap"><table><thead><tr><th>Insumo</th><th>Categoría</th><th>Stock' + (usaInventarioPorSede() ? " en esta sede" : "") + '</th><th>Costo Unit.</th><th>Valor en Stock</th><th>Vence</th><th></th></tr></thead><tbody id="insumos-tbody"></tbody></table></div>';
     }
 
     function renderInsumosTabla() {
       var term = U.normalizar(insumoSearchTerm.trim());
       var pool = term ? insumos.filter(function (i) { return U.normalizar(i.nombre).indexOf(term) !== -1; }) : insumos;
       document.getElementById("insumos-tbody").innerHTML = pool.map(function (i) {
-        var bajo = i.stockActual <= (i.stockMinimo || 0);
+        var stock = stockVista(i);
+        var bajo = stock <= (i.stockMinimo || 0);
         var dv = diasHasta(i.fechaVencimiento);
         var vencBadge = dv === null ? "—" : dv < 0 ? '<span class="badge badge-urgente">Vencido</span>' : dv <= DIAS_ALERTA_VENCIMIENTO ? '<span class="badge badge-pendiente">' + fmtFechaCorta(i.fechaVencimiento) + "</span>" : fmtFechaCorta(i.fechaVencimiento);
         return "<tr><td><b>" + U.esc(i.nombre) + '</b><div class="meta">' + (i.proveedor ? "Prov: " + U.esc(i.proveedor) : "") + (i.lote ? " · Lote " + U.esc(i.lote) : "") + "</div></td>" +
           "<td>" + i.categoria + "</td>" +
-          "<td>" + (bajo ? '<span class="badge badge-urgente">' + i.stockActual + " " + U.esc(i.unidadMedida) + "</span>" : i.stockActual + " " + U.esc(i.unidadMedida)) +
+          "<td>" + (bajo ? '<span class="badge badge-urgente">' + stock + " " + U.esc(i.unidadMedida) + "</span>" : stock + " " + U.esc(i.unidadMedida)) +
           (i.stockMinimo ? '<div class="meta">Mín: ' + i.stockMinimo + "</div>" : "") + "</td>" +
-          "<td>" + fmtMoneda(i.costoUnitario) + "</td><td>" + fmtMoneda(i.stockActual * (i.costoUnitario || 0)) + "</td>" +
+          "<td>" + fmtMoneda(i.costoUnitario) + "</td><td>" + fmtMoneda(stock * (i.costoUnitario || 0)) + "</td>" +
           "<td>" + vencBadge + "</td>" +
           "<td><div class='flex gap-2 wrap'>" +
           "<button class='btn btn-outline btn-sm' data-editar-insumo='" + i.id + "'>Editar</button>" +
@@ -118,7 +158,7 @@
           if (!ins) return;
           var enUso = recetas.some(function (r) { return r.insumoId === ins.id; });
           var aviso = '¿Eliminar el insumo "' + ins.nombre + '"? Esta acción no se puede deshacer.' +
-            (ins.stockActual > 0 ? " Tiene " + ins.stockActual + " " + ins.unidadMedida + " en stock." : "") +
+            (ins.stockActual > 0 ? " Tiene " + ins.stockActual + " " + ins.unidadMedida + " en stock (sumando todas las sedes)." : "") +
             (enUso ? " Se usa en una o más recetas de examen — también se quitará de ellas." : "");
           if (!confirm(aviso)) return;
           S.inventario.deleteInsumo(tenantId, ins.id);
@@ -131,6 +171,8 @@
     function wireInsumos() {
       renderInsumosTabla();
       document.getElementById("insumo-search").addEventListener("input", function (e) { insumoSearchTerm = e.target.value; renderInsumosTabla(); });
+      var selSede = document.getElementById("sel-sede-inventario");
+      if (selSede) selSede.addEventListener("change", function () { sedeInventarioId = selSede.value; build(); });
     }
 
     function abrirFormInsumo(insumo) {
@@ -145,7 +187,7 @@
         '<datalist id="unidades-medida-datalist">' + UNIDADES_MEDIDA.map(function (u) { return "<option value='" + u + "'></option>"; }).join("") + "</datalist></div>" +
         F.inp("insStockMinimo", "Stock Mínimo (alerta)", insumo.stockMinimo, false, "number") +
         F.inp("insCosto", "Costo Unitario", insumo.costoUnitario, false, "number") +
-        (isEdit ? "" : F.inp("insStockInicial", "Stock Inicial (opcional)", 0, false, "number")) +
+        (isEdit ? "" : F.inp("insStockInicial", "Stock Inicial (opcional)" + (usaInventarioPorSede() ? " — en " + C.sedeNombre(tenant, sedeInventarioId) : ""), 0, false, "number")) +
         F.inp("insProveedor", "Proveedor", insumo.proveedor) +
         F.inp("insLote", "Lote", insumo.lote) +
         F.inp("insVencimiento", "Fecha de Vencimiento", insumo.fechaVencimiento, false, "date") +
@@ -173,7 +215,13 @@
         } else {
           var nuevo = S.inventario.createInsumo(Object.assign({ tenantId: tenantId }, data));
           var stockInicial = parseFloat(g("insStockInicial")) || 0;
-          if (stockInicial > 0) S.inventario.registrarEntrada(tenantId, nuevo.id, stockInicial, data.costoUnitario, { motivo: "Stock inicial", lote: data.lote, fechaVencimiento: data.fechaVencimiento, proveedor: data.proveedor, usuario: session.nombre });
+          // Con Inventario por Sede activo, el stock inicial entra a la
+          // sede que se está viendo — las demás sedes empiezan en 0 hasta
+          // que registren su propia entrada.
+          if (stockInicial > 0) S.inventario.registrarEntrada(tenantId, nuevo.id, stockInicial, data.costoUnitario, {
+            motivo: "Stock inicial", lote: data.lote, fechaVencimiento: data.fechaVencimiento, proveedor: data.proveedor, usuario: session.nombre,
+            sedeId: usaInventarioPorSede() ? sedeInventarioId : ""
+          });
         }
         U.toast("Insumo guardado.", "success");
         U.closeModal(wrap);
@@ -182,9 +230,10 @@
     }
 
     function abrirFormEntrada(insumo) {
+      var sedeTexto = usaInventarioPorSede() ? " en " + C.sedeNombre(tenant, sedeInventarioId) : "";
       var wrap = U.openModal(
         '<h3 class="modal-title">Registrar Entrada — ' + U.esc(insumo.nombre) + '</h3>' +
-        '<p class="text-muted" style="margin-top:0">Stock actual: <b>' + insumo.stockActual + " " + U.esc(insumo.unidadMedida) + '</b></p>' +
+        '<p class="text-muted" style="margin-top:0">Stock actual' + sedeTexto + ': <b>' + stockVista(insumo) + " " + U.esc(insumo.unidadMedida) + '</b></p>' +
         '<form id="entrada-form"><div class="form-grid">' +
         F.inp("entCantidad", "Cantidad que ingresa", "", true, "number") +
         F.inp("entCosto", "Costo unitario de esta compra", insumo.costoUnitario, false, "number") +
@@ -201,7 +250,8 @@
         var cantidad = parseFloat(g("entCantidad"));
         if (!cantidad || cantidad <= 0) { U.toast("Ingresa una cantidad válida.", "error"); return; }
         S.inventario.registrarEntrada(tenantId, insumo.id, cantidad, parseFloat(g("entCosto")) || insumo.costoUnitario, {
-          proveedor: g("entProveedor").trim(), lote: g("entLote").trim(), fechaVencimiento: g("entVencimiento"), usuario: session.nombre
+          proveedor: g("entProveedor").trim(), lote: g("entLote").trim(), fechaVencimiento: g("entVencimiento"), usuario: session.nombre,
+          sedeId: usaInventarioPorSede() ? sedeInventarioId : ""
         });
         U.toast("Entrada registrada. Stock actualizado.", "success");
         U.closeModal(wrap);
@@ -210,11 +260,13 @@
     }
 
     function abrirFormAjuste(insumo) {
+      var sedeTexto = usaInventarioPorSede() ? " en " + C.sedeNombre(tenant, sedeInventarioId) : "";
+      var stockActualVista = stockVista(insumo);
       var wrap = U.openModal(
         '<h3 class="modal-title">Ajustar Inventario — ' + U.esc(insumo.nombre) + '</h3>' +
-        '<p class="text-muted" style="margin-top:0">Stock actual en el sistema: <b>' + insumo.stockActual + " " + U.esc(insumo.unidadMedida) + '</b>. Ingresa el conteo físico real.</p>' +
+        '<p class="text-muted" style="margin-top:0">Stock actual en el sistema' + sedeTexto + ': <b>' + stockActualVista + " " + U.esc(insumo.unidadMedida) + '</b>. Ingresa el conteo físico real.</p>' +
         '<form id="ajuste-form"><div class="form-grid">' +
-        F.inp("ajCantidad", "Cantidad real contada", insumo.stockActual, true, "number") +
+        F.inp("ajCantidad", "Cantidad real contada", stockActualVista, true, "number") +
         F.inp("ajMotivo", "Motivo del ajuste (merma, vencido, conteo físico…)", "", true) +
         "</div>" +
         '<div class="flex gap-2 justify-between" style="margin-top:6px"><button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button><button type="submit" class="btn btn-primary">' + U.icon("check") + " Guardar Ajuste</button></div>" +
@@ -226,7 +278,7 @@
         var nueva = parseFloat(g("ajCantidad"));
         if (isNaN(nueva) || nueva < 0) { U.toast("Ingresa una cantidad válida.", "error"); return; }
         if (!g("ajMotivo").trim()) { U.toast("Indica el motivo del ajuste.", "error"); return; }
-        var mov = S.inventario.registrarAjuste(tenantId, insumo.id, nueva, g("ajMotivo").trim(), session.nombre);
+        var mov = S.inventario.registrarAjuste(tenantId, insumo.id, nueva, g("ajMotivo").trim(), session.nombre, usaInventarioPorSede() ? sedeInventarioId : "");
         if (!mov) { U.toast("No hubo cambios en el stock.", "error"); U.closeModal(wrap); return; }
         U.toast("Ajuste registrado.", "success");
         U.closeModal(wrap);
@@ -347,18 +399,20 @@
         '<option value="">Todos los insumos</option>' +
         insumos.map(function (i) { return "<option value='" + i.id + "'>" + U.esc(i.nombre) + "</option>"; }).join("") +
         "</select></div>" +
-        '<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Insumo</th><th>Tipo</th><th>Cantidad</th><th>Motivo</th><th>Saldo</th><th>Usuario</th></tr></thead><tbody id="kardex-tbody"></tbody></table></div>';
+        '<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Insumo</th>' + (usaInventarioPorSede() ? "<th>Sede</th>" : "") + '<th>Tipo</th><th>Cantidad</th><th>Motivo</th><th>Saldo</th><th>Usuario</th></tr></thead><tbody id="kardex-tbody"></tbody></table></div>';
     }
 
     function renderKardexTabla() {
       var movimientos = S.inventario.listKardex(tenantId, kardexFiltroInsumo || null);
+      var colspanVacio = usaInventarioPorSede() ? 8 : 7;
       document.getElementById("kardex-tbody").innerHTML = movimientos.map(function (k) {
         var insumo = insumoPorId(k.insumoId);
         var tipoBadge = k.tipo === "entrada" ? '<span class="badge badge-validado">Entrada</span>' : k.tipo === "salida" ? '<span class="badge badge-urgente">Salida</span>' : '<span class="badge badge-pendiente">Ajuste</span>';
-        return "<tr><td>" + U.fmtFecha(k.fecha) + "</td><td>" + (insumo ? U.esc(insumo.nombre) : "—") + "</td><td>" + tipoBadge + "</td>" +
+        var celdaSedeKardex = usaInventarioPorSede() ? "<td>" + (k.sedeId ? C.sedeTagHtml(tenant, k.sedeId) : '<span class="text-muted">—</span>') + "</td>" : "";
+        return "<tr><td>" + U.fmtFecha(k.fecha) + "</td><td>" + (insumo ? U.esc(insumo.nombre) : "—") + "</td>" + celdaSedeKardex + "<td>" + tipoBadge + "</td>" +
           "<td>" + (k.tipo === "salida" ? "-" : "+") + k.cantidad + "</td><td>" + U.esc(k.motivo || "") + "</td>" +
           "<td>" + k.saldoAnterior + " → <b>" + k.saldoNuevo + "</b></td><td>" + U.esc(k.usuario || "—") + "</td></tr>";
-      }).join("") || '<tr><td colspan="7" class="text-muted">Sin movimientos registrados todavía.</td></tr>';
+      }).join("") || '<tr><td colspan="' + colspanVacio + '" class="text-muted">Sin movimientos registrados todavía.</td></tr>';
     }
 
     function wireKardex() {
