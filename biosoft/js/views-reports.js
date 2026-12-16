@@ -30,7 +30,7 @@
   // publicación automática al validar un examen (ver publicarAutomaticamenteSiCorresponde,
   // usada desde views-results.js). Nunca bloquea el flujo que la llama si
   // falla (sin internet, PDF grande, etc.).
-  function publicarResultadoPublico(order, pac, tenant, bytes) {
+  function publicarResultadoPublico(order, pac, tenant, bytes, modo) {
     // Devuelve siempre {publicado, razon} (nunca un simple resolve "a
     // ciegas") — igual que publicarAutomaticamenteSiCorresponde — para que
     // quien llame (ej. el botón manual "Enviar Resultados") pueda avisarle
@@ -48,10 +48,29 @@
     // (~33% más pesado que el PDF original). Se deja un margen amplio en
     // vez de dejar que la escritura falle sola.
     if (pdfBase64.length >= 900000) {
-      var razonGrande = "El PDF de esta orden es demasiado grande para publicarlo en la Página Web (límite de Firestore).";
-      console.warn("BIOsoft: " + razonGrande);
-      return Promise.resolve({ publicado: false, razon: razonGrande });
+      // Antes de rendirse: un "PDF del equipo" anexado (ver "Adjuntar PDF
+      // del equipo" en views-results.js) puede pesar varios MB por sí solo
+      // (un escaneo/foto sin comprimir del propio analizador) — bug real
+      // reportado, caso repetido con el mismo laboratorio — y es solo un
+      // respaldo OPCIONAL, nunca el resultado en sí (que ya quedó
+      // capturado normalmente en la tabla de cada examen). Se reintenta
+      // reconstruyendo el PDF sin esos anexos (los resultados remitidos a
+      // un laboratorio externo SÍ se conservan siempre, esos son parte
+      // sustancial del resultado) — publicar esta versión liviana es
+      // mejor que no publicar nada.
+      return window.BIO_PDF.buildResultadosPDF(order, pac, tenant, modo || "final", { omitirAnexosEquipo: true }).then(function (bytesLigero) {
+        var pdfBase64Ligero = bytesABase64(bytesLigero);
+        if (pdfBase64Ligero.length >= 900000) {
+          var razonGrande = "El PDF de esta orden es demasiado grande para publicarlo en la Página Web (límite de Firestore), incluso quitando el PDF anexado del equipo.";
+          console.warn("BIOsoft: " + razonGrande);
+          return { publicado: false, razon: razonGrande };
+        }
+        console.warn("BIOsoft: el PDF completo era demasiado grande para la Página Web — se publicó sin el PDF anexado del equipo (solo un respaldo opcional); el paciente sigue viendo sus resultados con normalidad.");
+        return continuarPublicacion(pdfBase64Ligero, true);
+      });
     }
+    return continuarPublicacion(pdfBase64, false);
+
     // Historial de resultados anteriores del MISMO paciente, ya publicados
     // con su propio código — nunca se arma buscando por número de documento
     // (eso permitiría enumerar resultados de otro paciente con la llave de
@@ -60,53 +79,55 @@
     // numeroOrden, fechaOrden}, sin el PDF) para que sitio-web.js muestre el
     // más reciente resaltado y el resto en orden cronológico, y descargue
     // cada PDF puntual solo cuando el paciente pida verlo.
-    var otrasOrdenesPaciente = S.listOrders(order.tenantId).filter(function (o) {
-      return o.patientId === order.patientId && o.id !== order.id && o.codigoConsulta && o.enviado;
-    });
-    var historialParaEsta = otrasOrdenesPaciente.map(function (o) {
-      return { codigo: o.codigoConsulta, numeroOrden: o.numeroOrden, fechaOrden: o.fechaOrden };
-    });
-    return S.resultadosPublicos.set(order.codigoConsulta, {
-      tenantId: order.tenantId, numeroDocumento: pac ? pac.numeroDocumento : "",
-      nombrePaciente: pac ? U.nombreCompleto(pac) : "", numeroOrden: order.numeroOrden, fechaOrden: order.fechaOrden,
-      pdfDataUrl: "data:application/pdf;base64," + pdfBase64,
-      // Resumen por examen (listo/pendiente) y estado general de la orden —
-      // para que el portal público (sitio-web.js) le muestre al paciente,
-      // SIN tener que abrir el PDF, cuáles exámenes ya están y cuáles
-      // siguen en proceso (ej. cultivos, que tardan varios días). El PDF
-      // en sí ya trae el mismo aviso de "Informe Parcial" (ver pdf.js).
-      estadoGeneral: order.estadoGeneral,
-      examenes: order.examenes.map(function (ex) {
-        return { nombre: BIO_CATALOG.examenEfectivo(ex.examId, tenant).nombre, listo: ex.estado === "validado" || ex.estado === "remitido" };
-      }),
-      historial: historialParaEsta
-    }).then(function () {
-      // Propagación en ambos sentidos: cada resultado anterior también
-      // queda enterado de este nuevo, para que el paciente vea el
-      // historial completo sin importar con cuál código de los suyos
-      // entre a consultar.
-      var entradaNueva = { codigo: order.codigoConsulta, numeroOrden: order.numeroOrden, fechaOrden: order.fechaOrden };
-      otrasOrdenesPaciente.forEach(function (o) { S.resultadosPublicos.agregarHistorial(o.codigoConsulta, entradaNueva); });
-      // Seguimiento de envíos (ver celdaCanales en la lista de Reportes): la
-      // publicación en la Página Web cuenta como un canal más, para
-      // distinguirla de un envío activo (WhatsApp/correo) donde de verdad se
-      // le avisó al paciente, de uno donde el resultado solo quedó
-      // disponible para que él lo busque por su cuenta.
-      order.canalesEnvio = order.canalesEnvio || [];
-      order.canalesEnvio.push({ canal: "Página Web", destino: order.codigoConsulta, fecha: S.nowISO() });
-      S.saveOrder(order);
-      // saveOrder ya guarda local al instante y dispara su propio guardado
-      // en Firestore "fire and forget" (no se espera aquí para no duplicar
-      // ese guardado) — pero SÍ se espera una confirmación real de que el
-      // canal "Página Web" llegó al servidor antes de dar esta orden por
-      // publicada: si no, con conexión mala esa escritura podía quedarse
-      // solo en el caché local, perderse al cerrar la pestaña, y la orden
-      // volvía a aparecer como "pendiente" en el siguiente intento del
-      // relleno masivo aunque el resultado ya estuviera público de verdad.
-      return S.fbWriteConfirmado("orders", order.id, order);
-    }).then(function () {
-      return { publicado: true };
-    });
+    function continuarPublicacion(pdfBase64Final, sinAnexoEquipo) {
+      var otrasOrdenesPaciente = S.listOrders(order.tenantId).filter(function (o) {
+        return o.patientId === order.patientId && o.id !== order.id && o.codigoConsulta && o.enviado;
+      });
+      var historialParaEsta = otrasOrdenesPaciente.map(function (o) {
+        return { codigo: o.codigoConsulta, numeroOrden: o.numeroOrden, fechaOrden: o.fechaOrden };
+      });
+      return S.resultadosPublicos.set(order.codigoConsulta, {
+        tenantId: order.tenantId, numeroDocumento: pac ? pac.numeroDocumento : "",
+        nombrePaciente: pac ? U.nombreCompleto(pac) : "", numeroOrden: order.numeroOrden, fechaOrden: order.fechaOrden,
+        pdfDataUrl: "data:application/pdf;base64," + pdfBase64Final,
+        // Resumen por examen (listo/pendiente) y estado general de la orden —
+        // para que el portal público (sitio-web.js) le muestre al paciente,
+        // SIN tener que abrir el PDF, cuáles exámenes ya están y cuáles
+        // siguen en proceso (ej. cultivos, que tardan varios días). El PDF
+        // en sí ya trae el mismo aviso de "Informe Parcial" (ver pdf.js).
+        estadoGeneral: order.estadoGeneral,
+        examenes: order.examenes.map(function (ex) {
+          return { nombre: BIO_CATALOG.examenEfectivo(ex.examId, tenant).nombre, listo: ex.estado === "validado" || ex.estado === "remitido" };
+        }),
+        historial: historialParaEsta
+      }).then(function () {
+        // Propagación en ambos sentidos: cada resultado anterior también
+        // queda enterado de este nuevo, para que el paciente vea el
+        // historial completo sin importar con cuál código de los suyos
+        // entre a consultar.
+        var entradaNueva = { codigo: order.codigoConsulta, numeroOrden: order.numeroOrden, fechaOrden: order.fechaOrden };
+        otrasOrdenesPaciente.forEach(function (o) { S.resultadosPublicos.agregarHistorial(o.codigoConsulta, entradaNueva); });
+        // Seguimiento de envíos (ver celdaCanales en la lista de Reportes): la
+        // publicación en la Página Web cuenta como un canal más, para
+        // distinguirla de un envío activo (WhatsApp/correo) donde de verdad se
+        // le avisó al paciente, de uno donde el resultado solo quedó
+        // disponible para que él lo busque por su cuenta.
+        order.canalesEnvio = order.canalesEnvio || [];
+        order.canalesEnvio.push({ canal: "Página Web", destino: order.codigoConsulta, fecha: S.nowISO() });
+        S.saveOrder(order);
+        // saveOrder ya guarda local al instante y dispara su propio guardado
+        // en Firestore "fire and forget" (no se espera aquí para no duplicar
+        // ese guardado) — pero SÍ se espera una confirmación real de que el
+        // canal "Página Web" llegó al servidor antes de dar esta orden por
+        // publicada: si no, con conexión mala esa escritura podía quedarse
+        // solo en el caché local, perderse al cerrar la pestaña, y la orden
+        // volvía a aparecer como "pendiente" en el siguiente intento del
+        // relleno masivo aunque el resultado ya estuviera público de verdad.
+        return S.fbWriteConfirmado("orders", order.id, order);
+      }).then(function () {
+        return { publicado: true, sinAnexoEquipo: sinAnexoEquipo };
+      });
+    }
   }
 
   // Publicación AUTOMÁTICA, sin ningún clic manual en Reportes: se llama
@@ -149,7 +170,7 @@
       // demasiado grande para Firestore (ver publicarResultadoPublico)
       // igual terminaba mostrando éxito aquí, dejando la orden marcada como
       // "publicada" sin que el paciente pudiera verla nunca en la Página Web.
-      return publicarResultadoPublico(order, pac, tenant, bytes);
+      return publicarResultadoPublico(order, pac, tenant, bytes, "final");
     });
   }
 
@@ -1351,9 +1372,11 @@
         // la consola del navegador (bug real reportado: el laboratorio daba
         // clic en "Enviar" sin ningún error en pantalla y el paciente nunca
         // podía consultar su resultado en la página).
-        publicarResultadoPublico(order, pac, tenant, bytes).then(function (estado) {
+        publicarResultadoPublico(order, pac, tenant, bytes, tipo).then(function (estado) {
           if (tenant.paginaWeb && tenant.paginaWeb.activo && estado && !estado.publicado) {
             U.toast("El resultado se envió, pero NO quedó publicado en la Página Web: " + (estado.razon || "motivo desconocido") + ".", "error");
+          } else if (estado && estado.publicado && estado.sinAnexoEquipo) {
+            U.toast("Se envió y publicó en la Página Web, pero sin el PDF anexado del equipo (es muy pesado) — el paciente ve sus resultados con normalidad, solo sin ese respaldo.", "success");
           }
         }).catch(function (err) {
           console.warn("BIOsoft: no se pudo publicar el resultado en la Página Web ->", err);

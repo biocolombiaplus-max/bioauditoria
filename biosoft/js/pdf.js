@@ -678,7 +678,20 @@
     return y;
   }
 
-  async function buildResultadosPDF(order, patient, tenant, modo) {
+  // opts.omitirAnexosEquipo (opcional): true para construir el informe SIN
+  // fusionar los "PDF del equipo" anexados (ver "Adjuntar PDF del equipo"
+  // en views-results.js) — nunca se omiten los resultados REMITIDOS a un
+  // laboratorio externo, que sí son parte sustancial del resultado. Se usa
+  // cuando el PDF completo quedó demasiado pesado para publicarse en la
+  // Página Web (límite de Firestore): un PDF del equipo puede pesar varios
+  // MB (un escaneo/foto sin comprimir del propio analizador) muy por
+  // encima de lo que cabe en un documento de Firestore, y ese anexo es
+  // solo un respaldo opcional — nunca el resultado en sí, que ya quedó
+  // capturado normalmente en la tabla del examen. Publicar esta versión
+  // liviana es mejor que no publicar nada: el paciente sigue viendo sus
+  // resultados reales en la Página Web (ver publicarResultadoPublico en
+  // views-reports.js).
+  async function buildResultadosPDF(order, patient, tenant, modo, opts) {
     // Si el laboratorio le configuró su propio diseño (colores/tipografía)
     // a la sede donde se tomó esta orden, el informe se dibuja con ESE
     // diseño en vez del general — ver tenantEfectivoParaSede en
@@ -1643,7 +1656,7 @@
     // recorte/portada más abajo), solo que nunca reemplaza la tabla de
     // parámetros normal (el examen sigue en "procesados") y el texto dice
     // "anexo", no "remitido a otro laboratorio".
-    var anexados = examsToShow.filter(function (ex) { return ex.estado !== "remitido" && ex.pdfAnexoDataUrl; });
+    var anexados = (opts && opts.omitirAnexosEquipo) ? [] : examsToShow.filter(function (ex) { return ex.estado !== "remitido" && ex.pdfAnexoDataUrl; });
     var paraFusionar = referidos.concat(anexados);
 
     var coverBytes = new Uint8Array(doc.output("arraybuffer"));

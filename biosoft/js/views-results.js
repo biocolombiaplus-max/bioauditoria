@@ -639,6 +639,8 @@
             // resultado puntual no quedó disponible para el paciente.
             if (r && !r.publicado && tenant && tenant.paginaWeb && tenant.paginaWeb.activo) {
               U.toast("El resultado se guardó bien, pero no quedó publicado en la Página Web: " + (r.razon || "motivo desconocido") + ".", "error");
+            } else if (r && r.publicado && r.sinAnexoEquipo && tenant && tenant.paginaWeb && tenant.paginaWeb.activo) {
+              U.toast("Se publicó en la Página Web, pero sin el PDF anexado del equipo (es muy pesado) — el paciente ve sus resultados con normalidad.", "success");
             }
           }).catch(function (err) {
             console.warn("BIOsoft: no se pudo publicar automáticamente el resultado en la Página Web ->", err);
@@ -1180,6 +1182,17 @@
             pdfAnexoPendienteNombre = file.name;
             card.querySelector("#pdfanexo-preview").textContent = "Archivo seleccionado: " + file.name;
             actualizarBotonVerAnexo();
+            // Este PDF se guarda tal cual (nunca se comprime, a diferencia
+            // de un logo/firma) — un escaneo/foto sin comprimir del propio
+            // equipo puede pesar varios MB, muy por encima de lo que cabe
+            // en un documento de Firestore (1 MiB). Si eso pasa, el
+            // resultado se sigue guardando y publicando con normalidad —
+            // solo que en la Página Web se publica SIN este anexo (ver
+            // publicarResultadoPublico en views-reports.js) — pero mejor
+            // avisar de una vez que buscarlo después en un error aparte.
+            if (file.size > 1200000) {
+              U.toast("Este PDF pesa " + (file.size / 1000000).toFixed(1) + " MB — es bastante. El resultado se guarda y publica igual, pero si es muy pesado puede quedar sin este anexo en la Página Web (exportar el PDF del equipo en menor calidad/resolución ayuda).", "error");
+            }
           };
           reader.readAsDataURL(file);
         });
@@ -1314,6 +1327,8 @@
             if (window.BIO_REPORTS) window.BIO_REPORTS.publicarAutomaticamenteSiCorresponde(order).then(function (r) {
               if (r && !r.publicado && tenant && tenant.paginaWeb && tenant.paginaWeb.activo) {
                 U.toast("El resultado se guardó bien, pero no quedó publicado en la Página Web: " + (r.razon || "motivo desconocido") + ".", "error");
+              } else if (r && r.publicado && r.sinAnexoEquipo && tenant && tenant.paginaWeb && tenant.paginaWeb.activo) {
+                U.toast("Se publicó en la Página Web, pero sin el PDF anexado del equipo (es muy pesado) — el paciente ve sus resultados con normalidad.", "success");
               }
             }).catch(function (err) {
             console.warn("BIOsoft: no se pudo publicar automáticamente el resultado en la Página Web ->", err);
@@ -1491,6 +1506,8 @@
         var t = BIO_AUTH.currentTenant();
         if (r && !r.publicado && t && t.paginaWeb && t.paginaWeb.activo) {
           U.toast("El resultado se guardó bien, pero no quedó publicado en la Página Web: " + (r.razon || "motivo desconocido") + ".", "error");
+        } else if (r && r.publicado && r.sinAnexoEquipo && t && t.paginaWeb && t.paginaWeb.activo) {
+          U.toast("Se publicó en la Página Web, pero sin el PDF anexado del equipo (es muy pesado) — el paciente ve sus resultados con normalidad.", "success");
         }
       }).catch(function (err) {
         console.warn("BIOsoft: no se pudo publicar automáticamente el resultado en la Página Web ->", err);
@@ -1558,6 +1575,8 @@
         var t = BIO_AUTH.currentTenant();
         if (r && !r.publicado && t && t.paginaWeb && t.paginaWeb.activo) {
           U.toast("El resultado se guardó bien, pero no quedó publicado en la Página Web: " + (r.razon || "motivo desconocido") + ".", "error");
+        } else if (r && r.publicado && r.sinAnexoEquipo && t && t.paginaWeb && t.paginaWeb.activo) {
+          U.toast("Se publicó en la Página Web, pero sin el PDF anexado del equipo (es muy pesado) — el paciente ve sus resultados con normalidad.", "success");
         }
       }).catch(function (err) {
         console.warn("BIOsoft: no se pudo publicar automáticamente el resultado en la Página Web ->", err);

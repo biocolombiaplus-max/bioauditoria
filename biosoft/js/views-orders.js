@@ -1967,7 +1967,9 @@
         var textoOriginal = btnRepublicarResultado.innerHTML;
         btnRepublicarResultado.disabled = true; btnRepublicarResultado.innerHTML = "Publicando…";
         window.BIO_REPORTS.publicarAutomaticamenteSiCorresponde(order).then(function (r) {
-          if (r && r.publicado) {
+          if (r && r.publicado && r.sinAnexoEquipo) {
+            U.toast("Resultado actualizado en la Página Web (sin el PDF anexado del equipo, que es muy pesado) — ya se puede consultar con el código " + order.codigoConsulta + ".", "success");
+          } else if (r && r.publicado) {
             U.toast("Resultado actualizado en la Página Web — ya se puede consultar con el código " + order.codigoConsulta + ".", "success");
           } else {
             U.toast("No se publicó: " + (r && r.razon ? r.razon : "motivo desconocido") + ".", "error");
