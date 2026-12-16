@@ -201,8 +201,13 @@
     // de TODA la app cambian a los de esa sede — así cualquiera distingue
     // de un vistazo en cuál sede está trabajando, sin tener que leer nada
     // (ver tenantEfectivoParaSede en catalog.js). Viendo "Todas las sedes"
-    // (o sin Multisede), se ve el diseño general de siempre.
-    BIO_UI.applyTenantTheme(BIO_CATALOG.tenantEfectivoParaSede(tenant, BIO_AUTH.sedeEnUso()));
+    // (o sin Multisede), se ve el diseño general de siempre. Se calcula UNA
+    // sola vez y se reusa también para el logo del menú (más abajo) — antes
+    // el logo seguía leyendo el tenant general sin pasar por esto, así que
+    // el logo propio de una sede nunca se veía en el menú aunque sí se
+    // viera correctamente en sus informes.
+    var tenantEfectivoMenu = BIO_CATALOG.tenantEfectivoParaSede(tenant, BIO_AUTH.sedeEnUso());
+    BIO_UI.applyTenantTheme(tenantEfectivoMenu);
 
     var esDemo = !!(tenant && tenant.id === "demo");
     document.getElementById("demo-banner").classList.toggle("hidden", !esDemo);
@@ -221,7 +226,7 @@
     var brandSub = session.rol === "superadmin" ? "Consola de Socios" : "Sistema de Gestión de Laboratorio";
     sidebar.innerHTML =
       '<div class="sidebar-brand">' +
-        (tenant && tenant.logoDataUrl ? '<img src="' + tenant.logoDataUrl + '"/>' : (!tenant ? '<img src="assets/logo-biosoft.png"/>' : '<div class="avatar" style="border-radius:8px">' + iniciales(brandName) + '</div>')) +
+        (tenantEfectivoMenu && tenantEfectivoMenu.logoDataUrl ? '<img src="' + tenantEfectivoMenu.logoDataUrl + '"/>' : (!tenant ? '<img src="assets/logo-biosoft.png"/>' : '<div class="avatar" style="border-radius:8px">' + iniciales(brandName) + '</div>')) +
         '<div><div class="name">' + BIO_UI.esc(brandName) + '</div><div class="sub">' + brandSub + '</div></div>' +
       '</div>' +
       '<nav class="sidebar-nav" id="sidebar-nav"></nav>' +

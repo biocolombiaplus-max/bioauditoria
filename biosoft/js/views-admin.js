@@ -1958,6 +1958,16 @@
     var b = (sede && sede.branding) || {};
     var colorPrimarioDef = b.colorPrimario || tenant.colorPrimario || "#f97316";
     var colorSecundarioDef = b.colorSecundario || tenant.colorSecundario || "#2e1065";
+    // Logo propio de esta sede (opcional, dentro del mismo "Diseño propio"):
+    // si no se sube ninguno, la sede sigue usando el logo general del
+    // laboratorio (ver tenantEfectivoParaSede en catalog.js) — útil para una
+    // cadena donde cada sede opera con su propia marca/nombre comercial.
+    var sedeLogoTemp = b.logoDataUrl || "";
+    function sedeLogoPreviewMarkup() {
+      if (!sedeLogoTemp) return '<span class="text-muted" style="font-size:12px">Sin logo propio — usa el logo general del laboratorio</span>';
+      return '<img src="' + sedeLogoTemp + '" style="height:48px;border-radius:8px;display:block;margin-bottom:4px"/>' +
+        '<button type="button" class="btn btn-ghost btn-sm" id="btn-sede-quitar-logo" style="padding:2px 8px;font-size:11px">' + U.icon("trash") + " Quitar logo</button>";
+    }
     var wrap = U.openModal(
       '<h3 class="modal-title">' + (editando ? "Editar Sede" : "Agregar Sede") + "</h3>" +
       '<form id="sede-form"><div class="form-grid">' +
@@ -1989,6 +1999,8 @@
       '<button type="button" class="btn btn-ghost btn-sm" id="btn-sede-subtitulos-auto">Automático</button>' +
       "</div></div>" +
       '<div class="field"><label>Color de las Barras de Sección (informes)</label><input type="color" id="f_sede_colorBandaSeccion" value="' + (b.colorBandaSeccion || colorPrimarioDef) + '"/></div>' +
+      '<div class="field"><label>Logo propio de esta sede (opcional)</label><input type="file" id="f_sede_logo" accept="image/*"/>' +
+      '<div id="sede-logo-preview" style="margin-top:6px">' + sedeLogoPreviewMarkup() + "</div></div>" +
       '<div class="field"><label>Tipografía del Reporte</label><select id="f_sede_fuenteReporte">' +
       '<option value="helvetica"' + (!b.fuenteReporte || b.fuenteReporte === "helvetica" ? " selected" : "") + '>Helvetica (moderna, sin serifa)</option>' +
       '<option value="times"' + (b.fuenteReporte === "times" ? " selected" : "") + '>Times (clásica, con serifa)</option>' +
@@ -2019,6 +2031,24 @@
     if (btnSubtitulosAuto) btnSubtitulosAuto.addEventListener("click", function () {
       wrap.querySelector("#f_sede_colorSubtitulos").value = wrap.querySelector("#f_sede_colorPrimario").value;
     });
+    wrap.querySelector("#f_sede_logo").addEventListener("change", function (e) {
+      var file = e.target.files[0];
+      if (!file) return;
+      U.redimensionarImagen(file, 300).then(function (dataUrl) {
+        sedeLogoTemp = dataUrl;
+        wrap.querySelector("#sede-logo-preview").innerHTML = sedeLogoPreviewMarkup();
+        wrap.querySelector("#btn-sede-quitar-logo").addEventListener("click", quitarSedeLogo);
+      }).catch(function () {
+        U.toast("No se pudo procesar la imagen. Intenta con otro archivo.", "error");
+      });
+    });
+    function quitarSedeLogo() {
+      sedeLogoTemp = "";
+      wrap.querySelector("#f_sede_logo").value = "";
+      wrap.querySelector("#sede-logo-preview").innerHTML = sedeLogoPreviewMarkup();
+    }
+    var btnSedeQuitarLogo = wrap.querySelector("#btn-sede-quitar-logo");
+    if (btnSedeQuitarLogo) btnSedeQuitarLogo.addEventListener("click", quitarSedeLogo);
     wrap.querySelector("#sede-form").addEventListener("submit", function (e) {
       e.preventDefault();
       var session = BIO_AUTH.getSession();
@@ -2035,6 +2065,7 @@
           colorTitulos: wrap.querySelector("#f_sede_colorTitulos").value,
           colorSubtitulos: wrap.querySelector("#f_sede_colorSubtitulos").value,
           colorBandaSeccion: wrap.querySelector("#f_sede_colorBandaSeccion").value,
+          logoDataUrl: sedeLogoTemp,
           fuenteReporte: wrap.querySelector("#f_sede_fuenteReporte").value,
           tamanoFuenteReporte: parseInt(wrap.querySelector("#f_sede_tamanoFuenteReporte").value, 10) || 8
         }
@@ -2331,6 +2362,15 @@
         '<div><div class="text-muted" style="font-size:11px;margin-bottom:2px">Logo secundario</div><div id="logo2-preview">' + logoPreviewMarkup(logo2Temp, "quitar-logo2") + "</div></div>" +
         "</div>" +
         '<p class="text-muted" style="margin:8px 0 0;font-size:12.5px">El logo secundario es opcional — úsalo si tu laboratorio trabaja con un aliado (ej. otro laboratorio que procesa la muestra) y necesitas que su logo también aparezca en tus reportes, cotizaciones y recibos, junto al tuyo.</p>' +
+        (tenant.multisede
+          ? '<div class="field" style="margin-top:8px;max-width:360px"><label>¿Para qué sede aplica el logo secundario?</label><select id="f_logoSecundarioSedeId">' +
+            '<option value="">Todas las sedes</option>' +
+            C.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false; }).map(function (s) {
+              return '<option value="' + s.id + '" ' + (tenant.logoSecundarioSedeId === s.id ? "selected" : "") + ">" + U.esc(s.nombre) + "</option>";
+            }).join("") +
+            "</select>" +
+            '<p class="text-muted" style="margin:4px 0 0;font-size:12px">Si tu acuerdo con el aliado es solo para una sede en particular (no para todo el laboratorio), elígela aquí — su logo solo aparecerá en el menú y los informes de ESA sede.</p></div>'
+          : "") +
         "</fieldset>" +
         '<fieldset><legend>Operación</legend>' +
         '<div class="field" style="max-width:420px"><label>Ingreso del nombre del paciente</label><select id="f_ingresoNombrePaciente">' +
@@ -2800,6 +2840,8 @@
       tenant.colorSubtitulos = document.getElementById("f_colorSubtitulos").value;
       tenant.logoDataUrl = logoTemp;
       tenant.logoSecundarioDataUrl = logo2Temp;
+      var selLogoSecundarioSede = document.getElementById("f_logoSecundarioSedeId");
+      tenant.logoSecundarioSedeId = selLogoSecundarioSede ? selLogoSecundarioSede.value : "";
       tenant.fuenteReporte = document.getElementById("f_fuenteReporte").value;
       tenant.tamanoFuenteReporte = parseInt(document.getElementById("f_tamanoFuenteReporte").value, 10) || 8;
 
@@ -2847,7 +2889,7 @@
           piePaginaPersonalizado: tenant.piePaginaPersonalizado,
           colorPrimario: tenant.colorPrimario, colorSecundario: tenant.colorSecundario, colorTextoMenu: tenant.colorTextoMenu,
           colorTitulos: tenant.colorTitulos, colorSubtitulos: tenant.colorSubtitulos, logoDataUrl: tenant.logoDataUrl,
-          logoSecundarioDataUrl: tenant.logoSecundarioDataUrl, paginaWeb: tenant.paginaWeb
+          logoSecundarioDataUrl: tenant.logoSecundarioDataUrl, logoSecundarioSedeId: tenant.logoSecundarioSedeId, paginaWeb: tenant.paginaWeb
         };
         if (claveNueva) patch.claveAdmin = tenant.claveAdmin;
         var resultado = S.updateTenant(tenant.id, patch);

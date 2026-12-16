@@ -1136,11 +1136,24 @@
   function tenantEfectivoParaSede(tenant, sedeId) {
     if (!tenant || !sedeId) return tenant;
     var s = sedePorId(tenant, sedeId);
-    if (!s || !s.branding || !s.branding.activo) return tenant;
-    var b = s.branding;
-    var campos = ["colorPrimario", "colorSecundario", "colorBandaSeccion", "colorTextoMenu", "colorTitulos", "colorSubtitulos", "fuenteReporte", "tamanoFuenteReporte"];
     var overrides = {};
-    campos.forEach(function (c) { if (b[c] != null && b[c] !== "") overrides[c] = b[c]; });
+    var hayOverrides = false;
+    if (s && s.branding && s.branding.activo) {
+      var b = s.branding;
+      var campos = ["colorPrimario", "colorSecundario", "colorBandaSeccion", "colorTextoMenu", "colorTitulos", "colorSubtitulos", "logoDataUrl", "fuenteReporte", "tamanoFuenteReporte"];
+      campos.forEach(function (c) { if (b[c] != null && b[c] !== "") { overrides[c] = b[c]; hayOverrides = true; } });
+    }
+    // El Logo Secundario (ver Configuración → Marca e Identidad Visual)
+    // puede quedar limitado a UNA sola sede en particular
+    // (tenant.logoSecundarioSedeId) — ej. el laboratorio aliado que procesa
+    // las muestras de esa sede puntual, que no tiene nada que ver con las
+    // demás. Si está limitado así y esta sede no es la elegida, su logo no
+    // debe aparecer en el menú ni en los informes de esa otra sede.
+    if (tenant.logoSecundarioSedeId && tenant.logoSecundarioSedeId !== sedeId) {
+      overrides.logoSecundarioDataUrl = "";
+      hayOverrides = true;
+    }
+    if (!hayOverrides) return tenant;
     return Object.assign({}, tenant, overrides);
   }
   // Etiqueta HTML lista para usar junto al nombre de un paciente/orden,
