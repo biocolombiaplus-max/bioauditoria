@@ -322,7 +322,7 @@
     // calculado (ver el listener "input" más abajo; si se llamara también
     // para los campos calculados se entraría en un loop con su propio
     // dispatchEvent). No usa eval()/Function(): ver C.evaluarFormula en
-    // catalog.js, un intérprete propio y chico de +,-,*,/ y paréntesis.
+    // catalog.js, un intérprete propio y chico de +,-,*,/,^ y paréntesis.
     function recalcularCalculados() {
       var contenedor = document.getElementById("exam-cards");
       if (!contenedor) return;
@@ -335,7 +335,26 @@
       // guardar.
       (order.examenes || []).forEach(function (ex) { (ex.valores || []).forEach(function (v) { valores[v.codigo] = v.valor; }); });
       contenedor.querySelectorAll("[data-param]").forEach(function (el) { valores[el.dataset.param] = el.value; });
-      Object.keys(formulasCalculadas).forEach(function (codigo) {
+      var codigosCalculados = Object.keys(formulasCalculadas);
+      // Un Valor Calculado puede a su vez depender de OTRO Valor Calculado
+      // (ej. el I.N.R. = RAZON^ISI, donde la propia RAZON ya es un Valor
+      // Calculado a partir del Tiempo de Protrombina y su Control) — estas
+      // pasadas "silenciosas" resuelven la cadena completa de una sola vez,
+      // sin esperar a que el usuario edite otro campo para que el valor
+      // final se ponga al día. Con tantas pasadas como calculados haya
+      // alcanza para cualquier cadena de dependencias, por larga que sea;
+      // no actualizan pantalla todavía, solo van resolviendo valores[] —
+      // la pasada de abajo sí actualiza el DOM y los avisos, ya con todo
+      // resuelto (o con el error real si de verdad falta algo).
+      for (var pasada = 0; pasada < codigosCalculados.length; pasada++) {
+        codigosCalculados.forEach(function (codigo) {
+          try {
+            var r = C.evaluarFormula(formulasCalculadas[codigo], valores);
+            if (isFinite(r)) valores[codigo] = r;
+          } catch (e) { /* se reintenta en la próxima pasada, o se reporta abajo si nunca se resuelve */ }
+        });
+      }
+      codigosCalculados.forEach(function (codigo) {
         var el = contenedor.querySelector('[data-param="' + codigo + '"]');
         if (!el) return;
         var valorNuevo = "";

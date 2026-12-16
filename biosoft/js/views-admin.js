@@ -1531,10 +1531,10 @@
     var session = BIO_AUTH.getSession();
     var wrap = U.openModal(
       '<h3 class="modal-title">🧮 Valor Calculado — ' + U.esc(param.nombre) + '</h3>' +
-      '<p class="text-muted" style="margin-top:0">En vez de digitarlo a mano, este valor se calcula solo a partir de otros parámetros ya capturados en la misma orden — usa el código de cada parámetro como si fuera una variable. Ej. para el LDL por la fórmula de Friedewald: <code>COLT - HDL - (TGD/5)</code>.</p>' +
+      '<p class="text-muted" style="margin-top:0">En vez de digitarlo a mano, este valor se calcula solo a partir de otros parámetros ya capturados en la misma orden — usa el código de cada parámetro como si fuera una variable. Ej. para el LDL por la fórmula de Friedewald: <code>COLT - HDL - (TGD/5)</code>; para el I.N.R. a partir de la Razón de Protrombina y el ISI del reactivo: <code>RAZON^ISI</code>.</p>' +
       '<div class="checkbox-row"><input type="checkbox" id="f_calc_activo" ' + (param.calculado ? "checked" : "") + '/><label style="margin:0" for="f_calc_activo">Este parámetro se calcula automáticamente</label></div>' +
-      '<div class="field" style="margin-top:10px"><label>Fórmula</label><input id="f_calc_formula" value="' + U.esc(param.formula || "") + '" placeholder="Ej: COLT - HDL - (TGD/5)"/></div>' +
-      '<p class="text-muted" style="margin:4px 0 0;font-size:12px">Operaciones permitidas: + − × ÷ y paréntesis. Usa los códigos de los parámetros (los ves en la tabla de valores de referencia de cada examen) como si fueran letras — puede referenciar parámetros de OTROS exámenes de la misma orden, no solo de este.</p>' +
+      '<div class="field" style="margin-top:10px"><label>Fórmula</label><input id="f_calc_formula" value="' + U.esc(param.formula || "") + '" placeholder="Ej: COLT - HDL - (TGD/5)  ·  o  RAZON^ISI"/></div>' +
+      '<p class="text-muted" style="margin:4px 0 0;font-size:12px">Operaciones permitidas: + − × ÷ · ^ (exponente/potencia) y paréntesis. Usa los códigos de los parámetros (los ves en la tabla de valores de referencia de cada examen) como si fueran letras — puede referenciar parámetros de OTROS exámenes de la misma orden, no solo de este, e incluso otro parámetro que a su vez también sea un Valor Calculado (ej. el I.N.R. puede usar la RAZON, si la Razón ya está calculada con su propia fórmula a partir del Tiempo de Protrombina y su Control).</p>' +
       '<div class="flex gap-2 justify-between" style="margin-top:16px">' +
       '<button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button>' +
       '<button type="button" class="btn btn-primary" id="btn-guardar-calculado">' + U.icon("check") + " Guardar</button>" +

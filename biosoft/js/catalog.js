@@ -2656,11 +2656,25 @@
       }
       throw new Error('Carácter inesperado "' + c + '" en la fórmula.');
     }
-    function parseTermino() {
+    // Potencia/exponente ("^", ej. RAZON^ISI para calcular el I.N.R. a
+    // partir de la Razón de Protrombina y el ISI del reactivo) — se ubica
+    // entre parseFactor y parseTermino para que ligue MÁS fuerte que × y ÷
+    // (2*3^2 = 18, no 36) y asociando a la derecha (2^3^2 = 2^9, como en
+    // cualquier calculadora científica).
+    function parsePotencia() {
       var v = parseFactor();
+      if (peek() === "^") {
+        pos++;
+        var v2 = parsePotencia();
+        v = Math.pow(v, v2);
+      }
+      return v;
+    }
+    function parseTermino() {
+      var v = parsePotencia();
       while (peek() === "*" || peek() === "/") {
         var op = peek(); pos++;
-        var v2 = parseFactor();
+        var v2 = parsePotencia();
         if (op === "*") v = v * v2; else v = v / v2;
       }
       return v;
