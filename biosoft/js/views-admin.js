@@ -1697,7 +1697,22 @@
       var nombre = g("nombre");
       if (!nombre) { U.toast("Ponle un nombre al campo.", "error"); return; }
       var tipo = g("tipo");
-      var codigo = "PERS_" + U.normalizar(nombre).toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 20) + "_" + Date.now().toString(36).slice(-4).toUpperCase();
+      // El código queda igual al nombre (limpio: mayúsculas, sin tildes,
+      // espacios/símbolos como "_") — así quien escribe una fórmula de
+      // "Valor Calculado" (ver abrirCalculadoParametro) puede adivinarlo
+      // sin tener que ir a copiarlo, ej. un campo "Control" queda con
+      // código "CONTROL", tal cual. Antes se le anteponía "PERS_" y se le
+      // agregaba un sufijo aleatorio (ej. "PERS_CONTROL_4K2X") que nunca
+      // coincidía con lo que alguien escribiría a mano en una fórmula —
+      // bug real reportado: una fórmula como TP/CONTROL nunca calzaba con
+      // el código de verdad del campo "Control" agregado así. Solo se
+      // agrega un sufijo numérico si el laboratorio ya tiene otro
+      // parámetro (de fábrica o propio) con ese mismo código en este
+      // examen, para no chocar con él.
+      var base = U.normalizar(nombre).toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 20) || "CAMPO";
+      var codigosExistentes = (exCat.parametros || []).map(function (p) { return p.codigo; });
+      var codigo = base, sufijoCodigo = 2;
+      while (codigosExistentes.indexOf(codigo) !== -1) { codigo = base + "_" + sufijoCodigo; sufijoCodigo++; }
       var nuevo = { codigo: codigo, nombre: nombre, tipo: tipo };
       if (tipo === "numerico") {
         var min = parseFloat(g("min")), max = parseFloat(g("max"));
