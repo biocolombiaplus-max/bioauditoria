@@ -549,12 +549,17 @@
     // vistazo si ya se actualizó hoy o si se quedó pegada (ej. porque
     // nadie abrió BIOsoft ese día, o porque el servicio de terceros falló
     // — ver tasa-bcv.js, que nunca bloquea nada si eso pasa).
-    function textoEstadoTasaAutomatica(moneda) {
+    function textoEstadoTasaAutomatica(moneda, tenantActual) {
       if (!moneda.tasa) return "Todavía no se ha traído ninguna tasa — toca \"Actualizar tasa ahora\".";
       var esDeHoy = moneda.fecha === hoyISO();
       var cuando = moneda.actualizada ? new Date(moneda.actualizada).toLocaleString("es-VE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+      // La moneda extranjera de verdad (USD o EUR) cuya tasa es esta — antes
+      // salía fijo "Bs/USD" sin importar cuál se estuviera trayendo (bug
+      // real reportado: un laboratorio con sus precios en Euros veía la
+      // tasa correcta pero etiquetada como si fuera de dólares).
+      var monedaExtranjera = (window.BIO_TASA_BCV && window.BIO_TASA_BCV.monedaExtranjeraBCV(tenantActual)) || "USD";
       return (esDeHoy ? "✅ Al día — " : "⚠️ Todavía no se actualiza hoy — ") + "última tasa: " +
-        Number(moneda.tasa).toLocaleString("es-VE", { maximumFractionDigits: 4 }) + " Bs/USD (" + cuando + ").";
+        Number(moneda.tasa).toLocaleString("es-VE", { maximumFractionDigits: 4 }) + " Bs/" + monedaExtranjera + " (" + cuando + ").";
     }
     // "Fecha Valor" tal como la publica el Banco Central de Venezuela (ej.
     // "Miércoles, 26 de agosto de 2026") — se guarda como la fecha a la que
@@ -637,7 +642,7 @@
         '<p class="text-muted" id="moneda-ejemplo" style="margin:8px 0 0;font-size:12.5px">' + textoEjemploTasaCambio(monedaBaseActual, moneda) + "</p>" +
         "</div>" +
         '<div id="moneda-auto-box" class="' + (moneda.automatico ? "" : "hidden") + '" style="margin-top:10px">' +
-        '<p class="text-muted" id="tasa-auto-estado" style="margin:0 0 8px;font-size:12.5px">' + U.esc(textoEstadoTasaAutomatica(moneda)) + "</p>" +
+        '<p class="text-muted" id="tasa-auto-estado" style="margin:0 0 8px;font-size:12.5px">' + U.esc(textoEstadoTasaAutomatica(moneda, tenant)) + "</p>" +
         '<button type="button" class="btn btn-outline btn-sm" id="btn-actualizar-tasa-ahora">' + U.icon("history") + " Actualizar tasa ahora</button>" +
         "</div>" +
         "</fieldset>" +
@@ -872,12 +877,23 @@
           btnActualizarAhora.disabled = true;
           var textoOriginal = btnActualizarAhora.innerHTML;
           btnActualizarAhora.innerHTML = "Actualizando…";
-          BIO_TASA_BCV.obtenerTasaBCV().then(function (tasa) {
+          // Se actualiza tenant.monedaBase ANTES de decidir qué tasa pedir
+          // (antes se hacía después de ya haber llamado a
+          // codigoAdicionalBCV/obtenerTasaBCV, así que si alguien acababa
+          // de cambiar la moneda en el selector sin guardar primero, la
+          // tasa seguía pidiéndose para la moneda VIEJA).
+          tenant.monedaBase = document.getElementById("moneda-base").value;
+          var monedaExtranjera = BIO_TASA_BCV.monedaExtranjeraBCV(tenant);
+          if (!monedaExtranjera) {
+            U.toast("La tasa automática del BCV solo existe para dólares o euros.", "error");
+            btnActualizarAhora.disabled = false; btnActualizarAhora.innerHTML = textoOriginal;
+            return;
+          }
+          BIO_TASA_BCV.obtenerTasaBCV(monedaExtranjera).then(function (tasa) {
             var nuevaMoneda = { codigo: BIO_TASA_BCV.codigoAdicionalBCV(tenant), tasa: tasa, fecha: hoyISO(), actualizada: new Date().toISOString(), automatico: true };
-            tenant.monedaBase = document.getElementById("moneda-base").value;
             tenant.monedaAdicional = nuevaMoneda;
             S.updateTenant(tenantId, { monedaBase: tenant.monedaBase, monedaAdicional: nuevaMoneda });
-            U.toast("Tasa actualizada desde el BCV: " + tasa.toLocaleString("es-VE", { maximumFractionDigits: 4 }) + " Bs/USD.", "success");
+            U.toast("Tasa actualizada desde el BCV: " + tasa.toLocaleString("es-VE", { maximumFractionDigits: 4 }) + " Bs/" + monedaExtranjera + ".", "success");
             build();
           }).catch(function (err) {
             console.error("BIOsoft: no se pudo traer la tasa del BCV ->", err);

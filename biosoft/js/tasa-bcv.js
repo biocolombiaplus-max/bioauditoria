@@ -20,7 +20,17 @@
 (function (global) {
   "use strict";
 
-  var URL_TASA_BCV = "https://ve.dolarapi.com/v1/dolares/oficial";
+  // El BCV también publica una tasa oficial del Euro, además del dólar —
+  // mismo servicio (dolarapi.com), un endpoint distinto por moneda. Un
+  // laboratorio que cargue sus precios en Euros (tenant.monedaBase ===
+  // "EUR") necesita la tasa Bs/EUR, no la de Bs/USD — antes esta función
+  // SIEMPRE traía la del dólar sin importar la moneda base, así que a un
+  // laboratorio en Euros le guardaba (y mostraba) la tasa equivocada, sin
+  // ningún aviso (bug real reportado).
+  var URLS_TASA_BCV = {
+    USD: "https://ve.dolarapi.com/v1/dolares/oficial",
+    EUR: "https://ve.dolarapi.com/v1/monedas/eur"
+  };
   var MONEDAS_DURAS = ["USD", "EUR"];
 
   function hoyISO() {
@@ -28,11 +38,14 @@
     return h.getFullYear() + "-" + String(h.getMonth() + 1).padStart(2, "0") + "-" + String(h.getDate()).padStart(2, "0");
   }
 
-  // Pide la tasa oficial BCV (bolívares por 1 dólar) — rechaza la promesa
-  // si la respuesta no trae un número usable, para que el llamador nunca
-  // guarde "0" ni "NaN" como si fuera una tasa real.
-  function obtenerTasaBCV() {
-    return fetch(URL_TASA_BCV).then(function (res) {
+  // Pide la tasa oficial BCV (bolívares por 1 unidad de "monedaExtranjera",
+  // "USD" o "EUR" — "USD" si no se indica, para no cambiarle el
+  // comportamiento a quien ya llamaba esto sin argumento) — rechaza la
+  // promesa si la respuesta no trae un número usable, para que el
+  // llamador nunca guarde "0" ni "NaN" como si fuera una tasa real.
+  function obtenerTasaBCV(monedaExtranjera) {
+    var url = URLS_TASA_BCV[monedaExtranjera] || URLS_TASA_BCV.USD;
+    return fetch(url).then(function (res) {
       if (!res.ok) throw new Error("HTTP " + res.status);
       return res.json();
     }).then(function (data) {
@@ -43,13 +56,28 @@
   }
 
   // La moneda adicional siempre guarda la MISMA cifra que publica el BCV
-  // (bolívares por 1 dólar — ver el comentario de convertirMonedaAdicional
-  // en catalog.js), pero su "codigo" debe ser la moneda que NO sea la base
-  // del laboratorio: si el laboratorio tiene sus precios en dólares, la
-  // adicional es VES; si los tiene en bolívares, la adicional es USD.
+  // (bolívares por 1 unidad de la moneda extranjera — ver el comentario de
+  // convertirMonedaAdicional en catalog.js), pero su "codigo" debe ser la
+  // moneda que NO sea la base del laboratorio: si el laboratorio tiene sus
+  // precios en dólares o en euros, la adicional es VES; si los tiene en
+  // bolívares, la adicional es la moneda extranjera que ya tenía elegida
+  // (USD o EUR — si nunca eligió ninguna de las dos, cae a USD).
   function codigoAdicionalBCV(tenant) {
     var base = (tenant && tenant.monedaBase) || "USD";
-    return base === "VES" ? "USD" : "VES";
+    if (base !== "VES") return "VES";
+    var actual = tenant && tenant.monedaAdicional && tenant.monedaAdicional.codigo;
+    return actual === "EUR" ? "EUR" : "USD";
+  }
+
+  // La moneda EXTRANJERA (USD o EUR) cuya tasa hay que traer del BCV de
+  // verdad: si el laboratorio tiene sus precios en bolívares, es la
+  // adicional (ver codigoAdicionalBCV); si no, su propia moneda base ES
+  // esa moneda extranjera. null si la moneda base no es ninguna de las dos
+  // que el BCV publica (ej. COP) — ahí no hay nada que actualizar solo.
+  function monedaExtranjeraBCV(tenant) {
+    var base = (tenant && tenant.monedaBase) || "USD";
+    var candidata = base === "VES" ? codigoAdicionalBCV(tenant) : base;
+    return MONEDAS_DURAS.indexOf(candidata) !== -1 ? candidata : null;
   }
 
   function actualizarSiCorresponde() {
@@ -61,7 +89,9 @@
       var moneda = tenant.monedaAdicional;
       if (!moneda || !moneda.automatico) return;
       if (moneda.fecha === hoyISO()) return; // ya está al día, no hay nada que hacer
-      obtenerTasaBCV().then(function (tasa) {
+      var monedaExtranjera = monedaExtranjeraBCV(tenant);
+      if (!monedaExtranjera) return;
+      obtenerTasaBCV(monedaExtranjera).then(function (tasa) {
         var nuevaMoneda = { codigo: codigoAdicionalBCV(tenant), tasa: tasa, fecha: hoyISO(), actualizada: new Date().toISOString(), automatico: true };
         tenant.monedaAdicional = nuevaMoneda;
         global.BIO_STORE.updateTenant(tenant.id, { monedaAdicional: nuevaMoneda });
@@ -73,5 +103,8 @@
     }
   }
 
-  global.BIO_TASA_BCV = { actualizarSiCorresponde: actualizarSiCorresponde, obtenerTasaBCV: obtenerTasaBCV, codigoAdicionalBCV: codigoAdicionalBCV };
+  global.BIO_TASA_BCV = {
+    actualizarSiCorresponde: actualizarSiCorresponde, obtenerTasaBCV: obtenerTasaBCV,
+    codigoAdicionalBCV: codigoAdicionalBCV, monedaExtranjeraBCV: monedaExtranjeraBCV
+  };
 })(window);
