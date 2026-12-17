@@ -29,7 +29,7 @@
   // ningún aviso (bug real reportado).
   var URLS_TASA_BCV = {
     USD: "https://ve.dolarapi.com/v1/dolares/oficial",
-    EUR: "https://ve.dolarapi.com/v1/monedas/eur"
+    EUR: "https://ve.dolarapi.com/v1/euros/oficial"
   };
   var MONEDAS_DURAS = ["USD", "EUR"];
 
