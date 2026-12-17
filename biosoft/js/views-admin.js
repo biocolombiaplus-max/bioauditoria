@@ -998,6 +998,14 @@
         var conRangos = C.tieneRangosInterpretacion(tenant, examId, p.codigo);
         var rangosHtml = '<button type="button" class="btn btn-ghost btn-sm" data-rangos="' + p.codigo + '" title="Definir varios tramos de valor con su propia interpretación (ej. Normal / Prediabetes / Diabetes)">📊 ' + (conRangos ? "Interpretación (activa)" : "Rangos de Interpretación") + "</button>";
         var calculadoHtml = '<button type="button" class="btn btn-ghost btn-sm" data-calculado="' + p.codigo + '" title="Calcularlo automáticamente a partir de otros parámetros, en vez de digitarlo a mano">🧮 ' + (p.calculado ? "Calculado (activo)" : "Valor Calculado") + "</button>";
+        // Para un parámetro que casi no cambia de un paciente a otro (ej.
+        // el ISI o el Control de un reactivo, que dependen del LOTE y no
+        // del paciente) — se precarga solo al capturar un resultado nuevo
+        // (ver renderCapturaNormal en views-results.js), para no tener que
+        // escribirlo cada vez; se puede corregir ahí mismo sin problema si
+        // cambia de lote. No tiene sentido junto con "Valor Calculado"
+        // (ese ya se llena solo con una fórmula), así que no se ofrece ahí.
+        var valorEstandarHtml = p.calculado ? "" : '<button type="button" class="btn btn-ghost btn-sm" data-valorestandar="' + p.codigo + '" title="Precargar un valor por defecto al capturar un resultado nuevo — útil para un valor que casi no cambia entre un paciente y otro (ej. ISI o Control del reactivo)">⭐ ' + (p.valorEstandar != null && p.valorEstandar !== "" ? "Estándar: " + p.valorEstandar : "Valor Estándar") + "</button>";
         // Un parámetro puede tener su valor mínimo/máximo guardado (para
         // calcular Normal/Alto/Bajo) sin que por eso el informe TENGA que
         // mostrarle al paciente la columna "Valor de Referencia" para
@@ -1023,7 +1031,7 @@
           '<td><input type="number" step="any" data-max value="' + p.max + '" style="width:90px" title="' + (conRangos ? "Se usa solo si un resultado no cae en ninguno de los rangos de interpretación" : "") + '"/></td>' +
           '<td><input data-reftext value="' + U.esc(p.refText) + '" ' + (conRangos ? "disabled title='Se genera automáticamente a partir de los rangos de interpretación'" : "") + "/>" + ocultarRefHtml + ocultarInterpHtml + "</td>" +
           '<td class="text-muted" style="font-size:11px">' + (esDeFabrica ? "Fábrica: " + base.min + " - " + base.max + " " + (base.unidad || "") : "—") + "</td>" +
-          "<td><div class='flex gap-1 wrap'>" + (overNum ? '<button type="button" class="btn btn-ghost btn-sm" data-reset="' + p.codigo + '">Restablecer</button>' : "") + bandasHtml + rangosHtml + calculadoHtml + quitarHtml + "</div></td></tr>";
+          "<td><div class='flex gap-1 wrap'>" + (overNum ? '<button type="button" class="btn btn-ghost btn-sm" data-reset="' + p.codigo + '">Restablecer</button>' : "") + bandasHtml + rangosHtml + calculadoHtml + valorEstandarHtml + quitarHtml + "</div></td></tr>";
       }
       if (p.tipo === "cualitativo" || p.tipo === "descriptivo") {
         var overCual = base && (p.normal !== base.normal || p.refText !== base.refText || p.nombre !== base.nombre ||
@@ -1229,6 +1237,13 @@
       btn.addEventListener("click", function () {
         var p = efectivo.parametros.filter(function (pp) { return pp.codigo === btn.dataset.calculado; })[0];
         abrirCalculadoParametro(tenant, examId, p, reabrir);
+      });
+    });
+
+    wrap.querySelectorAll("[data-valorestandar]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var p = efectivo.parametros.filter(function (pp) { return pp.codigo === btn.dataset.valorestandar; })[0];
+        abrirValorEstandarParametro(tenant, examId, p, reabrir);
       });
     });
 
@@ -1558,6 +1573,39 @@
       S.updateTenant(tenant.id, { refOverrides: tenant.refOverrides || {} });
       S.addAudit(session.tenantId, session.nombre, session.rol, "UPDATE_PARAM_CALCULADO", "catalogo", examId + ":" + param.codigo,
         activo ? "Activó el cálculo automático de " + param.nombre + " con la fórmula: " + formulaTexto : "Desactivó el cálculo automático de " + param.nombre + ".");
+      U.toast("Guardado.", "success");
+      U.closeModal(wrap);
+      onDone();
+    });
+  }
+
+  // VALOR ESTÁNDAR — para un parámetro que casi no cambia de un paciente a
+  // otro porque depende del REACTIVO/LOTE y no del paciente (ej. el ISI o
+  // el Control de un Tiempo de Protrombina): en vez de digitarlo a mano en
+  // cada orden, se guarda aquí una vez y queda precargado automáticamente
+  // al capturar un resultado nuevo de ese parámetro (ver renderCapturaNormal
+  // en views-results.js) — sigue siendo editable ahí mismo, por si cambia
+  // de lote puntualmente. setOverride() se mezcla con lo que ya hubiera
+  // (nunca pisa min/max/fórmula de otros ajustes de este mismo parámetro).
+  function abrirValorEstandarParametro(tenant, examId, param, onDone) {
+    var session = BIO_AUTH.getSession();
+    var wrap = U.openModal(
+      '<h3 class="modal-title">⭐ Valor Estándar — ' + U.esc(param.nombre) + '</h3>' +
+      '<p class="text-muted" style="margin-top:0">Útil para un valor que casi no cambia entre un paciente y otro porque depende del reactivo/lote (ej. el ISI o el Control de un Tiempo de Protrombina) — quedará precargado solo cada vez que se capture un resultado nuevo de este parámetro, sin tener que escribirlo cada vez. Se puede corregir en ese momento sin problema, por ejemplo si cambia de lote.</p>' +
+      '<div class="field"><label>Valor estándar (déjalo vacío para no precargar nada)</label><input type="number" step="any" id="f_valorestandar" value="' + (param.valorEstandar != null ? param.valorEstandar : "") + '" placeholder="Ej: 0.98"/></div>' +
+      '<div class="flex gap-2 justify-between" style="margin-top:16px">' +
+      '<button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button>' +
+      '<button type="button" class="btn btn-primary" id="btn-guardar-valorestandar">' + U.icon("check") + " Guardar</button>" +
+      "</div>"
+    );
+    wrap.querySelector("#btn-guardar-valorestandar").addEventListener("click", function () {
+      var texto = wrap.querySelector("#f_valorestandar").value.trim();
+      var valor = texto === "" ? "" : parseFloat(texto);
+      if (texto !== "" && isNaN(valor)) { U.toast("Ingresa un número válido, o déjalo vacío.", "error"); return; }
+      C.setOverride(tenant, examId, param.codigo, { valorEstandar: valor });
+      S.updateTenant(tenant.id, { refOverrides: tenant.refOverrides || {} });
+      S.addAudit(session.tenantId, session.nombre, session.rol, "UPDATE_PARAM_VALOR_ESTANDAR", "catalogo", examId + ":" + param.codigo,
+        valor !== "" ? "Definió " + valor + " como valor estándar de " + param.nombre + "." : "Quitó el valor estándar de " + param.nombre + ".");
       U.toast("Guardado.", "success");
       U.closeModal(wrap);
       onDone();

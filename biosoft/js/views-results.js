@@ -1050,6 +1050,12 @@
         var parametrosPanel = exCat.parametros.filter(function (p) { return p.tipo === "panel"; });
         var rowsHtml = exCat.parametros.filter(function (p) { return p.tipo !== "panel"; }).map(function (p) {
           var val = valuesMap[p.codigo] || "";
+          // Valor Estándar (ver Catálogo → Valores de Referencia → ⭐ Valor
+          // Estándar): solo se precarga en un resultado NUEVO (nunca
+          // capturado) — un valor ya guardado (aunque sea igual al
+          // estándar) siempre se respeta tal cual quedó. Sigue siendo
+          // editable aquí mismo, por si cambia de lote puntualmente.
+          if (!val && !p.calculado && p.valorEstandar != null && p.valorEstandar !== "") val = String(p.valorEstandar);
           var flag = C.calcularFlag(p, val);
           var inputHtml;
           if (p.tipo === "numerico") {
