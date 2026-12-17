@@ -2272,6 +2272,8 @@
      historial de validaciones intacto, solo le quita el acceso. */
   function deleteUser(id) {
     var db = loadDB();
+    var user0 = db.users.filter(function (u) { return u.id === id; })[0];
+    if (user0 && user0.rol === "admin") return { ok: false, error: "No se puede eliminar a un Administrador." };
     var yaValido = db.orders.some(function (o) {
       return (o.examenes || []).some(function (ex) { return ex.validadoPorUserId === id; });
     });

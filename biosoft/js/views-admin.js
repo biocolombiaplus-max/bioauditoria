@@ -130,7 +130,7 @@
         "<td>" + (u.activo ? '<span class="badge badge-validado">Activo</span>' : '<span class="badge badge-pendiente">Inactivo</span>') + "</td>" +
         '<td><div class="flex gap-2"><button class="btn btn-ghost btn-sm" data-edit="' + u.id + '">' + U.icon("edit") + " Editar</button>" +
         '<button class="btn btn-outline btn-sm" data-toggle="' + u.id + '">' + (u.activo ? "Desactivar" : "Activar") + "</button>" +
-        (u.id !== session.userId ? '<button class="btn btn-ghost btn-sm" data-eliminar-user="' + u.id + '" title="Eliminar usuario (solo si nunca validó resultados)">' + U.icon("trash") + "</button>" : "") +
+        (u.rol !== "admin" ? '<button class="btn btn-ghost btn-sm" data-eliminar-user="' + u.id + '" title="Eliminar usuario (solo si nunca validó resultados)">' + U.icon("trash") + "</button>" : "") +
         "</div></td></tr>";
     }
 
