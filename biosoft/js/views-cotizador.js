@@ -1677,8 +1677,9 @@
         tipoPersona: "juridica", tipoSociedad: TIPOS_SOCIEDAD_CONVENIO[0], regimenTributario: "responsable",
         granContribuyente: false, autorretenedor: false,
         tieneCopago: false, copagoTipo: "fijo", copagoValor: 0,
-        mostrarNumeroAutorizacion: false, ocultarMembrete: false
+        mostrarNumeroAutorizacion: false, ocultarMembrete: false, bioanalistaExterno: {}
       };
+      var bioExternoFirmaTemp = (convenio.bioanalistaExterno && convenio.bioanalistaExterno.firmaDataUrl) || "";
       var esCO = tenant.pais === "CO";
       var wrap = U.openModal(
         '<h3 class="modal-title">' + (isEdit ? "Editar Convenio / Tarifa" : "Nuevo Convenio / Tarifa") + '</h3>' +
@@ -1725,6 +1726,26 @@
         (esCO ? '<div class="checkbox-row"><input type="checkbox" id="f_cnv_mostrarautorizacion" ' + (convenio.mostrarNumeroAutorizacion ? "checked" : "") + '/><label style="margin:0" for="f_cnv_mostrarautorizacion">Mostrar el N° de Autorización de la orden en el informe de resultados en PDF</label></div>' : "") +
         '<div class="checkbox-row"><input type="checkbox" id="f_cnv_ocultarmembrete" ' + (convenio.ocultarMembrete ? "checked" : "") + '/><label style="margin:0" for="f_cnv_ocultarmembrete">No incluir el membrete del laboratorio (logo, nombre, datos de contacto) en el informe — genera solo el PDF de resultados, limpio y ordenado, para que el convenio lo imprima sobre su propio membrete</label></div>' +
         "</fieldset>" +
+        // Pensado para un convenio que en realidad es OTRO laboratorio/
+        // institución que procesa bajo su propia responsabilidad (ej. un
+        // laboratorio de referencia que recibe las muestras y procesa con
+        // su propio bioanalista) — coherente con "No incluir el membrete"
+        // de arriba: si se diligencia, el informe de TODAS las órdenes de
+        // este convenio sale firmado únicamente por este Bioanalista (no
+        // por quien validó internamente en BIOsoft). Déjalo vacío para un
+        // convenio normal (empresa/EPS/aseguradora) — ahí el informe sigue
+        // firmando quien validó en el sistema, como siempre.
+        '<fieldset><legend>🧪 Bioanalista que Procesa (solo si este convenio procesa de forma externa)</legend>' +
+        '<p class="text-muted" style="margin-top:0;font-size:12.5px">Si lo completas, el informe de resultados de TODAS las órdenes de este convenio saldrá firmado por este Bioanalista en vez de por quien validó en BIOsoft — útil cuando el convenio es en realidad otro laboratorio procesando bajo su propio responsable. Déjalo vacío para un convenio normal.</p>' +
+        '<div class="form-grid">' +
+        '<div class="field"><label>Nombre Completo</label><input id="f_cnv_bioext_nombre" value="' + U.esc((convenio.bioanalistaExterno && convenio.bioanalistaExterno.nombre) || "") + '" placeholder="Ej. Dra. Ana María Torres"/></div>' +
+        '<div class="field"><label>Número de Documento</label><input id="f_cnv_bioext_documento" value="' + U.esc((convenio.bioanalistaExterno && convenio.bioanalistaExterno.numeroDocumento) || "") + '"/></div>' +
+        '<div class="field"><label>Registro Profesional (Tarjeta Profesional)</label><input id="f_cnv_bioext_registro" value="' + U.esc((convenio.bioanalistaExterno && convenio.bioanalistaExterno.registroProfesional) || "") + '"/></div>' +
+        '<div class="field"><label>Universidad de Grado (opcional)</label><input id="f_cnv_bioext_universidad" value="' + U.esc((convenio.bioanalistaExterno && convenio.bioanalistaExterno.universidad) || "") + '"/></div>' +
+        '<div class="field"><label>Firma Escaneada (imagen)</label><input type="file" id="f_cnv_bioext_firmaFile" accept="image/*"/></div>' +
+        "</div>" +
+        '<div id="cnv-bioext-firma-preview" style="margin-top:8px">' + (bioExternoFirmaTemp ? '<img src="' + bioExternoFirmaTemp + '" style="height:60px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:4px"/>' : '<span class="text-muted">Sin firma cargada</span>') + "</div>" +
+        "</fieldset>" +
         '<div class="flex gap-2 justify-between" style="margin-top:6px">' +
         '<button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button>' +
         '<button type="submit" class="btn btn-primary">' + U.icon("check") + " Guardar Convenio</button>" +
@@ -1738,6 +1759,22 @@
         wrap.querySelector("#f_cnv_tipopersona").addEventListener("change", actualizarTipoSociedad);
         actualizarTipoSociedad();
       }
+      wrap.querySelector("#f_cnv_bioext_firmaFile").addEventListener("change", function (e) {
+        var file = e.target.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          // Comprimida ANTES de guardarla en memoria — igual que la firma
+          // de un usuario (ver renderFirma en views-admin.js): sin
+          // comprimir, fácilmente supera el límite de 1 MiB por documento
+          // de Firestore y la escritura del convenio fallaría en silencio.
+          U.recomprimirDataUrlSiHaceFalta(ev.target.result, 500, 300000).then(function (comprimida) {
+            bioExternoFirmaTemp = comprimida;
+            wrap.querySelector("#cnv-bioext-firma-preview").innerHTML = '<img src="' + bioExternoFirmaTemp + '" style="height:60px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:4px"/>';
+          });
+        };
+        reader.readAsDataURL(file);
+      });
       // Copago: solo se le pide tipo (fijo/%) y valor cuando el checkbox
       // está marcado — se reconstruye únicamente al marcar/desmarcar (no en
       // cada tecla, así el campo de valor nunca pierde el foco mientras se
@@ -1778,7 +1815,14 @@
           copagoTipo: wrap.querySelector("#f_cnv_copagotipo") ? wrap.querySelector("#f_cnv_copagotipo").value : "fijo",
           copagoValor: wrap.querySelector("#f_cnv_copagovalor") ? (parseFloat(wrap.querySelector("#f_cnv_copagovalor").value) || 0) : 0,
           mostrarNumeroAutorizacion: wrap.querySelector("#f_cnv_mostrarautorizacion") ? wrap.querySelector("#f_cnv_mostrarautorizacion").checked : false,
-          ocultarMembrete: wrap.querySelector("#f_cnv_ocultarmembrete").checked
+          ocultarMembrete: wrap.querySelector("#f_cnv_ocultarmembrete").checked,
+          bioanalistaExterno: {
+            nombre: wrap.querySelector("#f_cnv_bioext_nombre").value.trim(),
+            numeroDocumento: wrap.querySelector("#f_cnv_bioext_documento").value.trim(),
+            registroProfesional: wrap.querySelector("#f_cnv_bioext_registro").value.trim(),
+            universidad: wrap.querySelector("#f_cnv_bioext_universidad").value.trim(),
+            firmaDataUrl: bioExternoFirmaTemp
+          }
         };
         if (esCO) {
           data.tipoSociedad = data.tipoPersona === "natural" ? "" : wrap.querySelector("#f_cnv_tiposociedad").value;

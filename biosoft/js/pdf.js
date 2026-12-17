@@ -105,6 +105,18 @@
   }
 
   function firmantesDe(order, tenant, examsToShow) {
+    // Convenio de "procesamiento externo" (ver "🧪 Bioanalista que Procesa"
+    // en Cotizaciones → Convenios): si este convenio tiene su propio
+    // Bioanalista configurado, el informe sale firmado SOLO por esa
+    // persona (nunca por quien validó internamente en BIOsoft) — pensado
+    // para un convenio que en realidad es otro laboratorio/institución
+    // procesando bajo su propio responsable, coherente con "No incluir el
+    // membrete" del mismo convenio.
+    var convenioOrdenFirma = order.convenioId ? S.cotizador.listConvenios(tenant.id).filter(function (c) { return c.id === order.convenioId; })[0] : null;
+    if (convenioOrdenFirma && convenioOrdenFirma.bioanalistaExterno && convenioOrdenFirma.bioanalistaExterno.nombre) {
+      var be = convenioOrdenFirma.bioanalistaExterno;
+      return [{ nombre: be.nombre, registroProfesional: be.registroProfesional || "", universidad: be.universidad || "", firmaDataUrl: be.firmaDataUrl || "" }];
+    }
     var ids = [];
     examsToShow.forEach(function (ex) {
       if (ex.estado === "validado" && ex.validadoPorUserId && ids.indexOf(ex.validadoPorUserId) === -1) ids.push(ex.validadoPorUserId);
