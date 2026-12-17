@@ -379,6 +379,11 @@
   function renderNewOrder(root, prefillId) {
     var session = BIO_AUTH.getSession();
     var tenant = BIO_AUTH.currentTenant();
+    // La sede en uso ahora mismo (la propia de quien está restringido a
+    // una, o la que un Administrador esté "viendo" — ver BIO_AUTH.sedeEnUso),
+    // si hay alguna: con ella fija, el selector de Sede de esta orden queda
+    // bloqueado en esa sede (ver el campo "Sede" más abajo).
+    var sedeFijaOrden = BIO_AUTH.sedeEnUso();
     var examenes = C.examenesDisponibles(tenant);
     var paquetes = S.cotizador.listPaquetes(session.tenantId).filter(function (p) { return p.activo !== false && p.examenesIds && p.examenesIds.length; });
     var seccionesReales = C.seccionesEfectivas(tenant);
@@ -410,15 +415,14 @@
     // Cobrar" sugerido debe salir de ESA lista, no de la general — se
     // recalcula también cada vez que cambia la sede elegida (ver
     // selSedeOrden más abajo). Al abrir el formulario se usa la sede fija
-    // del usuario (session.sedeId) o la que el superadmin esté viendo
-    // (BIO_AUTH.sedeVistaAdmin()) como mejor estimado hasta que se elija
-    // una explícitamente en el propio formulario.
+    // (sedeFijaOrden) como mejor estimado hasta que se elija una
+    // explícitamente en el propio formulario.
     function cargarPreciosDeSede(sedeId) {
       preciosPorId = {};
       if (!tenant.mostrarPrecioOrden) return;
       S.cotizador.listPreciosEfectivos(session.tenantId, sedeId).forEach(function (p) { preciosPorId[p.examId] = p.precio; });
     }
-    cargarPreciosDeSede(tenant.multisede ? (session.sedeId || BIO_AUTH.sedeVistaAdmin()) : "");
+    cargarPreciosDeSede(tenant.multisede ? sedeFijaOrden : "");
     var precioEditadoManualmente = false;
     // Convenio/aliado (empresa con precios especiales — ver "🤝 Convenios"
     // en Cotizaciones): opcional, para dejar la orden ligada a esa empresa.
@@ -512,22 +516,21 @@
           // Sede/Toma de Muestra (ver tenant.multisede/tomasMuestraHabilitado
           // en catalog.js): dónde se tomó ESTA muestra en particular — queda
           // fijo desde que se crea la orden, igual que el convenio o el
-          // médico remitente. Si quien registra la orden tiene una sede
-          // asignada (session.sedeId — ver "Sede a la que pertenece" en
-          // Usuarios), el selector queda bloqueado en la suya: un usuario
-          // de la Sede Norte no puede registrar una orden "de" la Sede
-          // Centro, porque después ni siquiera podría volver a verla (ver
+          // médico remitente. Si quien registra la orden está "parado" en
+          // una sede puntual (ya sea porque tiene esa sede asignada —
+          // session.sedeId, ver "Sede a la que pertenece" en Usuarios — o
+          // porque es un Administrador "viendo" una en particular, ver
+          // BIO_AUTH.sedeVistaAdmin en el selector del Panel Principal), el
+          // selector queda bloqueado en esa sede y no se puede cambiar: así
+          // nunca se crea por error una orden "de" otra sede a la que luego
+          // ni siquiera se podría volver a entrar (ver
           // BIO_AUTH.filtrarPorSedeActual, que aísla los listados de cada
-          // vista — órdenes, resultados, hojas de trabajo, dashboard).
-          (tenant.multisede ? '<div class="field"><label>Sede</label><select id="f_sedeId" ' + (session.sedeId ? "disabled" : "") + '>' +
-            (session.sedeId ? "" : '<option value="">Selecciona la sede…</option>') +
-            // Un Administrador "parado" en una sede (ver BIO_AUTH.sedeVistaAdmin,
-            // el selector del Panel Principal) la ve preseleccionada aquí para
-            // ahorrarle el clic en el caso normal — pero el selector sigue
-            // habilitado para él, puede elegir otra sede sin problema para
-            // esta orden puntual.
-            C.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false || s.id === session.sedeId; }).map(function (s) {
-              var preseleccionada = s.id === (session.sedeId || BIO_AUTH.sedeVistaAdmin());
+          // vista — órdenes, resultados, hojas de trabajo, dashboard). Solo
+          // viendo "Todas las sedes" el selector queda libre para elegir.
+          (tenant.multisede ? '<div class="field"><label>Sede</label><select id="f_sedeId" ' + (sedeFijaOrden ? "disabled" : "") + '>' +
+            (sedeFijaOrden ? "" : '<option value="">Selecciona la sede…</option>') +
+            C.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false || s.id === sedeFijaOrden; }).map(function (s) {
+              var preseleccionada = s.id === sedeFijaOrden;
               return '<option value="' + s.id + '" ' + (preseleccionada ? "selected" : "") + ">" + U.esc(s.nombre) + "</option>";
             }).join("") + "</select></div>" : "") +
           (tenant.tomasMuestraHabilitado ? '<div class="field"><label>Toma de Muestra</label><select id="f_tomaMuestraId"><option value="">Sin especificar</option></select></div>' : "") +
