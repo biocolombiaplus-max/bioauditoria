@@ -1171,7 +1171,12 @@
     if (!tenant || !tenant.multisede || !sedeId) return "";
     var nombre = sedeNombre(tenant, sedeId);
     var color = sedeColor(tenant, sedeId);
-    return '<span class="badge-sede" style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:10.5px;font-weight:700;color:#fff;background:' + color + '" title="Sede: ' + nombre.replace(/"/g, "&quot;") + '">' + nombre + "</span>";
+    // Border-radius pequeño (no 999px) y texto truncado con "…" si el
+    // nombre de la sede es largo: con el pill totalmente redondeado, un
+    // nombre largo hacía que la etiqueta se viera como un óvalo deforme
+    // con el texto apretado adentro. El nombre completo siempre queda
+    // disponible al pasar el mouse (title).
+    return '<span class="badge-sede" style="display:inline-block;max-width:150px;padding:2px 9px;border-radius:6px;font-size:10.5px;font-weight:700;color:#fff;background:' + color + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle" title="Sede: ' + nombre.replace(/"/g, "&quot;") + '">' + nombre + "</span>";
   }
   // Sede donde de verdad se PROCESA este examen puntual: por defecto la
   // misma donde se tomó la muestra (order.sedeId), salvo que el examen
