@@ -121,11 +121,14 @@
         return '<p class="text-muted" style="margin-top:14px">Aún no hay reglas configuradas.</p>' +
           '<button class="btn btn-primary" id="btn-cargar-reglas-recall2" style="margin-top:8px">' + U.icon("plus") + " Cargar reglas recomendadas</button>";
       }
-      return '<p class="text-muted" style="margin:14px 0">Estas reglas determinan a quién le sugiere BIOsoft contactar y con qué mensaje. Actívalas, desactívalas o ajusta la periodicidad.</p>' +
+      return '<p class="text-muted" style="margin:14px 0">Estas reglas determinan a quién le sugiere BIOsoft contactar y con qué mensaje. Actívalas, desactívalas o ajusta la edad y la periodicidad.</p>' +
         '<div class="table-wrap"><table><thead><tr><th>Examen</th><th>Género</th><th>Edad</th><th>Cada</th><th>Activa</th></tr></thead><tbody>' +
         reglas.map(function (r) {
           return "<tr><td>" + U.esc(r.nombre) + "</td><td>" + r.generoObjetivo + "</td>" +
-            "<td>" + (r.edadMin || 0) + (r.edadMax ? "–" + r.edadMax : "+") + " años</td>" +
+            "<td style='white-space:nowrap'>" +
+              "<input type='number' min='0' step='1' data-edadmin='" + r.id + "' value='" + (r.edadMin || 0) + "' style='width:56px' title='Edad mínima'/>" +
+              " – <input type='number' min='0' step='1' data-edadmax='" + r.id + "' value='" + (r.edadMax != null ? r.edadMax : "") + "' placeholder='sin tope' style='width:72px' title='Edad máxima (vacío = sin tope)'/> años" +
+            "</td>" +
             "<td><input type='number' min='1' step='1' data-intervalo='" + r.id + "' value='" + r.intervaloMeses + "' style='width:64px'/> meses</td>" +
             "<td><label class='switch'><input type='checkbox' data-activa='" + r.id + "' " + (r.activa !== false ? "checked" : "") + "/><span class='slider'></span></label></td></tr>";
         }).join("") + "</tbody></table></div>" +
@@ -145,6 +148,12 @@
       var btnGuardar = document.getElementById("btn-guardar-reglas");
       if (btnGuardar) {
         btnGuardar.addEventListener("click", function () {
+          root.querySelectorAll("[data-edadmin]").forEach(function (inp) {
+            S.remarketing.updateRegla(inp.dataset.edadmin, { edadMin: parseInt(inp.value, 10) || 0 });
+          });
+          root.querySelectorAll("[data-edadmax]").forEach(function (inp) {
+            S.remarketing.updateRegla(inp.dataset.edadmax, { edadMax: inp.value.trim() === "" ? null : (parseInt(inp.value, 10) || 0) });
+          });
           root.querySelectorAll("[data-intervalo]").forEach(function (inp) {
             S.remarketing.updateRegla(inp.dataset.intervalo, { intervaloMeses: parseInt(inp.value, 10) || 12 });
           });
@@ -187,7 +196,7 @@
     var mktgState = {
       categoria: CATEGORIAS[1].id, formato: FORMATOS[0].id,
       kicker: CATEGORIAS[1].kicker, titulo: CATEGORIAS[1].titulo, subtitulo: CATEGORIAS[1].subtitulo,
-      c1: CATEGORIAS[1].c1, c2: CATEGORIAS[1].c2, mostrarGuia: true,
+      c1: CATEGORIAS[1].c1, c2: CATEGORIAS[1].c2, mostrarGuia: true, mostrarMarca: true,
       posicionTexto: "arriba", tituloTam: "mediano",
       fondos: [], fondoActivoId: null, fondoImg: null, logoImg: null
     };
@@ -218,6 +227,7 @@
         '<div class="field"><label>Color 2</label><input type="color" id="mktg-c2" value="' + mktgState.c2 + '"/></div></div>' +
         '<div class="field"><label>Fondos con imagen (puedes subir varios y alternar entre ellos)</label>' +
         '<div class="mktg-fondos-galeria" id="mktg-fondos-galeria"></div></div>' +
+        '<label class="flex items-center gap-2" style="font-size:12.5px;margin-top:2px"><input type="checkbox" id="mktg-marca" ' + (mktgState.mostrarMarca ? "checked" : "") + "/> Mostrar logo y nombre del laboratorio al pie de la imagen</label>" +
         '<label class="flex items-center gap-2" style="font-size:12.5px;margin-top:2px"><input type="checkbox" id="mktg-guia" ' + (mktgState.mostrarGuia ? "checked" : "") + "/> Mostrar guía de márgenes seguros (solo en el editor)</label>" +
         '<button type="button" class="btn btn-outline btn-block" id="mktg-preview" style="margin-top:14px">👁️ Vista Previa Grande</button>' +
         '<button class="btn btn-primary btn-block" id="mktg-descargar" style="margin-top:10px">' + U.icon("download") + " Descargar Imagen (PNG)</button>" +
@@ -352,6 +362,7 @@
       $("mktg-c1").addEventListener("input", function (e) { mktgState.c1 = e.target.value; mktgState.fondoActivoId = null; mktgState.fondoImg = null; renderSwatches(); renderGaleria(); redibujar(); });
       $("mktg-c2").addEventListener("input", function (e) { mktgState.c2 = e.target.value; mktgState.fondoActivoId = null; mktgState.fondoImg = null; renderSwatches(); renderGaleria(); redibujar(); });
       $("mktg-guia").addEventListener("change", function (e) { mktgState.mostrarGuia = e.target.checked; redibujar(); });
+      $("mktg-marca").addEventListener("change", function (e) { mktgState.mostrarMarca = e.target.checked; redibujar(); });
 
       function generarPngFinal() {
         var guiaPrevia = mktgState.mostrarGuia;
@@ -478,10 +489,31 @@
       totalH += lineasTitulo.length * tituloLineH;
       totalH += w * 0.02 + lineasSub.length * subLineH;
 
-      var footerLogoD = st.logoImg ? w * 0.11 : 0;
-      var footerLogoGap = st.logoImg ? w * 0.06 : 0;
-      var footerNameH = w * 0.05;
-      var footerPhoneH = (tenant && (tenant.telefonos || tenant.whatsapp)) ? w * 0.045 : 0;
+      // El logo y el nombre del laboratorio al pie son opcionales (ver
+      // checkbox "Mostrar logo y nombre..."), y el nombre se ajusta solo
+      // si es largo: primero reduce el tamaño de letra hasta un mínimo
+      // legible, y si aún así no cabe en una línea, lo reparte en dos —
+      // así un nombre largo nunca se sale del borde de la imagen.
+      var mostrarMarca = st.mostrarMarca !== false;
+      var nombreLab = (tenant && tenant.nombre) || "BIOsoft";
+      var nombreBasePx = Math.round(w * 0.036), nombreMinPx = Math.round(w * 0.022);
+      var maxNombreAncho = w - margenLat * 2;
+      var nombreFontPx = nombreBasePx, nombreLineas = [nombreLab];
+      if (mostrarMarca) {
+        ctx.font = "700 " + nombreFontPx + "px Poppins, Arial, sans-serif";
+        while (nombreFontPx > nombreMinPx && ctx.measureText(nombreLab).width > maxNombreAncho) {
+          nombreFontPx -= 2;
+          ctx.font = "700 " + nombreFontPx + "px Poppins, Arial, sans-serif";
+        }
+        nombreLineas = ctx.measureText(nombreLab).width > maxNombreAncho
+          ? envolverTexto(ctx, nombreLab, maxNombreAncho).slice(0, 2)
+          : [nombreLab];
+      }
+      var nombreLineH = nombreFontPx * 1.18;
+      var footerLogoD = (st.logoImg && mostrarMarca) ? w * 0.11 : 0;
+      var footerLogoGap = (st.logoImg && mostrarMarca) ? w * 0.06 : 0;
+      var footerNameH = mostrarMarca ? nombreLineH * nombreLineas.length : 0;
+      var footerPhoneH = (mostrarMarca && tenant && (tenant.telefonos || tenant.whatsapp)) ? w * 0.045 : 0;
       var footerBlockH = footerLogoD + footerLogoGap + footerNameH + footerPhoneH + w * 0.05;
 
       var zoneTop = margenTop;
@@ -523,37 +555,44 @@
         y += subLineH;
       });
 
-      // Pie con logo y nombre del laboratorio
+      // Pie con logo y nombre del laboratorio — todo opcional (checkbox
+      // "Mostrar logo y nombre..."). El nombre usa el tamaño de letra y las
+      // líneas ya calculados arriba (nombreFontPx/nombreLineas), por si el
+      // nombre del laboratorio es largo.
       var footerY = h - margenBottom;
-      if (st.logoImg) {
-        var logoD = w * 0.11;
-        var logoCy = footerY - w * 0.06 - logoD / 2;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(cx, logoCy, logoD / 2, 0, Math.PI * 2);
-        ctx.closePath();
-        ctx.fillStyle = "rgba(255,255,255,.95)";
-        ctx.fill();
-        ctx.clip();
-        var li = st.logoImg;
-        var lesc = Math.max(logoD / li.width, logoD / li.height);
-        var lw = li.width * lesc, lh = li.height * lesc;
-        ctx.drawImage(li, cx - lw / 2, logoCy - lh / 2, lw, lh);
-        ctx.restore();
-        ctx.beginPath();
-        ctx.arc(cx, logoCy, logoD / 2, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(255,255,255,.85)";
-        ctx.lineWidth = Math.max(2, w * 0.003);
-        ctx.stroke();
-      }
-      ctx.font = "700 " + Math.round(w * 0.036) + "px Poppins, Arial, sans-serif";
-      ctx.fillStyle = "#fff";
-      ctx.textAlign = "center";
-      ctx.fillText((tenant && tenant.nombre) || "BIOsoft", cx, footerY);
-      if (tenant && (tenant.telefonos || tenant.whatsapp)) {
-        ctx.font = "500 " + Math.round(w * 0.028) + "px Arial, sans-serif";
-        ctx.fillStyle = "rgba(255,255,255,.85)";
-        ctx.fillText(tenant.telefonos || tenant.whatsapp, cx, footerY + w * 0.045);
+      if (mostrarMarca) {
+        if (st.logoImg) {
+          var logoD = w * 0.11;
+          var logoCy = footerY - (nombreLineas.length - 1) * nombreLineH - w * 0.06 - logoD / 2;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, logoCy, logoD / 2, 0, Math.PI * 2);
+          ctx.closePath();
+          ctx.fillStyle = "rgba(255,255,255,.95)";
+          ctx.fill();
+          ctx.clip();
+          var li = st.logoImg;
+          var lesc = Math.max(logoD / li.width, logoD / li.height);
+          var lw = li.width * lesc, lh = li.height * lesc;
+          ctx.drawImage(li, cx - lw / 2, logoCy - lh / 2, lw, lh);
+          ctx.restore();
+          ctx.beginPath();
+          ctx.arc(cx, logoCy, logoD / 2, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(255,255,255,.85)";
+          ctx.lineWidth = Math.max(2, w * 0.003);
+          ctx.stroke();
+        }
+        ctx.font = "700 " + nombreFontPx + "px Poppins, Arial, sans-serif";
+        ctx.fillStyle = "#fff";
+        ctx.textAlign = "center";
+        nombreLineas.forEach(function (linea, i) {
+          ctx.fillText(linea, cx, footerY - (nombreLineas.length - 1 - i) * nombreLineH);
+        });
+        if (tenant && (tenant.telefonos || tenant.whatsapp)) {
+          ctx.font = "500 " + Math.round(w * 0.028) + "px Arial, sans-serif";
+          ctx.fillStyle = "rgba(255,255,255,.85)";
+          ctx.fillText(tenant.telefonos || tenant.whatsapp, cx, footerY + w * 0.045);
+        }
       }
 
       if (st.mostrarGuia) {
