@@ -437,7 +437,9 @@
 
     function rowPatient(p) {
       var esAdmin = session.rol === "admin";
-      return "<tr><td>" + p.tipoDocumento + " " + U.esc(p.numeroDocumento) + "</td><td>" + U.esc(U.nombreCompleto(p)) + "</td><td>" + U.edadTexto(p) + "</td><td>" + p.sexo + "</td>" +
+      return "<tr><td>" + p.tipoDocumento + " " + U.esc(p.numeroDocumento) + "</td><td>" + U.esc(U.nombreCompleto(p)) +
+        (p.tipoPaciente === "animal" ? ' <span class="badge badge-preliminar" title="' + U.esc([p.especie, p.raza].filter(Boolean).join(" · ")) + '">🐾 ' + U.esc(p.especie || "Animal") + "</span>" : "") +
+        "</td><td>" + U.edadTexto(p) + "</td><td>" + p.sexo + "</td>" +
         (tenant.pais === "CO" ? "<td>" + (p.pais === "CO" ? U.esc(p.eps || "—") : "—") + "</td>" : "") +
         "<td>" + U.esc(p.ciudad || "—") + "</td>" +
         '<td><div class="flex gap-2 wrap"><button class="btn btn-outline btn-sm" data-historial="' + p.id + '">' + U.icon("history") + " Historial</button>" +
@@ -648,12 +650,40 @@
     // igual tanto para armar el select de municipio como para decidir si
     // el valor guardado de "ciudad" va en la lista o en el campo "Otro".
     var depInicial = patient.departamento || depsDe(patient.pais)[0];
+    // Paciente Animal (ver Configuración → Veterinaria): el laboratorio
+    // registra la mascota como paciente (Nombre/Fecha de Nacimiento o
+    // Edad/Sexo se reutilizan tal cual, ahora referidos al animal), pero
+    // el Número de Documento sigue siendo el del DUEÑO/responsable (así
+    // cualquier mascota se puede encontrar buscando por el documento de su
+    // dueño) — por eso, a diferencia de un paciente humano, el mismo
+    // documento puede repetirse en varias mascotas sin que sea un error
+    // (ver buscarPacienteExistente más abajo, que no aplica para animales).
+    var tipoPacienteActual = patient.tipoPaciente || "humano";
+    var ESPECIES_VETERINARIA = ["Perro", "Gato", "Equino", "Bovino", "Porcino", "Ave", "Otro"];
 
     var wrap = U.openModal(
       '<h3 class="modal-title">' + (isEdit ? "Editar Paciente" : "Nuevo Paciente") + '</h3>' +
       '<p class="text-muted" style="margin-top:0">Registro completo según normativa de habilitación (Colombia / Venezuela / Ecuador / México).</p>' +
+      '<div class="field" style="max-width:300px"><label>Tipo de Paciente</label><select id="f_tipoPaciente">' +
+        '<option value="humano" ' + (tipoPacienteActual === "humano" ? "selected" : "") + '>🧑 Humano</option>' +
+        '<option value="animal" ' + (tipoPacienteActual === "animal" ? "selected" : "") + '>🐾 Animal (Veterinaria)</option>' +
+      "</select></div>" +
       '<div id="pac-existente-banner" class="hidden" style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px"></div>' +
       '<form id="pac-form">' +
+        '<fieldset id="pac-animal-fieldset" style="display:none">' +
+        '<legend>🐾 Datos del Animal</legend><div class="form-grid">' +
+        sel("especie", "Especie", ESPECIES_VETERINARIA.map(function (e) { return '<option ' + (e === patient.especie ? "selected" : "") + ">" + e + "</option>"; }).join("")) +
+        inp("raza", "Raza", patient.raza) +
+        inp("colorSenas", "Color / Señas Particulares (opcional)", patient.colorSenas) +
+        "</div></fieldset>" +
+        '<fieldset id="pac-dueno-fieldset" style="display:none">' +
+        '<legend>Dueño / Responsable</legend>' +
+        '<p class="text-muted" style="margin-top:0">El documento de identidad de más abajo (País e Identificación) es el del dueño/responsable — con él se busca a la mascota la próxima vez. El informe de resultados sale a nombre de la mascota; estos otros datos son del propietario.</p>' +
+        '<div class="form-grid">' +
+        inp("duenoNombre", "Nombre Completo del Dueño", patient.dueno && patient.dueno.nombre, true) +
+        U.telefonoInputHtml("duenoTelefono", "Teléfono / WhatsApp", patient.dueno && patient.dueno.telefono, patient.pais) +
+        inp("duenoDireccion", "Dirección", patient.dueno && patient.dueno.direccion) +
+        "</div></fieldset>" +
         '<fieldset><legend>País e Identificación</legend><div class="form-grid">' +
           sel("pais", "País", ["CO", "VE", "EC", "MX"].map(function (p) { return '<option value="' + p + '" ' + (p === patient.pais ? "selected" : "") + ">" + (p === "CO" ? "Colombia" : p === "VE" ? "Venezuela" : p === "EC" ? "Ecuador" : "México") + "</option>"; }).join("")) +
           sel("tipoDocumento", "Tipo de Documento", docOptions(patient.pais, patient.tipoDocumento)) +
@@ -675,7 +705,7 @@
         U.telefonoInputHtml("acudienteTelefono", "Teléfono / WhatsApp", patient.acudiente && patient.acudiente.telefono, patient.pais) +
         inp("acudienteDireccion", "Dirección (si es distinta a la del paciente)", patient.acudiente && patient.acudiente.direccion) +
         "</div></fieldset>" +
-        '<fieldset><legend>Nombres</legend>' +
+        '<fieldset><legend id="pac-nombres-legend">Nombres</legend>' +
         (ingresoNombreCompleto
           ? '<div class="form-grid">' + inp("nombreCompleto", "Nombre Completo", U.nombreCompleto(patient), true) + "</div>" +
             '<p id="pac-nombre-preview" class="text-muted" style="margin:0 0 4px;font-size:12.5px"></p>'
@@ -700,7 +730,7 @@
             C.MUNICIPIOS_DANE_COMUNES.map(function (m) { return '<option value="' + m.cod + '">' + U.esc(m.nombre) + "</option>"; }).join("") +
           '</datalist></div>' +
         "</div></fieldset>" +
-        '<fieldset><legend>Aseguramiento y Remisión</legend><div class="form-grid">' +
+        '<fieldset id="pac-aseguramiento-fieldset"><legend>Aseguramiento y Remisión</legend><div class="form-grid">' +
           sel("tipoAfiliacion", "Tipo de Afiliación", afilOptions(patient.pais, patient.tipoAfiliacion)) +
           '<div class="field" id="eps-field" style="display:' + (patient.pais === "CO" ? "block" : "none") + '"><label>EPS / Asegurador / Entidad Responsable de Pago</label><input list="eps-list" id="f_eps" value="' + U.esc(patient.eps || "") + '"/><datalist id="eps-list">' + epsOptions() + "</datalist></div>" +
           inp("medicoRemitente", "Médico que Remite", patient.medicoRemitente) +
@@ -718,6 +748,41 @@
       "</form>",
       { lg: true }
     );
+
+    // Paciente Animal: muestra "Datos del Animal" y "Dueño/Responsable", y
+    // oculta lo que solo aplica a un paciente humano (Acudiente de un
+    // menor, Aseguramiento/EPS) — relabela Documento/Sexo/Nombres para que
+    // quede claro que, en este modo, se refieren al dueño o a la mascota
+    // según corresponda. Se llama al abrir el formulario y cada vez que se
+    // cambia el Tipo de Paciente.
+    function actualizarVisibilidadTipoPaciente() {
+      var animal = wrap.querySelector("#f_tipoPaciente").value === "animal";
+      wrap.querySelector("#pac-animal-fieldset").style.display = animal ? "" : "none";
+      wrap.querySelector("#pac-dueno-fieldset").style.display = animal ? "" : "none";
+      wrap.querySelector("#pac-aseguramiento-fieldset").style.display = animal ? "none" : "";
+      // El fieldset de Acudiente lo controla también
+      // actualizarVisibilidadAcudiente() según la edad — en modo Animal
+      // debe quedar oculto siempre, sin importar la edad de la mascota.
+      if (animal) wrap.querySelector("#pac-acudiente-fieldset").style.display = "none";
+      else actualizarVisibilidadAcudiente();
+      var lblTipoDoc = wrap.querySelector("#f_tipoDocumento").closest(".field").querySelector("label");
+      var lblNumDoc = wrap.querySelector("#f_numeroDocumento").closest(".field").querySelector("label");
+      lblTipoDoc.textContent = animal ? "Tipo de Documento del Dueño" : "Tipo de Documento";
+      lblNumDoc.textContent = animal ? "Número de Documento del Dueño" : "Número de Documento";
+      wrap.querySelector("#pac-nombres-legend").textContent = animal ? "Nombre de la Mascota" : "Nombres";
+      // El Primer Apellido es obligatorio para un paciente humano, pero no
+      // tiene sentido pedírselo a una mascota (y bloquearía el guardado
+      // con el campo vacío y oculto... salvo que este no está oculto, solo
+      // relabelado, así que sí hay que quitarle el "required" a mano).
+      var elApellido = wrap.querySelector("#f_primerApellido");
+      if (elApellido) elApellido.required = !animal;
+      var selSexo = wrap.querySelector("#f_sexo");
+      var sexoActual = selSexo.value;
+      selSexo.innerHTML = animal
+        ? ["Hembra", "Macho", "Indeterminado"].map(function (s) { return '<option ' + (s === sexoActual || (s === "Hembra" && sexoActual === "Femenino") || (s === "Macho" && sexoActual === "Masculino") ? "selected" : "") + ">" + s + "</option>"; }).join("")
+        : ["Femenino", "Masculino", "Indeterminado"].map(function (s) { return '<option ' + (s === sexoActual || (s === "Femenino" && sexoActual === "Hembra") || (s === "Masculino" && sexoActual === "Macho") ? "selected" : "") + ">" + s + "</option>"; }).join("");
+    }
+    wrap.querySelector("#f_tipoPaciente").addEventListener("change", actualizarVisibilidadTipoPaciente);
 
     // Muestra/oculta el municipio, la localidad (solo Bogotá) y el campo
     // "otro" de escribir a mano, según el departamento/municipio elegidos
@@ -816,6 +881,10 @@
     wrap.querySelector("#f_fechaNacimiento").addEventListener("input", actualizarVisibilidadAcudiente);
     wrap.querySelector("#f_edadAnios").addEventListener("input", actualizarVisibilidadAcudiente);
     actualizarVisibilidadAcudiente();
+    // Se llama al final, ya con todo lo demás wireado — en modo Animal
+    // vuelve a ocultar el Acudiente (sin importar la edad) y aplica las
+    // demás etiquetas/campos propios de ese modo.
+    actualizarVisibilidadTipoPaciente();
 
     // La edad se calcula automáticamente a partir de la fecha de nacimiento
     // en cuanto se digita o cambia — así el usuario no tiene que calcularla
@@ -834,11 +903,16 @@
     var pacienteExistenteId = null;
     function buscarPacienteExistente() {
       if (isEdit) return;
+      // Para un paciente Animal, el documento es el del DUEÑO y es normal
+      // que se repita entre varias mascotas suyas — nunca se auto-detecta
+      // como "ya existe" (eso terminaría sobrescribiendo una mascota
+      // distinta con el mismo dueño, en vez de registrar una nueva).
+      if (wrap.querySelector("#f_tipoPaciente").value === "animal") { pacienteExistenteId = null; wrap.querySelector("#pac-existente-banner").classList.add("hidden"); return; }
       var tipoDoc = wrap.querySelector("#f_tipoDocumento").value;
       var numDoc = wrap.querySelector("#f_numeroDocumento").value.trim();
       var banner = wrap.querySelector("#pac-existente-banner");
       if (!numDoc) { pacienteExistenteId = null; banner.classList.add("hidden"); return; }
-      var encontrado = S.listPatients(session.tenantId).filter(function (p) { return p.numeroDocumento === numDoc && p.tipoDocumento === tipoDoc; })[0];
+      var encontrado = S.listPatients(session.tenantId).filter(function (p) { return p.numeroDocumento === numDoc && p.tipoDocumento === tipoDoc && p.tipoPaciente !== "animal"; })[0];
       if (!encontrado) { pacienteExistenteId = null; banner.classList.add("hidden"); return; }
       pacienteExistenteId = encontrado.id;
       var campos = ["pais", "tipoDocumento", "fechaNacimiento", "edadAnios", "sexo", "primerNombre", "segundoNombre", "primerApellido", "segundoApellido",
@@ -924,8 +998,10 @@
       var nombrePartes = ingresoNombreCompleto
         ? dividirNombreCompleto(g("nombreCompleto"))
         : { primerNombre: g("primerNombre"), segundoNombre: g("segundoNombre"), primerApellido: g("primerApellido"), segundoApellido: g("segundoApellido") };
+      var esAnimal = g("tipoPaciente") === "animal";
       var data = {
         tenantId: session.tenantId, pais: g("pais"), tipoDocumento: g("tipoDocumento"), numeroDocumento: g("numeroDocumento"),
+        tipoPaciente: esAnimal ? "animal" : "humano",
         primerNombre: nombrePartes.primerNombre, segundoNombre: nombrePartes.segundoNombre, primerApellido: nombrePartes.primerApellido, segundoApellido: nombrePartes.segundoApellido,
         fechaNacimiento: g("fechaNacimiento"), edadAnios: g("edadAnios"), sexo: g("sexo"), direccion: g("direccion"),
         departamento: departamento, ciudad: ciudad, localidad: esBogotaSel ? g("localidad") : "", telefono: g("telefono"),
@@ -936,24 +1012,36 @@
         // esMenorDeEdad/el fieldset "Padre, Madre o Acudiente" más arriba) —
         // se guarda igual aunque quede vacío (un adulto simplemente nunca lo
         // llena), para no tener que revisar la edad en cada lectura.
-        acudiente: {
+        acudiente: esAnimal ? {} : {
           parentesco: g("acudienteParentesco"), nombre: g("acudienteNombre"),
           tipoDocumento: g("acudienteTipoDocumento"), numeroDocumento: g("acudienteNumeroDocumento"),
           telefono: U.leerTelefonoCompuesto(wrap, "acudienteTelefono"), direccion: g("acudienteDireccion")
-        }
+        },
+        // Paciente Animal (ver Configuración → Veterinaria): especie/raza
+        // de la mascota y los datos del dueño/responsable, que es a quien
+        // identifica tipoDocumento/numeroDocumento de arriba.
+        especie: esAnimal ? g("especie") : "", raza: esAnimal ? g("raza") : "", colorSenas: esAnimal ? g("colorSenas") : "",
+        dueno: esAnimal ? {
+          nombre: g("duenoNombre"), telefono: U.leerTelefonoCompuesto(wrap, "duenoTelefono"), direccion: g("duenoDireccion")
+        } : {}
       };
-      if (!data.numeroDocumento || !data.primerNombre || !data.primerApellido) {
-        U.toast(ingresoNombreCompleto ? "Completa el documento y escribe al menos el nombre y el apellido del paciente." : "Completa los campos obligatorios: documento, primer nombre y primer apellido.", "error");
+      if (!data.numeroDocumento || !data.primerNombre || (!esAnimal && !data.primerApellido)) {
+        U.toast(esAnimal ? "Completa el documento del dueño y el nombre de la mascota." : ingresoNombreCompleto ? "Completa el documento y escribe al menos el nombre y el apellido del paciente." : "Completa los campos obligatorios: documento, primer nombre y primer apellido.", "error");
         return;
       }
-      if (!data.fechaNacimiento && !data.edadAnios) {
+      if (esAnimal && !data.dueno.nombre) {
+        U.toast("Completa el nombre del dueño/responsable.", "error");
+        return;
+      }
+      if (!esAnimal && !data.fechaNacimiento && !data.edadAnios) {
         U.toast("Ingresa la fecha de nacimiento o, si no se conoce, al menos la edad aproximada del paciente.", "error");
         return;
       }
       // Advertencia suave (no bloquea el guardado): sin los datos del
       // acudiente, la factura de este paciente saldría a su propio nombre,
-      // que es justo lo que no se puede hacer con un menor de edad.
-      if (C.esMenorDeEdad(data) && !data.acudiente.nombre && !confirm("Este paciente es menor de edad y no completaste los datos del padre/madre/acudiente — si no se registran, la factura saldría a nombre del paciente (que no se le puede facturar directamente). ¿Guardar de todas formas sin esos datos?")) return;
+      // que es justo lo que no se puede hacer con un menor de edad. No
+      // aplica a un paciente Animal (factura siempre al dueño).
+      if (!esAnimal && C.esMenorDeEdad(data) && !data.acudiente.nombre && !confirm("Este paciente es menor de edad y no completaste los datos del padre/madre/acudiente — si no se registran, la factura saldría a nombre del paciente (que no se le puede facturar directamente). ¿Guardar de todas formas sin esos datos?")) return;
       if (isEdit || pacienteExistenteId) {
         var idAActualizar = isEdit ? patient.id : pacienteExistenteId;
         S.updatePatient(idAActualizar, data);

@@ -901,6 +901,16 @@
       // El aviso de preliminar/parcial va en su PROPIA línea debajo del
       // título (antes iba a la derecha, en la misma línea que el título, y
       // con textos largos las dos frases se montaban una sobre la otra).
+      // Paciente Animal (ver "🐾 Duplicar para Veterinaria" en Catálogo y
+      // tipoPaciente en el paciente): el informe lleva un sello bien
+      // visible para que nunca se confunda con uno humano, aunque use la
+      // misma plantilla/colores del laboratorio.
+      var esAnimalPdf = patient.tipoPaciente === "animal";
+      if (esAnimalPdf) {
+        doc.setFont(fontFam, "bold"); doc.setFontSize(9.5); doc.setTextColor(5, 150, 105);
+        doc.text("🐾 INFORME VETERINARIO", margin, y);
+        y += 11;
+      }
       if (modo === "preliminar") {
         doc.setFont(fontFam, "bold"); doc.setFontSize(9.5); doc.setTextColor(201, 126, 13);
         doc.text("RESULTADO PRELIMINAR — SUJETO A VALIDACIÓN FINAL", margin, y);
@@ -973,7 +983,12 @@
       if (patient.fechaNacimiento) {
         left.push(["Fecha de Nacimiento:", new Date(patient.fechaNacimiento + "T00:00:00").toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" })]);
       }
-      if (patient.pais === "CO" && campos.eps !== false) left.push(["EPS / Asegurador:", patient.eps || "Particular"]);
+      if (esAnimalPdf) {
+        if (patient.especie) left.push(["Especie:", patient.especie]);
+        if (patient.raza) left.push(["Raza:", patient.raza]);
+        if (patient.colorSenas) left.push(["Color / Señas:", patient.colorSenas]);
+        if (patient.dueno && patient.dueno.nombre) left.push(["Dueño/Responsable:", patient.dueno.nombre]);
+      } else if (patient.pais === "CO" && campos.eps !== false) left.push(["EPS / Asegurador:", patient.eps || "Particular"]);
       var right = [["N° de Orden:", order.numeroOrden]];
       // El convenio/empresa aliada va como un dato más de la orden, en la
       // misma cuadrícula y con el mismo formato que el resto (nunca una

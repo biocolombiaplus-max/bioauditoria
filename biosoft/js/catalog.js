@@ -87,7 +87,8 @@
     { id: "marcadores", nombre: "Marcadores Tumorales", icono: "target", emoji: "🎯" },
     { id: "gases", nombre: "Gases Arteriales y Electrolitos", icono: "wind", emoji: "💨" },
     { id: "especiales", nombre: "Química Especial (Segundo Nivel)", icono: "flask-conical", emoji: "⚗️" },
-    { id: "pruebasrapidas", nombre: "Pruebas Rápidas / POCT", icono: "zap", emoji: "⚡" }
+    { id: "pruebasrapidas", nombre: "Pruebas Rápidas / POCT", icono: "zap", emoji: "⚡" },
+    { id: "veterinaria", nombre: "Veterinaria", icono: "heart", emoji: "🐾" }
   ];
 
   /* Tipos de tubo/recipiente para toma de muestra, usados en la captura de
@@ -2252,6 +2253,31 @@
     tenant.examenesPersonalizados.push(nuevo);
     return nuevo;
   }
+  /* "Duplicar para Veterinaria" (ver botón 🐾 en Catálogo → Valores de
+     Referencia): clona un examen (de fábrica o propio) tal como está HOY
+     para ese laboratorio — mismos parámetros, unidades y valores de
+     referencia — como un examen 100% propio, nuevo e independiente, en la
+     sección "Veterinaria". A partir de ahí se edita como cualquier examen
+     propio (Valores de Referencia del Catálogo) sin afectar en nada al
+     examen humano original. Útil para exámenes casi idénticos entre
+     humano y animal pero con rangos de referencia distintos (ej. un
+     Cuadro Hemático de perro parte de la misma plantilla humana, pero con
+     sus propios valores normales). Queda marcado con veterinario:true
+     para que Nueva Orden solo lo ofrezca cuando el paciente sea un
+     animal (ver tipoPaciente en el paciente y su uso en views-orders.js),
+     y para que el informe (PDF) sepa mostrar el sello "INFORME
+     VETERINARIO" y los datos de especie/raza/dueño en vez de los campos
+     clínicos humanos. */
+  function duplicarExamenVeterinario(tenant, examId, nombreNuevo) {
+    var ex = examenEfectivo(examId, tenant);
+    if (!ex) return null;
+    var parametrosClonados = (ex.parametros || []).map(function (p) { return Object.assign({}, p); });
+    return crearExamenPersonalizado(tenant, {
+      nombre: nombreNuevo || (ex.nombre + " (Veterinario)"),
+      seccion: "veterinaria", cups: "", nivel: ex.nivel || 1, muestra: ex.muestra || "", metodo: ex.metodo || "", tubo: ex.tubo || "seco",
+      parametros: parametrosClonados, veterinario: true
+    });
+  }
   function actualizarExamenPersonalizado(tenant, examId, datos) {
     var ex = examenPersonalizadoPorId(examId, tenant);
     if (!ex) return null;
@@ -2775,7 +2801,7 @@
     examenOculto: examenOculto,
     examenPersonalizadoPorId: examenPersonalizadoPorId,
     esExamenPropio: esExamenPropio,
-    crearExamenPersonalizado: crearExamenPersonalizado,
+    crearExamenPersonalizado: crearExamenPersonalizado, duplicarExamenVeterinario: duplicarExamenVeterinario,
     actualizarExamenPersonalizado: actualizarExamenPersonalizado,
     eliminarExamenPersonalizado: eliminarExamenPersonalizado, restablecerExamenAFabrica: restablecerExamenAFabrica,
     bulkUpsertExamenesPersonalizadosCompletos: bulkUpsertExamenesPersonalizadosCompletos,

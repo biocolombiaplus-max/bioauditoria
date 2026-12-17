@@ -488,6 +488,9 @@
           renderTabla();
         });
       });
+      root.querySelectorAll("[data-duplicarvet]").forEach(function (b) {
+        b.addEventListener("click", function () { abrirDuplicarVeterinario(tenant, b.dataset.duplicarvet, renderTabla); });
+      });
     }
 
     function build() {
@@ -609,8 +612,10 @@
           "</div></td>" : "") +
         "<td>" + U.esc(e.nombre) + "<div class='text-muted' style='font-size:11px'>" + (e.cups ? "CUPS " + U.esc(e.cups) : "Sin CUPS") + "</div></td><td>" + C.seccionNombre(e.seccion, tenant) + "</td><td>" + e.parametros.length + "</td>" +
         "<td>" + (oculto ? '<span class="badge badge-suspendido">No ofrecido</span>' : propio ? '<span class="badge badge-validado">Examen propio</span>' : personalizado ? '<span class="badge badge-preliminar">Personalizado</span>' : '<span class="text-muted">Valores de fábrica</span>') +
-        (e.origen === "excel" ? ' <span class="badge badge-preliminar" title="Este examen llegó de la última plantilla de Excel que subiste">📊 Excel</span>' : "") + "</td>" +
+        (e.origen === "excel" ? ' <span class="badge badge-preliminar" title="Este examen llegó de la última plantilla de Excel que subiste">📊 Excel</span>' : "") +
+        (e.veterinario ? ' <span class="badge badge-preliminar" title="Solo se ofrece en Nueva Orden cuando el paciente es un animal">🐾 Veterinario</span>' : "") + "</td>" +
         '<td><div class="flex gap-2 wrap"><button class="btn btn-outline btn-sm" data-editexam="' + e.id + '">' + U.icon("edit") + " Editar</button>" +
+        (e.veterinario ? "" : '<button class="btn btn-ghost btn-sm" data-duplicarvet="' + e.id + '" title="Crear una copia propia de este examen, en la sección Veterinaria, para editarle los valores de referencia según la especie">🐾 Duplicar para Veterinaria</button>') +
         (propio ? '<button class="btn btn-ghost btn-sm" data-eliminarexam="' + e.id + '" title="Eliminar este examen propio">' + U.icon("trash") + "</button>" : "") +
         (!propio && personalizado ? '<button class="btn btn-ghost btn-sm" data-restablecerexam="' + e.id + '" title="Restablecer este examen a los valores originales de fábrica de BIOsoft">' + U.icon("history") + " Restablecer</button>" : "") +
         (!propio ? (oculto ?
@@ -620,6 +625,39 @@
     }
     build();
   };
+
+  // "🐾 Duplicar para Veterinaria" (ver rowHtml de Catálogo): copia un
+  // examen (de fábrica o propio) tal como está hoy, con todos sus
+  // parámetros y valores de referencia, como un examen propio nuevo e
+  // independiente en la sección "Veterinaria" — pensado para exámenes
+  // casi idénticos entre humano y animal pero con rangos normales
+  // distintos (ej. Cuadro Hemático de perro/gato/equino, cada uno su
+  // propia copia con sus propios valores). No afecta en nada al examen
+  // original. Ver C.duplicarExamenVeterinario en catalog.js.
+  function abrirDuplicarVeterinario(tenant, examId, onDone) {
+    var session = BIO_AUTH.getSession();
+    var ex = C.examenPorId(examId) || C.examenPersonalizadoPorId(examId, tenant);
+    if (!ex) return;
+    var wrap = U.openModal(
+      '<h3 class="modal-title">🐾 Duplicar para Veterinaria</h3>' +
+      '<p class="text-muted" style="margin-top:0">Crea una copia propia de "' + U.esc(ex.nombre) + '" (con los mismos parámetros y valores de referencia de hoy) en la sección Veterinaria — ahí podrás ajustarle los valores de referencia según la especie, sin afectar en nada el examen original. Solo se ofrecerá en Nueva Orden cuando el paciente esté marcado como Animal.</p>' +
+      '<div class="field"><label>Nombre del examen veterinario</label><input id="f_nombre_vet" value="' + U.esc(ex.nombre + " (Perro)") + '"/></div>' +
+      '<div class="flex gap-2 justify-between" style="margin-top:16px">' +
+      '<button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button>' +
+      '<button type="button" class="btn btn-primary" id="btn-confirmar-duplicarvet">' + U.icon("check") + " Crear Copia</button>" +
+      "</div>"
+    );
+    wrap.querySelector("#btn-confirmar-duplicarvet").addEventListener("click", function () {
+      var nombre = wrap.querySelector("#f_nombre_vet").value.trim();
+      if (!nombre) { U.toast("Escribe un nombre para el examen veterinario.", "error"); return; }
+      var nuevo = C.duplicarExamenVeterinario(tenant, examId, nombre);
+      S.updateTenant(tenant.id, { examenesPersonalizados: tenant.examenesPersonalizados });
+      S.addAudit(session.tenantId, session.nombre, session.rol, "CREATE_EXAM_VET", "catalogo", nuevo.id, 'Duplicó "' + ex.nombre + '" como examen veterinario: ' + nombre + ".");
+      U.toast("Examen veterinario creado — ya puedes ajustarle los valores de referencia.", "success");
+      U.closeModal(wrap);
+      onDone();
+    });
+  }
 
   // -------------------------------------------------------------------
   // SUBIR EXCEL DE EXÁMENES — crea o actualiza de una sola vez varios

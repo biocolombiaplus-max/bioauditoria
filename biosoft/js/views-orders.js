@@ -384,9 +384,17 @@
     // si hay alguna: con ella fija, el selector de Sede de esta orden queda
     // bloqueado en esa sede (ver el campo "Sede" más abajo).
     var sedeFijaOrden = BIO_AUTH.sedeEnUso();
-    var examenes = C.examenesDisponibles(tenant);
+    // Exámenes "🐾 Veterinaria" (ver C.duplicarExamenVeterinario en
+    // catalog.js) solo tiene sentido ofrecerlos cuando el paciente de esta
+    // orden es un Animal, y nunca mezclados con los exámenes humanos — ver
+    // aplicarFiltroVeterinario(), que recalcula examenes/seccionesReales
+    // cada vez que se elige un paciente distinto (mostrarSeleccionadoFinal
+    // más abajo).
+    var examenesTodos = C.examenesDisponibles(tenant);
+    var examenes = examenesTodos;
     var paquetes = S.cotizador.listPaquetes(session.tenantId).filter(function (p) { return p.activo !== false && p.examenesIds && p.examenesIds.length; });
-    var seccionesReales = C.seccionesEfectivas(tenant);
+    var seccionesTodas = C.seccionesEfectivas(tenant);
+    var seccionesReales = seccionesTodas;
     // Un paquete puede quedar "exclusivo" de un convenio en particular (se
     // define en Cotizaciones → 📦 Paquetes) — aquí solo debe verse cuando
     // ESE convenio esté seleccionado como convenio de la orden, nunca sin
@@ -399,6 +407,19 @@
       return paquetesVisibles().length ? [SECCION_PAQUETES_ORDEN].concat(seccionesReales) : seccionesReales;
     }
     var patients = S.listPatients(session.tenantId);
+    // Recalcula examenes/seccionesReales según si el paciente de la orden
+    // es Animal (solo exámenes/sección "Veterinaria") u Humano (todo
+    // menos "Veterinaria") — sin paciente aún elegido, por defecto se
+    // asume Humano. Se llama al abrir el formulario (con el paciente
+    // prefijado, si lo hay) y cada vez que se elige uno distinto.
+    var filtroVeterinarioEsAnimal = false;
+    function aplicarFiltroVeterinario(pacienteId) {
+      var pac = pacienteId ? S.getPatient(pacienteId) : null;
+      filtroVeterinarioEsAnimal = !!(pac && pac.tipoPaciente === "animal");
+      examenes = examenesTodos.filter(function (e) { return filtroVeterinarioEsAnimal ? e.seccion === "veterinaria" : e.seccion !== "veterinaria"; });
+      seccionesReales = seccionesTodas.filter(function (s) { return filtroVeterinarioEsAnimal ? s.id === "veterinaria" : s.id !== "veterinaria"; });
+    }
+    aplicarFiltroVeterinario(prefillId);
     var selectedExams = []; // {examId}
     var selectedPaquetes = []; // {paqueteId}
     var seccionesInicio = seccionesActuales();
@@ -675,11 +696,21 @@
       }
       function mostrarSeleccionadoFinal(p) {
         elIdOculto.value = p.id;
-        elSeleccionadoTxt.textContent = textoPaciente(p);
+        elSeleccionadoTxt.textContent = (p.tipoPaciente === "animal" ? "🐾 " : "") + textoPaciente(p);
         elSeleccionado.classList.remove("hidden");
         inpBusqueda.classList.add("hidden");
         elResultados.classList.add("hidden");
         actualizarAvisoOrdenHoy(p);
+        // El examen/sección "Veterinaria" solo se ofrece para un paciente
+        // Animal — si se cambia de paciente (ej. "✕ Cambiar") y el
+        // tipo cambia, el examen elegido de la lista anterior ya no
+        // aplicaría, así que de paso se limpia la selección de exámenes.
+        var eraAnimal = filtroVeterinarioEsAnimal;
+        aplicarFiltroVeterinario(p.id);
+        if (eraAnimal !== filtroVeterinarioEsAnimal) { selectedExams = []; selectedPaquetes = []; }
+        activeSection = seccionesActuales().length ? seccionesActuales()[0].id : null;
+        searchTerm = ""; var elBuscadorExam = document.getElementById("exam-search"); if (elBuscadorExam) elBuscadorExam.value = "";
+        renderSections(); renderExams(); renderChips();
       }
       // Paso de confirmación "muy pro" al reconocer a un paciente que YA
       // existe (vuelve al laboratorio): antes de seguir armando la orden,
