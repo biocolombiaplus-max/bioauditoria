@@ -221,9 +221,20 @@
       buyCta.href = waLink(mensajeCompra);
     }
 
+    // Si el laboratorio tiene Multisede y este usuario está parado en una
+    // sede puntual (restringido a la suya, o un Administrador "viendo" una
+    // en particular), el menú muestra el NOMBRE DE LA SEDE como título
+    // principal (con el nombre del laboratorio como subtítulo) en vez del
+    // nombre general del laboratorio — así cualquier asistente o
+    // bioanalista sabe de un vistazo, sin leer nada más, en cuál sede está
+    // trabajando (clave cuando el mismo laboratorio tiene varias sedes con
+    // nombres parecidos). Viendo "Todas las sedes" se ve el nombre general
+    // de siempre.
+    var sedeIdMenu = BIO_AUTH.sedeEnUso();
+    var sedeMenu = (tenant && tenant.multisede && sedeIdMenu) ? BIO_CATALOG.sedePorId(tenant, sedeIdMenu) : null;
     var sidebar = document.getElementById("sidebar");
-    var brandName = tenant ? tenant.nombre : "BIOsoft";
-    var brandSub = session.rol === "superadmin" ? "Consola de Socios" : "Sistema de Gestión de Laboratorio";
+    var brandName = sedeMenu ? sedeMenu.nombre : (tenant ? tenant.nombre : "BIOsoft");
+    var brandSub = session.rol === "superadmin" ? "Consola de Socios" : (sedeMenu ? tenant.nombre : "Sistema de Gestión de Laboratorio");
     sidebar.innerHTML =
       '<div class="sidebar-brand">' +
         (tenantEfectivoMenu && tenantEfectivoMenu.logoDataUrl ? '<img src="' + tenantEfectivoMenu.logoDataUrl + '"/>' : (!tenant ? '<img src="assets/logo-biosoft.png"/>' : '<div class="avatar" style="border-radius:8px">' + iniciales(brandName) + '</div>')) +
