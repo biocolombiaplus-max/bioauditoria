@@ -2348,28 +2348,44 @@
   function wireOrdenSeccionesCard(tenant) {
     var box = document.getElementById("orden-secciones-box");
     if (!box) return;
+    // Si el navegador todavía tiene en caché una versión vieja de
+    // catalog.js (sin ordenarSecciones/moverSeccionOrden todavía), esto
+    // quedaba en silencio como un recuadro vacío, sin ninguna pista de
+    // qué pasó (bug real reportado: "no me deja seleccionar el orden" —
+    // en realidad la lista nunca llegaba a pintarse). Ahora, si algo
+    // falla al armar la lista, se avisa con un mensaje claro en vez de
+    // quedar vacío sin explicación.
+    if (typeof C.ordenarSecciones !== "function" || typeof C.moverSeccionOrden !== "function") {
+      box.innerHTML = '<p class="text-muted">No se pudo cargar esta lista — hace falta refrescar la página (Ctrl+Shift+R / Cmd+Shift+R) para traer la última versión.</p>';
+      return;
+    }
     function render() {
-      var todas = C.seccionesEfectivas(tenant);
-      var porId = {};
-      todas.forEach(function (s) { porId[s.id] = s; });
-      var idsOrdenados = C.ordenarSecciones(todas.map(function (s) { return s.id; }), tenant);
-      box.innerHTML = idsOrdenados.map(function (id, i) {
-        var s = porId[id];
-        if (!s) return "";
-        return '<div class="flex gap-2 items-center" style="padding:6px 0;border-bottom:1px solid var(--border)">' +
-          '<div class="flex gap-1">' +
-          '<button type="button" class="btn btn-ghost btn-sm" data-mover-seccion="' + id + '" data-dir="-1" ' + (i === 0 ? "disabled" : "") + ' title="Subir">▲</button>' +
-          '<button type="button" class="btn btn-ghost btn-sm" data-mover-seccion="' + id + '" data-dir="1" ' + (i === idsOrdenados.length - 1 ? "disabled" : "") + ' title="Bajar">▼</button>' +
-          "</div><span>" + U.esc(s.nombre) + "</span></div>";
-      }).join("");
-      box.querySelectorAll("[data-mover-seccion]").forEach(function (b) {
-        b.addEventListener("click", function () {
-          var nuevoOrden = C.moverSeccionOrden(tenant, b.dataset.moverSeccion, parseInt(b.dataset.dir, 10));
-          tenant.ordenSecciones = nuevoOrden;
-          S.updateTenant(tenant.id, { ordenSecciones: nuevoOrden });
-          render();
+      try {
+        var todas = C.seccionesEfectivas(tenant);
+        var porId = {};
+        todas.forEach(function (s) { porId[s.id] = s; });
+        var idsOrdenados = C.ordenarSecciones(todas.map(function (s) { return s.id; }), tenant);
+        box.innerHTML = idsOrdenados.map(function (id, i) {
+          var s = porId[id];
+          if (!s) return "";
+          return '<div class="flex gap-2 items-center" style="padding:6px 0;border-bottom:1px solid var(--border)">' +
+            '<div class="flex gap-1">' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-mover-seccion="' + id + '" data-dir="-1" ' + (i === 0 ? "disabled" : "") + ' title="Subir">▲</button>' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-mover-seccion="' + id + '" data-dir="1" ' + (i === idsOrdenados.length - 1 ? "disabled" : "") + ' title="Bajar">▼</button>' +
+            "</div><span>" + U.esc(s.nombre) + "</span></div>";
+        }).join("");
+        box.querySelectorAll("[data-mover-seccion]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var nuevoOrden = C.moverSeccionOrden(tenant, b.dataset.moverSeccion, parseInt(b.dataset.dir, 10));
+            tenant.ordenSecciones = nuevoOrden;
+            S.updateTenant(tenant.id, { ordenSecciones: nuevoOrden });
+            render();
+          });
         });
-      });
+      } catch (err) {
+        console.error("BIOsoft: no se pudo armar la lista de Orden de Secciones ->", err);
+        box.innerHTML = '<p class="text-muted">No se pudo cargar esta lista — hace falta refrescar la página (Ctrl+Shift+R / Cmd+Shift+R) para traer la última versión.</p>';
+      }
     }
     render();
   }
