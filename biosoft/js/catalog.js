@@ -1127,21 +1127,28 @@
   // Devuelve un tenant "efectivo" para dibujar el menú de la app o un
   // informe de ESTA sede en particular: si el laboratorio le activó su
   // propio diseño (sede.branding.activo), se superponen sus colores y
-  // tipografía sobre una copia del tenant general — el logo y todo lo
-  // demás (nombre, NIT, dirección, etc.) siguen siendo los del
-  // laboratorio, solo cambia la parte visual que la sede personalizó.
-  // Sin diseño propio (el caso de siempre, sin ninguna sede configurada
-  // así) devuelve el MISMO tenant sin tocarlo, para no gastar una copia de
-  // más en el caso común.
+  // tipografía sobre una copia del tenant general — el resto (nombre,
+  // NIT, dirección, etc.) sigue siendo el del laboratorio, solo cambia la
+  // parte visual que la sede personalizó. El logo propio de la sede
+  // (sede.branding.logoDataUrl) es INDEPENDIENTE de ese interruptor de
+  // colores — un laboratorio puede querer un logo distinto por sede sin
+  // tocar los colores de ninguna, así que se aplica siempre que esté
+  // cargado, con o sin el diseño de colores activado. Sin diseño propio
+  // ni logo propio en esta sede (el caso de siempre, sin ninguna sede
+  // configurada así) devuelve el MISMO tenant sin tocarlo, para no gastar
+  // una copia de más en el caso común.
   function tenantEfectivoParaSede(tenant, sedeId) {
     if (!tenant || !sedeId) return tenant;
     var s = sedePorId(tenant, sedeId);
     var overrides = {};
     var hayOverrides = false;
-    if (s && s.branding && s.branding.activo) {
-      var b = s.branding;
-      var campos = ["colorPrimario", "colorSecundario", "colorBandaSeccion", "colorTextoMenu", "colorTitulos", "colorSubtitulos", "logoDataUrl", "fuenteReporte", "tamanoFuenteReporte"];
-      campos.forEach(function (c) { if (b[c] != null && b[c] !== "") { overrides[c] = b[c]; hayOverrides = true; } });
+    if (s && s.branding) {
+      if (s.branding.logoDataUrl) { overrides.logoDataUrl = s.branding.logoDataUrl; hayOverrides = true; }
+      if (s.branding.activo) {
+        var b = s.branding;
+        var campos = ["colorPrimario", "colorSecundario", "colorBandaSeccion", "colorTextoMenu", "colorTitulos", "colorSubtitulos", "fuenteReporte", "tamanoFuenteReporte"];
+        campos.forEach(function (c) { if (b[c] != null && b[c] !== "") { overrides[c] = b[c]; hayOverrides = true; } });
+      }
     }
     // El Logo Secundario (ver Configuración → Marca e Identidad Visual)
     // puede quedar limitado a UNA sola sede en particular

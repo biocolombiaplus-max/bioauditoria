@@ -1879,7 +1879,7 @@
         (sedes.length
           ? '<div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Ciudad</th><th>Dirección</th><th>Teléfono</th><th>Tomas de muestra</th><th>Estado</th><th></th></tr></thead><tbody>' +
             sedes.map(function (s) {
-              return "<tr><td><span style='display:inline-block;width:10px;height:10px;border-radius:50%;background:" + C.sedeColor(tenant, s.id) + ";margin-right:6px' title='Color de esta sede'></span>" + U.esc(s.nombre) + (s.branding && s.branding.activo ? ' <span class="text-muted" style="font-size:11px">🎨 diseño propio</span>' : "") + "</td><td>" + U.esc(s.ciudad || "—") + "</td><td>" + U.esc(s.direccion || "—") + "</td><td>" + U.esc(s.telefono || "—") + "</td>" +
+              return "<tr><td><span style='display:inline-block;width:10px;height:10px;border-radius:50%;background:" + C.sedeColor(tenant, s.id) + ";margin-right:6px' title='Color de esta sede'></span>" + U.esc(s.nombre) + (s.branding && s.branding.activo ? ' <span class="text-muted" style="font-size:11px">🎨 diseño propio</span>' : "") + (s.branding && s.branding.logoDataUrl ? ' <span class="text-muted" style="font-size:11px">🖼️ logo propio</span>' : "") + "</td><td>" + U.esc(s.ciudad || "—") + "</td><td>" + U.esc(s.direccion || "—") + "</td><td>" + U.esc(s.telefono || "—") + "</td>" +
                 "<td>" + C.tomasMuestraEfectivas(tenant, s.id).length + "</td>" +
                 "<td>" + (s.activa ? '<span class="badge badge-validado">Activa</span>' : '<span class="badge badge-suspendido">Inactiva</span>') + "</td>" +
                 '<td><div class="flex gap-1 wrap"><button type="button" class="btn btn-ghost btn-sm" data-editar-sede="' + s.id + '">' + U.icon("edit") + "</button>" +
@@ -1973,10 +1973,14 @@
     var b = (sede && sede.branding) || {};
     var colorPrimarioDef = b.colorPrimario || tenant.colorPrimario || "#f97316";
     var colorSecundarioDef = b.colorSecundario || tenant.colorSecundario || "#2e1065";
-    // Logo propio de esta sede (opcional, dentro del mismo "Diseño propio"):
-    // si no se sube ninguno, la sede sigue usando el logo general del
-    // laboratorio (ver tenantEfectivoParaSede en catalog.js) — útil para una
-    // cadena donde cada sede opera con su propia marca/nombre comercial.
+    // Logo propio de esta sede: INDEPENDIENTE del interruptor de "Diseño
+    // propio" (colores/tipografía) de más abajo — pedido real: un
+    // laboratorio puede querer un logo distinto por sede (ej. cada sede
+    // opera con su propio nombre comercial) sin querer tocar los colores
+    // ni la tipografía de ninguna. Si no se sube ninguno, la sede sigue
+    // usando el logo general del laboratorio (ver tenantEfectivoParaSede
+    // en catalog.js, que aplica el logo de la sede aunque su "diseño
+    // propio" de colores esté apagado).
     var sedeLogoTemp = b.logoDataUrl || "";
     function sedeLogoPreviewMarkup() {
       if (!sedeLogoTemp) return '<span class="text-muted" style="font-size:12px">Sin logo propio — usa el logo general del laboratorio</span>';
@@ -1992,6 +1996,9 @@
       F.inp("telefono", "Teléfono", sede ? sede.telefono : "") +
       "</div>" +
       (editando ? '<label class="checkbox-row"><input type="checkbox" id="f_activa" ' + (sede.activa !== false ? "checked" : "") + '/> Sede activa (aparece para elegir en órdenes nuevas)</label>' : "") +
+      '<div class="field" style="margin-top:12px"><label>🖼️ Logo propio de esta sede (opcional)</label><input type="file" id="f_sede_logo" accept="image/*"/>' +
+      '<div id="sede-logo-preview" style="margin-top:6px">' + sedeLogoPreviewMarkup() + "</div></div>" +
+      '<p class="text-muted" style="margin:4px 0 14px;font-size:12px">Independiente de los colores de abajo — si solo quieres que cada sede se vea con su propio logo, sin tocar nada más, súbelo aquí y deja el diseño de colores apagado.</p>' +
       '<div class="checkbox-row" style="margin-top:10px"><input type="checkbox" id="f_sede_diseno_activo" ' + (b.activo ? "checked" : "") + '/><label style="margin:0" for="f_sede_diseno_activo">🎨 Usar un diseño propio para esta sede (colores y tipografía)</label></div>' +
       '<p class="text-muted" style="margin:4px 0 10px;font-size:12px">Sin esto activado, la sede usa el mismo diseño general del laboratorio (Configuración → Marca e Identidad Visual). Con esto activado, cambia el color del menú y de los informes de quien esté trabajando en ESTA sede — también sirve para distinguirla de un vistazo en los listados de pacientes/órdenes.</p>' +
       '<div id="sede-diseno-box" class="' + (b.activo ? "" : "hidden") + '">' +
@@ -2014,8 +2021,6 @@
       '<button type="button" class="btn btn-ghost btn-sm" id="btn-sede-subtitulos-auto">Automático</button>' +
       "</div></div>" +
       '<div class="field"><label>Color de las Barras de Sección (informes)</label><input type="color" id="f_sede_colorBandaSeccion" value="' + (b.colorBandaSeccion || colorPrimarioDef) + '"/></div>' +
-      '<div class="field"><label>Logo propio de esta sede (opcional)</label><input type="file" id="f_sede_logo" accept="image/*"/>' +
-      '<div id="sede-logo-preview" style="margin-top:6px">' + sedeLogoPreviewMarkup() + "</div></div>" +
       '<div class="field"><label>Tipografía del Reporte</label><select id="f_sede_fuenteReporte">' +
       '<option value="helvetica"' + (!b.fuenteReporte || b.fuenteReporte === "helvetica" ? " selected" : "") + '>Helvetica (moderna, sin serifa)</option>' +
       '<option value="times"' + (b.fuenteReporte === "times" ? " selected" : "") + '>Times (clásica, con serifa)</option>' +
