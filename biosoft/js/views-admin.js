@@ -1245,7 +1245,7 @@
     wrap.querySelectorAll("[data-calculado]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var p = efectivo.parametros.filter(function (pp) { return pp.codigo === btn.dataset.calculado; })[0];
-        abrirCalculadoParametro(tenant, examId, p, reabrir);
+        abrirCalculadoParametro(tenant, examId, p, reabrir, efectivo.parametros);
       });
     });
 
@@ -1554,19 +1554,39 @@
   // donde de verdad se evalúa la fórmula con C.evaluarFormula()). Aquí
   // solo se activa/desactiva y se guarda el texto de la fórmula.
   // -------------------------------------------------------------------
-  function abrirCalculadoParametro(tenant, examId, param, onDone) {
+  function abrirCalculadoParametro(tenant, examId, param, onDone, otrosParametros) {
     var session = BIO_AUTH.getSession();
+    // Chips con el código EXACTO de cada parámetro de este mismo examen
+    // (excepto el que se está editando), para hacer clic y copiarlo sin
+    // errores de digitación en la fórmula — la confusión más común aquí es
+    // escribir un código parecido pero no exacto (ej. "CONTROL" cuando el
+    // código real es "CONTROL_TP" porque el campo se llamó "Control TP").
+    var codigosHtml = (otrosParametros || []).filter(function (p) { return p.codigo !== param.codigo && p.tipo === "numerico"; }).map(function (p) {
+      return '<button type="button" class="btn btn-ghost btn-sm" data-insertar-codigo="' + U.esc(p.codigo) + '" title="' + U.esc(p.nombre) + '" style="font-family:monospace;padding:2px 8px">' + U.esc(p.codigo) + "</button>";
+    }).join("");
     var wrap = U.openModal(
       '<h3 class="modal-title">🧮 Valor Calculado — ' + U.esc(param.nombre) + '</h3>' +
       '<p class="text-muted" style="margin-top:0">En vez de digitarlo a mano, este valor se calcula solo a partir de otros parámetros ya capturados en la misma orden — usa el código de cada parámetro como si fuera una variable. Ej. para el LDL por la fórmula de Friedewald: <code>COLT - HDL - (TGD/5)</code>; para el I.N.R. a partir de la Razón de Protrombina y el ISI del reactivo: <code>RAZON^ISI</code>.</p>' +
       '<div class="checkbox-row"><input type="checkbox" id="f_calc_activo" ' + (param.calculado ? "checked" : "") + '/><label style="margin:0" for="f_calc_activo">Este parámetro se calcula automáticamente</label></div>' +
       '<div class="field" style="margin-top:10px"><label>Fórmula</label><input id="f_calc_formula" value="' + U.esc(param.formula || "") + '" placeholder="Ej: COLT - HDL - (TGD/5)  ·  o  RAZON^ISI"/></div>' +
+      (codigosHtml ? '<div class="field" style="margin-top:8px"><label style="font-size:12px">Códigos de este examen (clic para insertarlo tal cual, sin errores de digitación)</label><div class="flex gap-1 wrap">' + codigosHtml + "</div></div>" : "") +
       '<p class="text-muted" style="margin:4px 0 0;font-size:12px">Operaciones permitidas: + − × ÷ · ^ (exponente/potencia) y paréntesis. Usa los códigos de los parámetros (los ves en la tabla de valores de referencia de cada examen) como si fueran letras — puede referenciar parámetros de OTROS exámenes de la misma orden, no solo de este, e incluso otro parámetro que a su vez también sea un Valor Calculado (ej. el I.N.R. puede usar la RAZON, si la Razón ya está calculada con su propia fórmula a partir del Tiempo de Protrombina y su Control).</p>' +
       '<div class="flex gap-2 justify-between" style="margin-top:16px">' +
       '<button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button>' +
       '<button type="button" class="btn btn-primary" id="btn-guardar-calculado">' + U.icon("check") + " Guardar</button>" +
       "</div>"
     );
+    wrap.querySelectorAll("[data-insertar-codigo]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var inp = wrap.querySelector("#f_calc_formula");
+        var ini = inp.selectionStart != null ? inp.selectionStart : inp.value.length;
+        var fin = inp.selectionEnd != null ? inp.selectionEnd : inp.value.length;
+        inp.value = inp.value.slice(0, ini) + b.dataset.insertarCodigo + inp.value.slice(fin);
+        inp.focus();
+        var nuevaPos = ini + b.dataset.insertarCodigo.length;
+        inp.setSelectionRange(nuevaPos, nuevaPos);
+      });
+    });
     wrap.querySelector("#btn-guardar-calculado").addEventListener("click", function () {
       var activo = wrap.querySelector("#f_calc_activo").checked;
       var formulaTexto = wrap.querySelector("#f_calc_formula").value.trim();
