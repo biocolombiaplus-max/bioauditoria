@@ -506,6 +506,7 @@
     // LISTA DE PRECIOS
     // ---------------------------------------------------------------------
     var precioSearchTerm = "";
+    var precioSeccionFiltro = "todas";
     var preciosEditados = {};
 
     var MONEDAS_COMUNES = ["COP", "Bs", "VES", "USD", "EUR"];
@@ -606,7 +607,7 @@
     function buildPreciosHtml() {
       var moneda = tenant.monedaAdicional || {};
       var monedaBaseActual = C.monedaBaseLabel(tenant);
-      return '<p class="text-muted" style="margin-top:14px">Define el precio de cada examen. También puedes descargar una plantilla en Excel, editarla y volver a subirla si son muchos.</p>' +
+      return '<p class="text-muted" style="margin-top:14px">Define el precio de cada examen — edita los que necesites y haz clic en "Guardar Cambios" al final para aplicarlos todos de una vez (no se guarda solo con salir del campo). También puedes descargar una plantilla en Excel, editarla y volver a subirla si son muchos.</p>' +
         selectorSedeListaPreciosHtml() +
         '<div class="flex gap-2 wrap" style="margin-bottom:12px">' +
         '<button class="btn btn-outline btn-sm" id="btn-descargar-plantilla">' + U.icon("download") + " Descargar Plantilla Excel</button>" +
@@ -646,7 +647,12 @@
         '<button type="button" class="btn btn-outline btn-sm" id="btn-agregar-moneda-caja" style="margin-top:4px">' + U.icon("plus") + " Agregar otra moneda</button>" +
         '<button type="button" class="btn btn-primary btn-sm" id="btn-guardar-monedas-caja" style="margin-top:8px;margin-left:8px">' + U.icon("check") + " Guardar Monedas de la Súper Caja</button>" +
         "</fieldset>" +
-        '<div class="field" style="margin-bottom:12px"><input id="precio-search" placeholder="Buscar examen por nombre o código CUPS…"/></div>' +
+        '<div class="flex gap-2 wrap" style="margin-bottom:12px">' +
+        '<input id="precio-search" placeholder="Buscar examen por nombre o código CUPS…" style="flex:1;min-width:220px"/>' +
+        '<select id="precio-seccion"><option value="todas">Todas las secciones</option>' +
+        (customExams.length ? C.seccionesEfectivas(tenant).concat([SECCION_REF_EXT]) : C.seccionesEfectivas(tenant)).map(function (s) { return '<option value="' + s.id + '" ' + (s.id === precioSeccionFiltro ? "selected" : "") + ">" + U.esc(s.nombre) + "</option>"; }).join("") +
+        "</select>" +
+        "</div>" +
         '<div class="table-wrap" style="max-height:480px;overflow-y:auto"><table><thead><tr><th>Examen</th><th>Sección</th><th>CUPS</th><th style="min-width:150px">Precio (' + U.esc(monedaBaseActual) + ')</th>' +
         (sedeListaPreciosId ? "<th>Origen</th>" : "") + "</tr></thead><tbody id=\"precios-tbody\"></tbody></table></div>" +
         '<button class="btn btn-primary" id="btn-guardar-precios" style="margin-top:14px">' + U.icon("check") + " Guardar Cambios</button>";
@@ -655,9 +661,9 @@
     function renderPreciosTabla() {
       var term = U.normalizar(precioSearchTerm.trim());
       var todos = poolExamenes();
-      var pool = term
-        ? todos.filter(function (e) { return U.normalizar(e.nombre).indexOf(term) !== -1 || e.cups.indexOf(term) !== -1; })
-        : todos;
+      var pool = todos
+        .filter(function (e) { return precioSeccionFiltro === "todas" || e.seccion === precioSeccionFiltro; })
+        .filter(function (e) { return !term || U.normalizar(e.nombre).indexOf(term) !== -1 || e.cups.indexOf(term) !== -1; });
       var colspanVacio = sedeListaPreciosId ? 5 : 4;
       document.getElementById("precios-tbody").innerHTML = pool.map(function (e) {
         var valor = preciosEditados.hasOwnProperty(e.id) ? preciosEditados[e.id] : precioDe(e.id);
@@ -674,31 +680,20 @@
           "<td><input type='text' inputmode='decimal' data-precio-exam='" + e.id + "' value='" + (valor || "") + "' placeholder='0'/>" +
           '<span data-precio-equiv="' + e.id + '" class="text-muted" style="display:block;font-size:11px;margin-top:2px">' + equivalenteMonedaTexto(valor) + "</span></td>" + celdaOrigenSede + "</tr>";
       }).join("") || '<tr><td colspan="' + colspanVacio + '" class="text-muted">Sin resultados.</td></tr>';
+      // Solo actualiza preciosEditados[] y el equivalente en pantalla —
+      // NUNCA guarda ni vuelve a pintar la tabla en cada campo (antes sí lo
+      // hacía al salir del campo, lo que reconstruía TODA la tabla de
+      // golpe: con una lista larga, el cursor/foco se perdía a media
+      // digitación y daba la sensación de que "se cerraba la ventana",
+      // volviendo muy lento cargar muchos precios seguidos). Ahora se
+      // pueden editar todos los que hagan falta y guardarlos juntos de una
+      // sola vez con el botón "Guardar Cambios" de más abajo.
       document.querySelectorAll("[data-precio-exam]").forEach(function (inp) {
         inp.addEventListener("input", function () {
           var precio = U.parseMonto(inp.value);
           preciosEditados[inp.dataset.precioExam] = precio;
           var equiv = document.querySelector('[data-precio-equiv="' + inp.dataset.precioExam + '"]');
           if (equiv) equiv.textContent = equivalenteMonedaTexto(precio);
-        });
-        // Guarda de inmediato al salir del campo (clic afuera o Enter), para
-        // que un solo precio quede aplicado al instante sin tener que buscar
-        // el botón "Guardar Cambios" al final de una lista larga. Si se está
-        // viendo una sede puntual, el precio se guarda COMO override de esa
-        // sede (nunca pisa el general de todas las demás sedes).
-        inp.addEventListener("change", function () {
-          var examId = inp.dataset.precioExam;
-          var precio = U.parseMonto(inp.value);
-          S.cotizador.setPrecio(tenantId, examId, precio, "manual", sedeListaPreciosId);
-          delete preciosEditados[examId];
-          precios[examId] = precio;
-          if (sedeListaPreciosId) preciosPropiosDeSede[examId] = true;
-          // Si este precio venía "📊 Excel" y ahora se edita a mano, queda
-          // registrado como manual — la insignia se quita en la próxima
-          // repintada para reflejar quién lo mantiene de verdad.
-          preciosOrigen[examId] = "manual";
-          U.toast(sedeListaPreciosId ? "Precio de esta sede guardado." : "Precio guardado.", "success");
-          renderPreciosTabla();
         });
       });
       document.querySelectorAll("[data-quitar-precio-sede]").forEach(function (b) {
@@ -779,6 +774,7 @@
       renderPreciosTabla();
       wireMonedasCaja();
       document.getElementById("precio-search").addEventListener("input", function (e) { precioSearchTerm = e.target.value; renderPreciosTabla(); });
+      document.getElementById("precio-seccion").addEventListener("change", function (e) { precioSeccionFiltro = e.target.value; renderPreciosTabla(); });
       var selSedePrecios = document.getElementById("sel-sede-precios");
       if (selSedePrecios) {
         selSedePrecios.addEventListener("change", function () {
