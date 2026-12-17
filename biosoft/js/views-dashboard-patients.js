@@ -706,6 +706,12 @@
         inp("acudienteDireccion", "Dirección (si es distinta a la del paciente)", patient.acudiente && patient.acudiente.direccion) +
         "</div></fieldset>" +
         '<fieldset><legend id="pac-nombres-legend">Nombres</legend>' +
+        // Para una mascota, un solo renglón con su nombre basta — los 4
+        // campos de nombre/apellidos de un paciente humano no tienen
+        // sentido para un animal (bug real reportado: se veían igual,
+        // pidiendo "Primer Apellido" a una mascota).
+        '<div id="pac-nombre-animal-row" class="form-grid" style="display:none">' + inp("nombreMascota", "Nombre de la Mascota", patient.tipoPaciente === "animal" ? patient.primerNombre : "") + "</div>" +
+        '<div id="pac-nombre-humano-row">' +
         (ingresoNombreCompleto
           ? '<div class="form-grid">' + inp("nombreCompleto", "Nombre Completo", U.nombreCompleto(patient), true) + "</div>" +
             '<p id="pac-nombre-preview" class="text-muted" style="margin:0 0 4px;font-size:12.5px"></p>'
@@ -713,6 +719,7 @@
             inp("primerNombre", "Primer Nombre", patient.primerNombre, true) + inp("segundoNombre", "Segundo Nombre", patient.segundoNombre) +
             inp("primerApellido", "Primer Apellido", patient.primerApellido, true) + inp("segundoApellido", "Segundo Apellido", patient.segundoApellido) +
             "</div>") +
+        "</div>" +
         "</fieldset>" +
         '<fieldset><legend>Contacto</legend><div class="form-grid">' +
           inp("direccion", "Dirección de Residencia", patient.direccion) +
@@ -770,12 +777,13 @@
       lblTipoDoc.textContent = animal ? "Tipo de Documento del Dueño" : "Tipo de Documento";
       lblNumDoc.textContent = animal ? "Número de Documento del Dueño" : "Número de Documento";
       wrap.querySelector("#pac-nombres-legend").textContent = animal ? "Nombre de la Mascota" : "Nombres";
-      // El Primer Apellido es obligatorio para un paciente humano, pero no
-      // tiene sentido pedírselo a una mascota (y bloquearía el guardado
-      // con el campo vacío y oculto... salvo que este no está oculto, solo
-      // relabelado, así que sí hay que quitarle el "required" a mano).
-      var elApellido = wrap.querySelector("#f_primerApellido");
-      if (elApellido) elApellido.required = !animal;
+      // Una mascota solo necesita un renglón con su nombre — los 4 campos
+      // de nombre/apellidos de un humano (y el "required" de Primer
+      // Nombre/Apellido) no aplican y quedan ocultos por completo.
+      wrap.querySelector("#pac-nombre-animal-row").style.display = animal ? "" : "none";
+      wrap.querySelector("#pac-nombre-humano-row").style.display = animal ? "none" : "";
+      var elNombreMascota = wrap.querySelector("#f_nombreMascota");
+      if (elNombreMascota) elNombreMascota.required = animal;
       var selSexo = wrap.querySelector("#f_sexo");
       var sexoActual = selSexo.value;
       selSexo.innerHTML = animal
@@ -995,10 +1003,12 @@
       // segundoApellido) es siempre el mismo, sin importar cuál de los dos
       // modos de captura eligió el laboratorio (ver dividirNombreCompleto
       // y tenant.ingresoNombrePaciente más arriba).
-      var nombrePartes = ingresoNombreCompleto
-        ? dividirNombreCompleto(g("nombreCompleto"))
-        : { primerNombre: g("primerNombre"), segundoNombre: g("segundoNombre"), primerApellido: g("primerApellido"), segundoApellido: g("segundoApellido") };
       var esAnimal = g("tipoPaciente") === "animal";
+      var nombrePartes = esAnimal
+        ? { primerNombre: g("nombreMascota"), segundoNombre: "", primerApellido: "", segundoApellido: "" }
+        : ingresoNombreCompleto
+          ? dividirNombreCompleto(g("nombreCompleto"))
+          : { primerNombre: g("primerNombre"), segundoNombre: g("segundoNombre"), primerApellido: g("primerApellido"), segundoApellido: g("segundoApellido") };
       var data = {
         tenantId: session.tenantId, pais: g("pais"), tipoDocumento: g("tipoDocumento"), numeroDocumento: g("numeroDocumento"),
         tipoPaciente: esAnimal ? "animal" : "humano",
