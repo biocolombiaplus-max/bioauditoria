@@ -1088,7 +1088,14 @@
     // requiere "await" (recortarEspacioSobrante es async) — .forEach no
     // espera callbacks async, así que las firmas quedarían fuera de orden.
     var huboFirmaPorSeccion = false;
-    var seccionIds = Object.keys(bySeccion);
+    // Respeta el orden de secciones que el laboratorio haya personalizado
+    // (tenant.ordenSecciones, ver Configuración → Diseño del Reporte de
+    // Resultados) — antes salían en el orden en que esta orden en
+    // particular las fue acumulando (Object.keys de un objeto armado
+    // sobre la marcha), que depende de en qué secuencia se agregó cada
+    // examen y por eso dos órdenes con las mismas secciones podían salir
+    // en un orden distinto cada vez.
+    var seccionIds = C.ordenarSecciones(Object.keys(bySeccion), tenant);
     for (var seccionIdx = 0; seccionIdx < seccionIds.length; seccionIdx++) {
       var seccionId = seccionIds[seccionIdx];
       // Los parámetros tipo "panel" (antibiograma/alergia) no encajan en la

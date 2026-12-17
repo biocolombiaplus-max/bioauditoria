@@ -2340,6 +2340,40 @@
     });
   }
 
+  // Orden de las Secciones en el Informe (ver Configuración → Diseño del
+  // Reporte de Resultados → tenant.ordenSecciones, y C.ordenarSecciones/
+  // moverSeccionOrden en catalog.js, usado por pdf.js al armar el informe
+  // de resultados). Se repinta solo (no toda la pantalla de Configuración)
+  // en cada clic, para no perder el scroll en un formulario largo.
+  function wireOrdenSeccionesCard(tenant) {
+    var box = document.getElementById("orden-secciones-box");
+    if (!box) return;
+    function render() {
+      var todas = C.seccionesEfectivas(tenant);
+      var porId = {};
+      todas.forEach(function (s) { porId[s.id] = s; });
+      var idsOrdenados = C.ordenarSecciones(todas.map(function (s) { return s.id; }), tenant);
+      box.innerHTML = idsOrdenados.map(function (id, i) {
+        var s = porId[id];
+        if (!s) return "";
+        return '<div class="flex gap-2 items-center" style="padding:6px 0;border-bottom:1px solid var(--border)">' +
+          '<div class="flex gap-1">' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-mover-seccion="' + id + '" data-dir="-1" ' + (i === 0 ? "disabled" : "") + ' title="Subir">▲</button>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-mover-seccion="' + id + '" data-dir="1" ' + (i === idsOrdenados.length - 1 ? "disabled" : "") + ' title="Bajar">▼</button>' +
+          "</div><span>" + U.esc(s.nombre) + "</span></div>";
+      }).join("");
+      box.querySelectorAll("[data-mover-seccion]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var nuevoOrden = C.moverSeccionOrden(tenant, b.dataset.moverSeccion, parseInt(b.dataset.dir, 10));
+          tenant.ordenSecciones = nuevoOrden;
+          S.updateTenant(tenant.id, { ordenSecciones: nuevoOrden });
+          render();
+        });
+      });
+    }
+    render();
+  }
+
   function abrirAgregarPerfilEtiqueta(tenant, onSaved) {
     var sugeridos = C.TAMANOS_ETIQUETA_SUGERIDOS;
     var wrap = U.openModal(
@@ -2709,6 +2743,10 @@
         '<div class="field"><label>Pie de página personalizado (aparece justo antes de la firma en cada informe)</label><textarea id="f_piePaginaPersonalizado" rows="2" placeholder="Ej: Nuestro laboratorio garantiza la calidad de sus análisis y el cumplimiento del sistema de control de calidad.">' + U.esc(tenant.piePaginaPersonalizado || "") + "</textarea></div>" +
         '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Déjalo vacío si no quieres ningún texto adicional — el pie de página estándar de BIOsoft se sigue mostrando siempre, con o sin este texto.</p>' +
         "</fieldset>" +
+        '<fieldset><legend>Orden de las Secciones en el Informe</legend>' +
+        '<p class="text-muted" style="margin-top:0;font-size:12.5px">Define en qué orden aparecen las secciones (Hematología, Química Sanguínea, etc.) en el informe de resultados — ej. que Hematología siempre salga primero y Química después, sin importar en qué orden se agregaron los exámenes a esa orden en particular. Usa las flechas para acomodarlas a gusto; el cambio se guarda solo, al instante.</p>' +
+        '<div id="orden-secciones-box"></div>' +
+        "</fieldset>" +
         '<fieldset><legend>Control de Calidad</legend>' +
         '<div class="checkbox-row"><input type="checkbox" id="f_qcPermitirFechaAtrasada" ' + (tenant.qcPermitirFechaAtrasada ? "checked" : "") + '/><label style="margin:0" for="f_qcPermitirFechaAtrasada">Permitir registrar un control de calidad con fecha anterior</label></div>' +
         '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Útil cuando se olvida digitar el valor de un día — con esto activado, en Control de Calidad → "Captura de Hoy" aparece la opción de elegir una fecha pasada para registrarlo. Nunca se puede elegir hoy ni una fecha futura (esas siguen el flujo normal). Apagado por defecto.</p>' +
@@ -2725,6 +2763,7 @@
     wireEquiposCard(tenant, function () { window.BIO_VIEWS.config(root); });
     wireSedesCard(tenant, function () { window.BIO_VIEWS.config(root); });
     wirePerfilesEtiquetaCard(tenant, function () { window.BIO_VIEWS.config(root); });
+    wireOrdenSeccionesCard(tenant);
 
     actualizarLabelDocumento(document, "pais", "nit");
     document.getElementById("f_pais").addEventListener("change", function () { actualizarLabelDocumento(document, "pais", "nit"); });

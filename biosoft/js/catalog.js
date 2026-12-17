@@ -2645,6 +2645,45 @@
     });
   }
 
+  /* Igual que ordenarPorExamen, pero para las SECCIONES del informe de
+     resultados (ej. que "Hematología" siempre salga antes que "Química
+     Sanguínea", sin importar en qué orden se agregaron los exámenes a esa
+     orden en particular) — ver tenant.ordenSecciones, configurable desde
+     Configuración → Diseño del Reporte de Resultados → "Orden de las
+     Secciones". Sin personalizar (el caso de la gran mayoría), cae en el
+     orden natural del catálogo (seccionesEfectivas), igual que
+     ordenarPorExamen. Recibe directamente los ids de sección (strings),
+     no objetos, porque así es como ya los maneja pdf.js (Object.keys de
+     los exámenes agrupados por sección). */
+  function ordenarSecciones(seccionIds, tenant) {
+    var orden = (tenant && tenant.ordenSecciones && tenant.ordenSecciones.length)
+      ? tenant.ordenSecciones
+      : seccionesEfectivas(tenant).map(function (s) { return s.id; });
+    return seccionIds.slice().sort(function (a, b) {
+      var ia = orden.indexOf(a), ib = orden.indexOf(b);
+      if (ia === -1 && ib === -1) return 0;
+      if (ia === -1) return 1;
+      if (ib === -1) return -1;
+      return ia - ib;
+    });
+  }
+
+  /* Mueve UNA sección un puesto arriba/abajo (direccion: -1/+1) dentro del
+     orden guardado en tenant.ordenSecciones — si el laboratorio nunca lo
+     personalizó, arranca del orden natural del catálogo, igual que
+     moverExamen() en views-admin.js. Devuelve el nuevo arreglo completo de
+     ids, listo para guardar tal cual en tenant.ordenSecciones. */
+  function moverSeccionOrden(tenant, seccionId, direccion) {
+    var todas = seccionesEfectivas(tenant).map(function (s) { return s.id; });
+    var orden = (tenant.ordenSecciones && tenant.ordenSecciones.length) ? tenant.ordenSecciones.slice() : todas.slice();
+    todas.forEach(function (id) { if (orden.indexOf(id) === -1) orden.push(id); });
+    var pos = orden.indexOf(seccionId);
+    var destino = pos + direccion;
+    if (pos === -1 || destino < 0 || destino >= orden.length) return orden;
+    var tmp = orden[pos]; orden[pos] = orden[destino]; orden[destino] = tmp;
+    return orden;
+  }
+
   /* Evalúa una fórmula aritmética simple (ej. "COLT - HDL - (TGD/5)") para
      un parámetro calculado — +, -, *, /, paréntesis, decimales y códigos
      de otros parámetros como variables. Deliberadamente NO usa eval()/
@@ -2828,7 +2867,7 @@
     mostrarCampo: mostrarCampo,
     agregarCampoPersonalizado: agregarCampoPersonalizado,
     quitarCampoPersonalizado: quitarCampoPersonalizado,
-    ordenarPorExamen: ordenarPorExamen,
+    ordenarPorExamen: ordenarPorExamen, ordenarSecciones: ordenarSecciones, moverSeccionOrden: moverSeccionOrden,
     getBandas: getBandas,
     setBandas: setBandas,
     tieneBandas: tieneBandas,
