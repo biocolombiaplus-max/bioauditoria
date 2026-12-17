@@ -1021,12 +1021,21 @@
         // el paciente no vea esa palabra en su informe, sin tener que
         // ocultar la columna completa para todos los demás parámetros.
         var ocultarInterpHtml = '<label class="checkbox-row" style="margin:2px 0 0;font-size:10.5px;font-weight:400"><input type="checkbox" data-ocultarinterp ' + (p.ocultarInterpretacionEnInforme ? "checked" : "") + '/> No mostrar la interpretación en el informe</label>';
+        // A diferencia de las dos casillas de arriba (que solo ocultan UNA
+        // columna puntual, pero la fila del parámetro sigue saliendo), esta
+        // quita la fila COMPLETA del informe — pensada para un parámetro
+        // puramente auxiliar que solo sirve para un Valor Calculado de otro
+        // parámetro (ej. el Control o el ISI de un Tiempo de Protrombina,
+        // que el paciente no necesita ver, solo sirven para calcular el
+        // I.N.R.) — el valor se sigue capturando y usando en la fórmula con
+        // normalidad, solo deja de imprimirse.
+        var ocultarFilaHtml = '<label class="checkbox-row" style="margin:6px 0 0;font-size:10.5px;font-weight:400;color:var(--text-muted)"><input type="checkbox" data-ocultarfila ' + (p.ocultarFilaEnInforme ? "checked" : "") + '/> No incluir esta fila en el informe (solo sirve para el cálculo)</label>';
         return '<tr data-prow="' + p.codigo + '">' +
           "<td>" + moverHtml + "</td>" +
           "<td>" + nombreHtml + '<div class="flex gap-1" style="align-items:center;margin-top:3px">' +
           '<input type="text" data-punidad value="' + U.esc(p.unidad || "") + '" placeholder="Unidad (ej: mg/dL)" style="width:100px;font-size:11px;padding:2px 5px;border:1px solid var(--border);border-radius:4px;background:var(--surface-2);color:var(--text-muted)"/>' +
           (p.calculado ? ' <span style="font-size:11px" title="' + U.esc(p.formula || "") + '">🧮 Calculado</span>' : "") +
-          "</div></td>" +
+          "</div>" + ocultarFilaHtml + "</td>" +
           '<td><input type="number" step="any" data-min value="' + p.min + '" style="width:90px" title="' + (conRangos ? "Se usa solo si un resultado no cae en ninguno de los rangos de interpretación" : "") + '"/></td>' +
           '<td><input type="number" step="any" data-max value="' + p.max + '" style="width:90px" title="' + (conRangos ? "Se usa solo si un resultado no cae en ninguno de los rangos de interpretación" : "") + '"/></td>' +
           '<td><input data-reftext value="' + U.esc(p.refText) + '" ' + (conRangos ? "disabled title='Se genera automáticamente a partir de los rangos de interpretación'" : "") + "/>" + ocultarRefHtml + ocultarInterpHtml + "</td>" +
@@ -1291,6 +1300,9 @@
         var ocultarInterpEl = row.querySelector("[data-ocultarinterp]");
         var ocultarInterp = !!ocultarInterpEl && ocultarInterpEl.checked;
         var ocultarInterpBase = !!(base && base.ocultarInterpretacionEnInforme);
+        var ocultarFilaEl = row.querySelector("[data-ocultarfila]");
+        var ocultarFila = !!ocultarFilaEl && ocultarFilaEl.checked;
+        var ocultarFilaBase = !!(base && base.ocultarFilaEnInforme);
         // Renombrar el parámetro (ej. que diga "Resultado" en vez de
         // "Glucosa") vive en el mismo override que su rango/valor normal —
         // así un equipo conectado sigue encontrando el resultado por su
@@ -1316,8 +1328,8 @@
           // porque setOverride() reemplaza TODO el override del
           // parámetro de una vez, no solo lo que cambió en esta tabla.
           var calcIgualBase = !p.calculado === !(base && base.calculado) && (p.formula || "") === ((base && base.formula) || "");
-          if (base && min === base.min && max === base.max && refText === base.refText && nombreNuevo === base.nombre && unidadNueva === (base.unidad || "") && calcIgualBase && ocultarRef === ocultarRefBase && ocultarInterp === ocultarInterpBase) { C.clearOverride(tenant, examId, p.codigo); return; }
-          C.setOverride(tenant, examId, p.codigo, { nombre: nombreNuevo, unidad: unidadNueva, min: min, max: max, refText: refText || (min + " - " + max + " " + (unidadNueva || "")), calculado: !!p.calculado, formula: p.formula || "", ocultarEnInforme: ocultarRef, ocultarInterpretacionEnInforme: ocultarInterp });
+          if (base && min === base.min && max === base.max && refText === base.refText && nombreNuevo === base.nombre && unidadNueva === (base.unidad || "") && calcIgualBase && ocultarRef === ocultarRefBase && ocultarInterp === ocultarInterpBase && ocultarFila === ocultarFilaBase) { C.clearOverride(tenant, examId, p.codigo); return; }
+          C.setOverride(tenant, examId, p.codigo, { nombre: nombreNuevo, unidad: unidadNueva, min: min, max: max, refText: refText || (min + " - " + max + " " + (unidadNueva || "")), calculado: !!p.calculado, formula: p.formula || "", ocultarEnInforme: ocultarRef, ocultarInterpretacionEnInforme: ocultarInterp, ocultarFilaEnInforme: ocultarFila });
           cambios++;
         } else if (p.tipo === "cualitativo") {
           var normalSel = row.querySelector("[data-normal]");

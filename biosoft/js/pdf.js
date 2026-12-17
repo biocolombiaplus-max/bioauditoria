@@ -1087,6 +1087,17 @@
         var metodoTexto = C.examenEfectivo(ex.examId, tenant).metodo || "";
         var filas = [];
         exCat.parametros.forEach(function (p) {
+          // Un parámetro puramente AUXILIAR (ej. el Control o el ISI de un
+          // Tiempo de Protrombina, que solo sirven para calcular el I.N.R.
+          // y no son en sí mismos un resultado clínico para el paciente)
+          // puede marcarse para no aparecer en el informe EN ABSOLUTO —
+          // ni su nombre ni su valor — a diferencia de "No mostrar en el
+          // informe"/"No mostrar la interpretación", que solo ocultan esas
+          // dos columnas puntuales pero siguen mostrando la fila. El valor
+          // capturado sigue existiendo y sigue usándose con normalidad en
+          // cualquier Valor Calculado que lo necesite (ver recalcularCalculados
+          // en views-results.js) — solo desaparece del PDF.
+          if (p.ocultarFilaEnInforme) return;
           if (p.tipo === "panel") {
             var entry = ex.valores.filter(function (v) { return v.codigo === p.codigo; })[0];
             var items = C.parsePanelValor(entry ? entry.valor : "");
