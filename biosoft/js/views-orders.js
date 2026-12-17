@@ -914,9 +914,23 @@
       var rowsHtml = pool.map(function (e) {
         var checked = selectedExams.indexOf(e.id) !== -1;
         var tubo = C.tuboInfo(e.tubo);
+        // El precio de cada examen, visible de una vez al elegirlo — igual
+        // que ya se veía en "📦 Paquetes" más arriba — para que quien arma
+        // la orden (a veces un auxiliar sin acceso al Cotizador) sepa
+        // cuánto cobrar sin tener que salir de esta pantalla. Respeta el
+        // mismo interruptor "Mostrar precio en la orden" que ya existe, y
+        // el descuento/tarifa especial del convenio elegido, si hay uno.
+        var precioRegularExamen = preciosPorId[e.id] || 0;
+        var precioExamen = precioConConvenio(e.id);
+        var tieneDescuentoExamen = convenioIdSel && precioExamen !== precioRegularExamen;
         return '<label class="exam-row"><input type="checkbox" data-exam="' + e.id + '" ' + (checked ? "checked" : "") + '/>' +
           '<div class="grow"><div>' + U.esc(e.nombre) + (term ? ' <span class="text-muted" style="font-size:11px">— ' + C.seccionNombre(e.seccion, tenant) + "</span>" : "") + "</div>" +
-          '<div class="meta"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + tubo.color + ';margin-right:5px;vertical-align:middle"></span>CUPS ' + e.cups + " · Nivel " + e.nivel + " · " + U.esc(tubo.nombre) + "</div></div></label>";
+          '<div class="meta"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + tubo.color + ';margin-right:5px;vertical-align:middle"></span>CUPS ' + e.cups + " · Nivel " + e.nivel + " · " + U.esc(tubo.nombre) + "</div></div>" +
+          (tenant.mostrarPrecioOrden ? '<div style="text-align:right;white-space:nowrap;padding-left:10px">' +
+            (tieneDescuentoExamen ? '<div class="text-muted" style="font-size:10.5px;text-decoration:line-through">' + fmtMoneda(precioRegularExamen) + "</div>" : "") +
+            '<div style="font-weight:700;font-size:13px;' + (tieneDescuentoExamen ? "color:var(--brand-primary)" : "") + '">' + (precioExamen ? fmtMoneda(precioExamen) : '<span class="text-muted" style="font-weight:400;font-size:11.5px">Sin precio</span>') + "</div>" +
+            "</div>" : "") +
+          "</label>";
       }).join("") || '<p class="text-muted" style="padding:14px">Sin resultados para tu búsqueda.</p>';
 
       document.getElementById("exam-list").innerHTML =
