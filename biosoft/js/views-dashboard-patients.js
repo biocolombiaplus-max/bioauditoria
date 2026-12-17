@@ -658,7 +658,8 @@
           sel("pais", "País", ["CO", "VE", "EC", "MX"].map(function (p) { return '<option value="' + p + '" ' + (p === patient.pais ? "selected" : "") + ">" + (p === "CO" ? "Colombia" : p === "VE" ? "Venezuela" : p === "EC" ? "Ecuador" : "México") + "</option>"; }).join("")) +
           sel("tipoDocumento", "Tipo de Documento", docOptions(patient.pais, patient.tipoDocumento)) +
           inp("numeroDocumento", "Número de Documento", patient.numeroDocumento, true) +
-          inp("fechaNacimiento", "Fecha de Nacimiento", patient.fechaNacimiento, false, "date") +
+          '<div class="field"><label>Fecha de Nacimiento</label><input id="f_fechaNacimiento" type="date" value="' + U.esc(patient.fechaNacimiento || "") + '"/>' +
+          '<span id="pac-edad-calculada" class="text-muted" style="font-size:11.5px;display:block;margin-top:3px">' + (patient.fechaNacimiento ? U.calcEdad(patient.fechaNacimiento) : "") + "</span></div>" +
           inp("edadAnios", "Edad Aproximada en Años (si no conoce la fecha de nacimiento)", patient.edadAnios, false, "number") +
           sel("sexo", "Sexo Biológico", ["Femenino", "Masculino", "Indeterminado"].map(function (s) { return '<option ' + (s === patient.sexo ? "selected" : "") + ">" + s + "</option>"; }).join("")) +
         "</div>" +
@@ -815,6 +816,15 @@
     wrap.querySelector("#f_fechaNacimiento").addEventListener("input", actualizarVisibilidadAcudiente);
     wrap.querySelector("#f_edadAnios").addEventListener("input", actualizarVisibilidadAcudiente);
     actualizarVisibilidadAcudiente();
+
+    // La edad se calcula automáticamente a partir de la fecha de nacimiento
+    // en cuanto se digita o cambia — así el usuario no tiene que calcularla
+    // ni llenar el campo de "edad aproximada" si ya tiene la fecha.
+    function actualizarEdadCalculada() {
+      var fecha = wrap.querySelector("#f_fechaNacimiento").value;
+      wrap.querySelector("#pac-edad-calculada").textContent = fecha ? U.calcEdad(fecha) : "";
+    }
+    wrap.querySelector("#f_fechaNacimiento").addEventListener("input", actualizarEdadCalculada);
 
     // Si el paciente ya asistió antes, no hace falta volver a digitar todo:
     // al escribir un número de documento que ya existe en este laboratorio,
