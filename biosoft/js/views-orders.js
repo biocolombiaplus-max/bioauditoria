@@ -2112,6 +2112,53 @@
     return wrap;
   }
 
+  // Orden de Laboratorio en PDF (ver pdf-orden.js): los datos de la orden
+  // y los exámenes SOLICITADOS (no los resultados) — para imprimirla,
+  // descargarla o enviarla por WhatsApp, ej. como soporte de lo que se va
+  // a procesar o para que el paciente/médico remitente la reciba de una
+  // vez al crear la orden.
+  function imprimirOrdenLaboratorio(order, pac, tenant) {
+    var bytes = BIO_PDF_ORDEN.buildOrdenLaboratorioPDF(order, pac, tenant);
+    var blobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    var iframe = document.createElement("iframe");
+    // 1x1px (no 0x0): algunos navegadores no renderizan el visor de PDF
+    // dentro de un iframe de área cero, y entonces print() no hace nada
+    // (mismo bug real ya resuelto en imprimirStickersRapido).
+    iframe.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
+    iframe.src = blobUrl;
+    var yaImprimio = false;
+    function lanzarImpresion() {
+      if (yaImprimio) return;
+      yaImprimio = true;
+      try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) { window.open(blobUrl, "_blank"); }
+    }
+    iframe.onload = function () { setTimeout(lanzarImpresion, 150); };
+    document.body.appendChild(iframe);
+    setTimeout(lanzarImpresion, 1200);
+    setTimeout(function () { iframe.remove(); URL.revokeObjectURL(blobUrl); }, 60000);
+  }
+  function descargarOrdenLaboratorio(order, pac, tenant) {
+    var bytes = BIO_PDF_ORDEN.buildOrdenLaboratorioPDF(order, pac, tenant);
+    U.downloadBytes(bytes, "Orden_" + order.numeroOrden + ".pdf");
+  }
+  function abrirEnviarOrdenWhatsapp(order, pac, tenant) {
+    var bytes = BIO_PDF_ORDEN.buildOrdenLaboratorioPDF(order, pac, tenant);
+    U.downloadBytes(bytes, "Orden_" + order.numeroOrden + ".pdf");
+    var mensaje = "Hola " + (pac ? U.nombreCompleto(pac).split(" ")[0] : "") + " 👋 Adjuntamos tu Orden de Laboratorio N° " + order.numeroOrden + " de " + tenant.nombre + ".";
+    var numero = pac && pac.celular ? pac.celular.replace(/\D/g, "") : "";
+    var wrap = U.openModal(
+      '<h3 class="modal-title">📲 Enviar Orden por WhatsApp</h3>' +
+      '<p class="text-muted" style="margin-top:0">El PDF ya se descargó — adjúntalo manualmente en la conversación que se va a abrir (WhatsApp no deja adjuntar archivos desde un enlace).</p>' +
+      (numero
+        ? '<a class="btn btn-whatsapp btn-block" target="_blank" rel="noopener" href="https://wa.me/' + numero + '?text=' + encodeURIComponent(mensaje) + '">' + U.icon("send") + " Abrir WhatsApp de " + U.esc(U.nombreCompleto(pac)) + "</a>"
+        : '<p class="text-muted">Este paciente no tiene celular registrado — puedes compartir el PDF ya descargado por cualquier otro medio.</p>') +
+      (U.soportaCompartirArchivos() ? '<div style="margin-top:10px">' + U.botonCompartirPDFHtml("orden-compartir", "btn-outline btn-block") + "</div>" : "") +
+      '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cerrar</button><span></span></div>'
+    );
+    var btnCompartir = wrap.querySelector("#orden-compartir");
+    if (btnCompartir) btnCompartir.addEventListener("click", function () { U.compartirPDF(bytes, "Orden_" + order.numeroOrden + ".pdf", mensaje); });
+  }
+
   function abrirMasAccionesOrden(order, pac, tenant, saldoOrden, remisiones, onDone) {
     var session = BIO_AUTH.getSession();
     var grupos = [
@@ -2119,7 +2166,12 @@
         { label: "Imprimir Stickers", icon: "printer", onClick: function () { window.BIO_PDF.imprimirStickersRapido(order, pac, tenant); } },
         { label: "Vista previa de stickers", icon: "printer", onClick: function () { window.BIO_PDF.previewStickers(order, pac, tenant); } },
         { label: "Ver / Descargar PDF", icon: "file", onClick: function () { window.BIO_PDF.previewOrModal(order, pac, tenant); } }
-      ].concat(puedeGestionarRemision(session) ? [{ label: "Hoja de Remisión", icon: "send", onClick: function () { abrirGenerarRemision(order, pac, tenant, onDone); } }] : []) }
+      ].concat(puedeGestionarRemision(session) ? [{ label: "Hoja de Remisión", icon: "send", onClick: function () { abrirGenerarRemision(order, pac, tenant, onDone); } }] : []) },
+      { titulo: "Orden de Laboratorio", acciones: [
+        { label: "Imprimir Orden", icon: "printer", onClick: function () { imprimirOrdenLaboratorio(order, pac, tenant); } },
+        { label: "Descargar Orden (PDF)", icon: "download", onClick: function () { descargarOrdenLaboratorio(order, pac, tenant); } },
+        { label: "Enviar Orden por WhatsApp", icon: "send", onClick: function () { abrirEnviarOrdenWhatsapp(order, pac, tenant); } }
+      ]}
     ];
     if (puedeReciboOrden(tenant)) {
       var accionesPago = [{ label: order.pago ? "Reenviar Recibo de Pago" : "Recibo de Pago", icon: "send", onClick: function () { abrirReciboOrden(order, tenant, onDone); } }];
