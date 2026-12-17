@@ -117,7 +117,24 @@
           U.telefonoInputHtml("telefonoContacto", "Teléfono / WhatsApp", user.telefonoContacto, tenant && tenant.pais) +
           '<div class="form-grid">' +
             F.inp("username", "Usuario (login)", user.username, true) +
-            F.inp("password", "Contraseña", user.password, !isEdit, "text") +
+            // Editar la contraseña de una cuenta REAL (Firebase Auth) desde
+            // aquí nunca funcionaba — se escribía un valor nuevo, pero
+            // S.isRealMode() lo descartaba en silencio al guardar (ver el
+            // submit más abajo: "el cambio de clave de una cuenta real se
+            // hace por Firebase, no aquí"), sin avisarle a nadie que no
+            // sirvió de nada (bug real reportado). Por seguridad, un
+            // cliente JS no puede cambiarle la clave a OTRO usuario de
+            // Firebase Auth directamente — solo existe el camino normal de
+            // Firebase: un correo de restablecimiento que el propio
+            // usuario recibe y usa para elegir su nueva clave. Para un
+            // usuario NUEVO (o en el modo de demostración, sin Firebase
+            // real) el campo de contraseña de toda la vida sigue
+            // funcionando igual que siempre.
+            (isEdit && S.isRealMode()
+              ? '<div class="field"><label>Contraseña</label>' +
+                '<button type="button" class="btn btn-outline btn-sm" id="btn-reset-password" style="margin-top:2px">' + U.icon("send") + " Enviar enlace para restablecer contraseña</button>" +
+                '<p class="text-muted" style="margin:4px 0 0;font-size:11.5px">Por seguridad, la contraseña de una cuenta real no se cambia aquí — se le envía un correo a <b>' + U.esc(user.username || user.correoContacto || "") + "</b> para que la restablezca él mismo.</p></div>"
+              : F.inp("password", "Contraseña", user.password, !isEdit, "text")) +
             F.sel("rol", "Rol", ["admin", "bacteriologo", "recepcion", "cajero", "aliado"].map(function (r) { return '<option value="' + r + '" ' + (r === user.rol ? "selected" : "") + ">" + U.esc(C.rolLabel(r, tenant && tenant.pais)) + "</option>"; }).join("")) +
           "</div>" +
           // Solo aparece si el superadmin activó Multisede para este
@@ -154,7 +171,10 @@
         // puntualmente en qué secciones captura y valida.
         if (rol !== "bacteriologo") { box.innerHTML = ""; return; }
         box.innerHTML = "<label>Secciones que puede capturar y validar</label><div class='form-grid'>" +
-          C.seccionesEfectivas(tenant).map(function (s) {
+          // "Veterinaria" (ver tenant.veterinariaHabilitada) no se ofrece
+          // aquí si el laboratorio no la activó — ni siquiera como una
+          // casilla suelta sin usar, para que de verdad no vea nada nuevo.
+          C.seccionesEfectivas(tenant).filter(function (s) { return s.id !== "veterinaria" || tenant.veterinariaHabilitada; }).map(function (s) {
             var checked = (user.secciones || []).indexOf(s.id) !== -1;
             return '<div class="checkbox-row"><input type="checkbox" data-sec="' + s.id + '" ' + (checked ? "checked" : "") + '/><label style="margin:0">' + s.nombre + "</label></div>";
           }).join("") + "</div>" +
@@ -285,6 +305,23 @@
       renderConvenioAliado();
       renderFirma();
 
+      var btnResetPassword = wrap.querySelector("#btn-reset-password");
+      if (btnResetPassword) {
+        btnResetPassword.addEventListener("click", function () {
+          var destino = user.username || user.correoContacto;
+          if (!destino || destino.indexOf("@") === -1) { U.toast("Este usuario no tiene un correo electrónico válido como Usuario (login) — no se le puede enviar el enlace.", "error"); return; }
+          btnResetPassword.disabled = true;
+          var textoOriginal = btnResetPassword.innerHTML;
+          btnResetPassword.innerHTML = "Enviando…";
+          BIO_AUTH.recuperarContrasena(destino).then(function (res) {
+            btnResetPassword.disabled = false;
+            btnResetPassword.innerHTML = textoOriginal;
+            if (res.ok) U.toast("Enlace enviado a " + destino + " — ya puede usarlo para elegir su nueva contraseña.", "success");
+            else U.toast(res.error || "No se pudo enviar el enlace.", "error");
+          });
+        });
+      }
+
       wrap.querySelector("#user-form").addEventListener("submit", function (e) {
         e.preventDefault();
         if (wrap.querySelector('button[type="submit"]').disabled) return;
@@ -316,7 +353,12 @@
         } else {
           data.convenioId = "";
         }
-        var pass = g("password");
+        // El campo #f_password no existe en el DOM cuando se reemplazó por
+        // el botón de "enviar enlace" (editar una cuenta real) — de ahí el
+        // elemento || null, para no romper con un "Cannot read properties
+        // of null" al leer su valor.
+        var elPassword = wrap.querySelector("#f_password");
+        var pass = elPassword ? elPassword.value.trim() : "";
         if (pass) data.password = pass;
         if (data.rol === "bacteriologo" || data.rol === "admin") {
           data.registroProfesional = g("registroProfesional");
