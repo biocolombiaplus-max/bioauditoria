@@ -414,6 +414,10 @@
     // prefijado, si lo hay) y cada vez que se elige uno distinto.
     var filtroVeterinarioEsAnimal = false;
     function aplicarFiltroVeterinario(pacienteId) {
+      // Si el laboratorio no activó Veterinaria (ver Configuración →
+      // superadmin → "Laboratorios Cliente"), todo queda exactamente
+      // igual que siempre — ni siquiera se evalúa esto.
+      if (!tenant.veterinariaHabilitada) { examenes = examenesTodos; seccionesReales = seccionesTodas; filtroVeterinarioEsAnimal = false; return; }
       var pac = pacienteId ? S.getPatient(pacienteId) : null;
       filtroVeterinarioEsAnimal = !!(pac && pac.tipoPaciente === "animal");
       examenes = examenesTodos.filter(function (e) { return filtroVeterinarioEsAnimal ? e.seccion === "veterinaria" : e.seccion !== "veterinaria"; });

@@ -660,34 +660,50 @@
     // (ver buscarPacienteExistente más abajo, que no aplica para animales).
     var tipoPacienteActual = patient.tipoPaciente || "humano";
     var ESPECIES_VETERINARIA = ["Perro", "Gato", "Equino", "Bovino", "Porcino", "Ave", "Otro"];
+    // Todo lo de Veterinaria (selector Humano/Animal, Datos del Animal,
+    // Dueño/Responsable) solo se arma si el laboratorio lo activó (ver
+    // Configuración → superadmin → "Laboratorios Cliente" →
+    // abrirConfigurarMultisede) — apagado por defecto, un laboratorio que
+    // nunca lo active no ve NADA nuevo en este formulario, exactamente
+    // como antes de que existiera esta función. Aun así, siempre se
+    // renderiza #f_tipoPaciente (visible o, si está apagado, oculto y
+    // fijo en "humano") para que el resto del código pueda leerlo sin
+    // tener que revisar en cada punto si existe.
+    var veterinariaOn = !!(tenant && tenant.veterinariaHabilitada);
 
     var wrap = U.openModal(
       '<h3 class="modal-title">' + (isEdit ? "Editar Paciente" : "Nuevo Paciente") + '</h3>' +
       '<p class="text-muted" style="margin-top:0">Registro completo según normativa de habilitación (Colombia / Venezuela / Ecuador / México).</p>' +
-      '<div class="field" style="max-width:300px"><label>Tipo de Paciente</label><select id="f_tipoPaciente">' +
-        '<option value="humano" ' + (tipoPacienteActual === "humano" ? "selected" : "") + '>🧑 Humano</option>' +
-        '<option value="animal" ' + (tipoPacienteActual === "animal" ? "selected" : "") + '>🐾 Animal (Veterinaria)</option>' +
-      "</select></div>" +
+      (veterinariaOn
+        ? '<div class="field" style="max-width:300px"><label>Tipo de Paciente</label><select id="f_tipoPaciente">' +
+          '<option value="humano" ' + (tipoPacienteActual === "humano" ? "selected" : "") + '>🧑 Humano</option>' +
+          '<option value="animal" ' + (tipoPacienteActual === "animal" ? "selected" : "") + '>🐾 Animal (Veterinaria)</option>' +
+          "</select></div>"
+        : '<input type="hidden" id="f_tipoPaciente" value="humano"/>') +
       '<div id="pac-existente-banner" class="hidden" style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px"></div>' +
       '<form id="pac-form">' +
-        '<fieldset id="pac-animal-fieldset" style="display:none">' +
+        (veterinariaOn ? '<fieldset id="pac-animal-fieldset" style="display:none">' +
         '<legend>🐾 Datos del Animal</legend><div class="form-grid">' +
         sel("especie", "Especie", ESPECIES_VETERINARIA.map(function (e) { return '<option ' + (e === patient.especie ? "selected" : "") + ">" + e + "</option>"; }).join("")) +
         inp("raza", "Raza", patient.raza) +
         inp("colorSenas", "Color / Señas Particulares (opcional)", patient.colorSenas) +
-        "</div></fieldset>" +
-        '<fieldset id="pac-dueno-fieldset" style="display:none">' +
+        "</div></fieldset>" : "") +
+        (veterinariaOn ? '<fieldset id="pac-dueno-fieldset" style="display:none">' +
         '<legend>Dueño / Responsable</legend>' +
         '<p class="text-muted" style="margin-top:0">El documento de identidad de más abajo (País e Identificación) es el del dueño/responsable — con él se busca a la mascota la próxima vez. El informe de resultados sale a nombre de la mascota; estos otros datos son del propietario.</p>' +
         '<div class="form-grid">' +
-        inp("duenoNombre", "Nombre Completo del Dueño", patient.dueno && patient.dueno.nombre, true) +
+        // Sin "required" aquí a propósito (aunque el campo esté oculto
+        // mientras no sea un paciente Animal, un navegador viejo podría no
+        // excluir de la validación un campo requerido con display:none) —
+        // se valida en el envío del formulario, en JS, en su lugar.
+        inp("duenoNombre", "Nombre Completo del Dueño", patient.dueno && patient.dueno.nombre) +
         U.telefonoInputHtml("duenoTelefono", "Teléfono / WhatsApp", patient.dueno && patient.dueno.telefono, patient.pais) +
         inp("duenoDireccion", "Dirección", patient.dueno && patient.dueno.direccion) +
-        "</div></fieldset>" +
+        "</div></fieldset>" : "") +
         '<fieldset><legend>País e Identificación</legend><div class="form-grid">' +
           sel("pais", "País", ["CO", "VE", "EC", "MX"].map(function (p) { return '<option value="' + p + '" ' + (p === patient.pais ? "selected" : "") + ">" + (p === "CO" ? "Colombia" : p === "VE" ? "Venezuela" : p === "EC" ? "Ecuador" : "México") + "</option>"; }).join("")) +
-          sel("tipoDocumento", "Tipo de Documento", docOptions(patient.pais, patient.tipoDocumento)) +
-          inp("numeroDocumento", "Número de Documento", patient.numeroDocumento, true) +
+          '<div class="field"><label id="lbl-tipoDocumento">Tipo de Documento</label><select id="f_tipoDocumento">' + docOptions(patient.pais, patient.tipoDocumento) + "</select></div>" +
+          '<div class="field"><label id="lbl-numeroDocumento">Número de Documento *</label><input id="f_numeroDocumento" type="text" value="' + U.esc(patient.numeroDocumento || "") + '" required/></div>' +
           '<div class="field"><label>Fecha de Nacimiento</label><input id="f_fechaNacimiento" type="date" value="' + U.esc(patient.fechaNacimiento || "") + '"/>' +
           '<span id="pac-edad-calculada" class="text-muted" style="font-size:11.5px;display:block;margin-top:3px">' + (patient.fechaNacimiento ? U.calcEdad(patient.fechaNacimiento) : "") + "</span></div>" +
           inp("edadAnios", "Edad Aproximada en Años (si no conoce la fecha de nacimiento)", patient.edadAnios, false, "number") +
@@ -710,7 +726,7 @@
         // campos de nombre/apellidos de un paciente humano no tienen
         // sentido para un animal (bug real reportado: se veían igual,
         // pidiendo "Primer Apellido" a una mascota).
-        '<div id="pac-nombre-animal-row" class="form-grid" style="display:none">' + inp("nombreMascota", "Nombre de la Mascota", patient.tipoPaciente === "animal" ? patient.primerNombre : "") + "</div>" +
+        (veterinariaOn ? '<div id="pac-nombre-animal-row" class="form-grid" style="display:none">' + inp("nombreMascota", "Nombre de la Mascota", patient.tipoPaciente === "animal" ? patient.primerNombre : "") + "</div>" : "") +
         '<div id="pac-nombre-humano-row">' +
         (ingresoNombreCompleto
           ? '<div class="form-grid">' + inp("nombreCompleto", "Nombre Completo", U.nombreCompleto(patient), true) + "</div>" +
@@ -763,6 +779,7 @@
     // según corresponda. Se llama al abrir el formulario y cada vez que se
     // cambia el Tipo de Paciente.
     function actualizarVisibilidadTipoPaciente() {
+      if (!veterinariaOn) { actualizarVisibilidadAcudiente(); return; }
       var animal = wrap.querySelector("#f_tipoPaciente").value === "animal";
       wrap.querySelector("#pac-animal-fieldset").style.display = animal ? "" : "none";
       wrap.querySelector("#pac-dueno-fieldset").style.display = animal ? "" : "none";
@@ -772,10 +789,16 @@
       // debe quedar oculto siempre, sin importar la edad de la mascota.
       if (animal) wrap.querySelector("#pac-acudiente-fieldset").style.display = "none";
       else actualizarVisibilidadAcudiente();
-      var lblTipoDoc = wrap.querySelector("#f_tipoDocumento").closest(".field").querySelector("label");
-      var lblNumDoc = wrap.querySelector("#f_numeroDocumento").closest(".field").querySelector("label");
+      // Los ids propios de estas dos etiquetas (en vez de buscarlas con
+      // .closest(), que algún navegador viejo de recepción podía no
+      // soportar y romper en silencio TODA la inicialización del
+      // formulario — bug real reportado: el botón "Guardar Paciente"
+      // dejaba de funcionar en varios laboratorios) las hacen más simples
+      // y más seguras de encontrar.
+      var lblTipoDoc = wrap.querySelector("#lbl-tipoDocumento");
+      var lblNumDoc = wrap.querySelector("#lbl-numeroDocumento");
       lblTipoDoc.textContent = animal ? "Tipo de Documento del Dueño" : "Tipo de Documento";
-      lblNumDoc.textContent = animal ? "Número de Documento del Dueño" : "Número de Documento";
+      lblNumDoc.textContent = animal ? "Número de Documento del Dueño *" : "Número de Documento *";
       wrap.querySelector("#pac-nombres-legend").textContent = animal ? "Nombre de la Mascota" : "Nombres";
       // Una mascota solo necesita un renglón con su nombre — los 4 campos
       // de nombre/apellidos de un humano (y el "required" de Primer
@@ -790,7 +813,7 @@
         ? ["Hembra", "Macho", "Indeterminado"].map(function (s) { return '<option ' + (s === sexoActual || (s === "Hembra" && sexoActual === "Femenino") || (s === "Macho" && sexoActual === "Masculino") ? "selected" : "") + ">" + s + "</option>"; }).join("")
         : ["Femenino", "Masculino", "Indeterminado"].map(function (s) { return '<option ' + (s === sexoActual || (s === "Femenino" && sexoActual === "Hembra") || (s === "Masculino" && sexoActual === "Macho") ? "selected" : "") + ">" + s + "</option>"; }).join("");
     }
-    wrap.querySelector("#f_tipoPaciente").addEventListener("change", actualizarVisibilidadTipoPaciente);
+    if (veterinariaOn) wrap.querySelector("#f_tipoPaciente").addEventListener("change", actualizarVisibilidadTipoPaciente);
 
     // Muestra/oculta el municipio, la localidad (solo Bogotá) y el campo
     // "otro" de escribir a mano, según el departamento/municipio elegidos

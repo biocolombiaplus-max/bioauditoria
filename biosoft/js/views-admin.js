@@ -615,7 +615,7 @@
         (e.origen === "excel" ? ' <span class="badge badge-preliminar" title="Este examen llegó de la última plantilla de Excel que subiste">📊 Excel</span>' : "") +
         (e.veterinario ? ' <span class="badge badge-preliminar" title="Solo se ofrece en Nueva Orden cuando el paciente es un animal">🐾 Veterinario</span>' : "") + "</td>" +
         '<td><div class="flex gap-2 wrap"><button class="btn btn-outline btn-sm" data-editexam="' + e.id + '">' + U.icon("edit") + " Editar</button>" +
-        (e.veterinario ? "" : '<button class="btn btn-ghost btn-sm" data-duplicarvet="' + e.id + '" title="Crear una copia propia de este examen, en la sección Veterinaria, para editarle los valores de referencia según la especie">🐾 Duplicar para Veterinaria</button>') +
+        (!e.veterinario && tenant.veterinariaHabilitada ? '<button class="btn btn-ghost btn-sm" data-duplicarvet="' + e.id + '" title="Crear una copia propia de este examen, en la sección Veterinaria, para editarle los valores de referencia según la especie">🐾 Duplicar para Veterinaria</button>' : "") +
         (propio ? '<button class="btn btn-ghost btn-sm" data-eliminarexam="' + e.id + '" title="Eliminar este examen propio">' + U.icon("trash") + "</button>" : "") +
         (!propio && personalizado ? '<button class="btn btn-ghost btn-sm" data-restablecerexam="' + e.id + '" title="Restablecer este examen a los valores originales de fábrica de BIOsoft">' + U.icon("history") + " Restablecer</button>" : "") +
         (!propio ? (oculto ?
@@ -3481,18 +3481,25 @@
         '<label class="checkbox-row"><input type="checkbox" id="f_tomasMuestra" ' + (tenant.tomasMuestraHabilitado ? "checked" : "") + '/> <b>Tomas de Muestra</b> — el laboratorio quiere diferenciar varios puntos de recolección</label>' +
         '<p class="text-muted" style="margin:4px 0 0 26px;font-size:12px">Útil incluso en un laboratorio de una sola sede (ej. su propia sala + 2 puntos externos). Si además activas Multisede, cada toma de muestra se anida dentro de una sede concreta.</p>' +
         "</div>" +
+        '<div class="card" style="background:var(--surface-2);box-shadow:none;margin-top:10px">' +
+        '<label class="checkbox-row"><input type="checkbox" id="f_veterinaria" ' + (tenant.veterinariaHabilitada ? "checked" : "") + '/> <b>🐾 Veterinaria</b> — el laboratorio también atiende mascotas</label>' +
+        '<p class="text-muted" style="margin:4px 0 0 26px;font-size:12px">Agrega el selector "Tipo de Paciente" (Humano/Animal) en Nuevo Paciente, el botón "Duplicar para Veterinaria" en el Catálogo, y el sello "INFORME VETERINARIO" en el informe de resultados. Apagado, el laboratorio no ve nada de esto, exactamente como hoy.</p>' +
+        "</div>" +
         '<div class="flex gap-2 justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button type="button" class="btn btn-primary" id="btn-guardar-multisede">' + U.icon("check") + " Guardar</button></div>"
       );
       wrap.querySelector("#btn-guardar-multisede").addEventListener("click", function () {
         var session = BIO_AUTH.getSession();
         var multisede = wrap.querySelector("#f_multisede").checked;
         var tomasMuestraHabilitado = wrap.querySelector("#f_tomasMuestra").checked;
+        var veterinariaHabilitada = wrap.querySelector("#f_veterinaria").checked;
         var cambios = [];
         if (multisede !== !!tenant.multisede) cambios.push(multisede ? "activó Multisede" : "desactivó Multisede");
         if (tomasMuestraHabilitado !== !!tenant.tomasMuestraHabilitado) cambios.push(tomasMuestraHabilitado ? "activó Tomas de Muestra" : "desactivó Tomas de Muestra");
+        if (veterinariaHabilitada !== !!tenant.veterinariaHabilitada) cambios.push(veterinariaHabilitada ? "activó Veterinaria" : "desactivó Veterinaria");
         tenant.multisede = multisede;
         tenant.tomasMuestraHabilitado = tomasMuestraHabilitado;
-        S.updateTenant(tenant.id, { multisede: multisede, tomasMuestraHabilitado: tomasMuestraHabilitado });
+        tenant.veterinariaHabilitada = veterinariaHabilitada;
+        S.updateTenant(tenant.id, { multisede: multisede, tomasMuestraHabilitado: tomasMuestraHabilitado, veterinariaHabilitada: veterinariaHabilitada });
         // addAudit() exige un tenantId real para escribir (el superadmin no
         // tiene uno propio — session.tenantId es null) — se usa el del
         // LABORATORIO para que el cambio quede visible en SU Trazabilidad,
