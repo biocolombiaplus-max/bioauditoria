@@ -665,29 +665,41 @@
         .filter(function (e) { return precioSeccionFiltro === "todas" || e.seccion === precioSeccionFiltro; })
         .filter(function (e) { return !term || U.normalizar(e.nombre).indexOf(term) !== -1 || e.cups.indexOf(term) !== -1; });
       var colspanVacio = sedeListaPreciosId ? 5 : 4;
+      // Columna "Origen" (solo viendo una sede puntual): deja clarísimo si
+      // ESTE precio es propio de la sede elegida o si sigue heredando el
+      // general — y, si es propio, deja quitarlo para volver a heredar sin
+      // tener que poner el valor general a mano de nuevo. Se arma aparte
+      // (no solo en el render inicial) porque también se vuelve a pintar
+      // SOLA, sin tocar el resto de la fila, justo después de guardar ese
+      // precio puntual con el botón "💾" de al lado.
+      function celdaOrigenHtml(examId) {
+        if (!sedeListaPreciosId) return "";
+        return preciosPropiosDeSede[examId]
+          ? '<td data-celda-origen="' + examId + '"><span class="badge badge-validado" title="Este precio es propio de esta sede">🏢 Propio de esta sede</span> <button type="button" class="btn btn-ghost btn-sm" data-quitar-precio-sede="' + examId + '" title="Quitar — volver a heredar el precio general">' + U.icon("x") + "</button></td>"
+          : '<td data-celda-origen="' + examId + '"><span class="text-muted" style="font-size:12px">↩ Heredado del general</span></td>';
+      }
+      function wireCeldaOrigen(examId) {
+        var b = document.querySelector('[data-quitar-precio-sede="' + examId + '"]');
+        if (b) b.addEventListener("click", function () { quitarPrecioDeSedeClick(examId); });
+      }
       document.getElementById("precios-tbody").innerHTML = pool.map(function (e) {
         var valor = preciosEditados.hasOwnProperty(e.id) ? preciosEditados[e.id] : precioDe(e.id);
         var insigniaExcel = preciosOrigen[e.id] === "excel" ? ' <span class="badge badge-preliminar" title="Este precio llegó de la última plantilla de Excel que subiste">📊 Excel</span>' : "";
-        // Columna "Origen" (solo viendo una sede puntual): deja clarísimo
-        // si ESTE precio es propio de la sede elegida o si sigue heredando
-        // el general — y, si es propio, deja quitarlo para volver a
-        // heredar sin tener que poner el valor general a mano de nuevo.
-        var celdaOrigenSede = !sedeListaPreciosId ? "" :
-          preciosPropiosDeSede[e.id]
-            ? '<td><span class="badge badge-validado" title="Este precio es propio de esta sede">🏢 Propio de esta sede</span> <button type="button" class="btn btn-ghost btn-sm" data-quitar-precio-sede="' + e.id + '" title="Quitar — volver a heredar el precio general">' + U.icon("x") + "</button></td>"
-            : '<td><span class="text-muted" style="font-size:12px">↩ Heredado del general</span></td>';
-        return "<tr><td>" + U.esc(e.nombre) + insigniaExcel + "</td><td>" + resolverSeccionNombre(e.seccion) + "</td><td>" + e.cups + "</td>" +
-          "<td><input type='text' inputmode='decimal' data-precio-exam='" + e.id + "' value='" + (valor || "") + "' placeholder='0'/>" +
-          '<span data-precio-equiv="' + e.id + '" class="text-muted" style="display:block;font-size:11px;margin-top:2px">' + equivalenteMonedaTexto(valor) + "</span></td>" + celdaOrigenSede + "</tr>";
+        return "<tr data-precio-row='" + e.id + "'><td>" + U.esc(e.nombre) + insigniaExcel + "</td><td>" + resolverSeccionNombre(e.seccion) + "</td><td>" + e.cups + "</td>" +
+          "<td><div class='flex gap-1' style='align-items:flex-start'><div style='flex:1;min-width:90px'><input type='text' inputmode='decimal' data-precio-exam='" + e.id + "' value='" + (valor || "") + "' placeholder='0'/>" +
+          '<span data-precio-equiv="' + e.id + '" class="text-muted" style="display:block;font-size:11px;margin-top:2px">' + equivalenteMonedaTexto(valor) + "</span></div>" +
+          "<button type='button' class='btn btn-outline btn-sm' data-guardar-precio='" + e.id + "' title='Guardar este precio'>" + U.icon("check") + "</button></div></td>" + celdaOrigenHtml(e.id) + "</tr>";
       }).join("") || '<tr><td colspan="' + colspanVacio + '" class="text-muted">Sin resultados.</td></tr>';
-      // Solo actualiza preciosEditados[] y el equivalente en pantalla —
-      // NUNCA guarda ni vuelve a pintar la tabla en cada campo (antes sí lo
-      // hacía al salir del campo, lo que reconstruía TODA la tabla de
-      // golpe: con una lista larga, el cursor/foco se perdía a media
-      // digitación y daba la sensación de que "se cerraba la ventana",
-      // volviendo muy lento cargar muchos precios seguidos). Ahora se
-      // pueden editar todos los que hagan falta y guardarlos juntos de una
-      // sola vez con el botón "Guardar Cambios" de más abajo.
+      // Solo actualiza preciosEditados[] y el equivalente en pantalla al
+      // escribir — NUNCA guarda ni vuelve a pintar la tabla en cada tecla
+      // (antes sí lo hacía al salir del campo, lo que reconstruía TODA la
+      // tabla de golpe: con una lista larga, el cursor/foco se perdía a
+      // media digitación, volviendo muy lento cargar varios precios
+      // seguidos). Para guardar YA ese precio puntual, sin esperar al
+      // final, está el botón "💾" junto al campo (ver data-guardar-precio
+      // más abajo) — guarda solo esa fila, sin recargar ni salir de la
+      // pantalla. Para varios de una vez, sigue estando "Guardar Cambios"
+      // más abajo de toda la tabla.
       document.querySelectorAll("[data-precio-exam]").forEach(function (inp) {
         inp.addEventListener("input", function () {
           var precio = U.parseMonto(inp.value);
@@ -695,17 +707,56 @@
           var equiv = document.querySelector('[data-precio-equiv="' + inp.dataset.precioExam + '"]');
           if (equiv) equiv.textContent = equivalenteMonedaTexto(precio);
         });
-      });
-      document.querySelectorAll("[data-quitar-precio-sede]").forEach(function (b) {
-        b.addEventListener("click", function () {
-          var examId = b.dataset.quitarPrecioSede;
-          S.cotizador.quitarPrecioDeSede(tenantId, examId, sedeListaPreciosId);
-          delete preciosPropiosDeSede[examId];
-          var general = S.cotizador.listPrecios(tenantId).filter(function (p) { return p.examId === examId; })[0];
-          precios[examId] = general ? general.precio : 0;
-          U.toast("Se quitó el precio propio — esta sede vuelve a usar el precio general.", "success");
-          renderPreciosTabla();
+        // Enter guarda este precio de una vez (igual que hacer clic en el
+        // botón "💾" de al lado) — y, sobre todo, nunca debe disparar
+        // ninguna acción por fuera de esta pantalla (este campo no vive
+        // dentro de ningún <form>, pero se bloquea explícitamente por si
+        // acaso, para que jamás "salte" de pantalla sin que el usuario lo
+        // pida).
+        inp.addEventListener("keydown", function (e) {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          var btn = document.querySelector('[data-guardar-precio="' + inp.dataset.precioExam + '"]');
+          if (btn) btn.click();
+          // Después de guardar con Enter, salta solo al siguiente precio de
+          // la lista (como una hoja de cálculo) — para cargar muchos
+          // precios seguidos sin tocar el mouse ni la pantalla para nada.
+          var todosInputs = Array.prototype.slice.call(document.querySelectorAll("[data-precio-exam]"));
+          var idx = todosInputs.indexOf(inp);
+          var siguiente = todosInputs[idx + 1];
+          if (siguiente) { siguiente.focus(); siguiente.select(); }
         });
+      });
+      document.querySelectorAll("[data-guardar-precio]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var examId = b.dataset.guardarPrecio;
+          var inp = document.querySelector('[data-precio-exam="' + examId + '"]');
+          var precio = U.parseMonto(inp.value);
+          S.cotizador.setPrecio(tenantId, examId, precio, "manual", sedeListaPreciosId);
+          delete preciosEditados[examId];
+          precios[examId] = precio;
+          if (sedeListaPreciosId) preciosPropiosDeSede[examId] = true;
+          preciosOrigen[examId] = "manual";
+          inp.value = precio || "";
+          U.toast(sedeListaPreciosId ? "Precio de esta sede guardado." : "Precio guardado.", "success");
+          // Solo repinta la celda de "Origen" de ESTA fila (si aplica) —
+          // el resto de la tabla, el scroll y el foco quedan intactos,
+          // para poder seguir guardando el siguiente precio de inmediato.
+          var fila = document.querySelector('[data-precio-row="' + examId + '"]');
+          var celdaVieja = fila ? fila.querySelector('[data-celda-origen]') : null;
+          if (celdaVieja) { celdaVieja.outerHTML = celdaOrigenHtml(examId); wireCeldaOrigen(examId); }
+        });
+      });
+      function quitarPrecioDeSedeClick(examId) {
+        S.cotizador.quitarPrecioDeSede(tenantId, examId, sedeListaPreciosId);
+        delete preciosPropiosDeSede[examId];
+        var general = S.cotizador.listPrecios(tenantId).filter(function (p) { return p.examId === examId; })[0];
+        precios[examId] = general ? general.precio : 0;
+        U.toast("Se quitó el precio propio — esta sede vuelve a usar el precio general.", "success");
+        renderPreciosTabla();
+      }
+      document.querySelectorAll("[data-quitar-precio-sede]").forEach(function (b) {
+        b.addEventListener("click", function () { quitarPrecioDeSedeClick(b.dataset.quitarPrecioSede); });
       });
     }
 
