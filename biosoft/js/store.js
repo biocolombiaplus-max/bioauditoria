@@ -2262,6 +2262,26 @@
     fbWrite("users", u.id, u);
     return u;
   }
+  /* Solo pensado para corregir un usuario que se creó por error (cuenta
+     duplicada, se equivocó de persona) — se niega si ya validó/firmó
+     algún examen alguna vez, porque borrarlo dejaría esos informes ya
+     entregados sin poder volver a mostrar quién los firmó (nombre,
+     registro profesional, firma — ver firmantesDe en pdf.js, que busca al
+     usuario por su id). Para alguien que ya trabajó pero ya no debe tener
+     acceso, "Desactivar" (el botón de al lado) es lo correcto: conserva su
+     historial de validaciones intacto, solo le quita el acceso. */
+  function deleteUser(id) {
+    var db = loadDB();
+    var yaValido = db.orders.some(function (o) {
+      return (o.examenes || []).some(function (ex) { return ex.validadoPorUserId === id; });
+    });
+    if (yaValido) return { ok: false, error: "Este usuario ya validó resultados — no se puede eliminar (desactívalo para quitarle el acceso sin perder su historial de firmas)." };
+    var user = db.users.filter(function (u) { return u.id === id; })[0];
+    db.users = db.users.filter(function (u) { return u.id !== id; });
+    saveDB(db);
+    fbDelete("users", id);
+    return { ok: true, user: user };
+  }
 
   // ---------------------------------------------------------------------
   // PACIENTES
@@ -3520,6 +3540,7 @@
     findUser: findUser,
     createUser: createUser,
     updateUser: updateUser,
+    deleteUser: deleteUser,
     listPatients: listPatients,
     getPatient: getPatient,
     createPatient: createPatient,

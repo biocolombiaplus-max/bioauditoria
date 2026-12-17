@@ -57,6 +57,9 @@
         S.addAudit(session.tenantId, session.nombre, session.rol, "TOGGLE_USER", "usuario", u.id, (u.activo ? "Desactivó" : "Activó") + " al usuario " + u.nombre + ".");
         build();
       }); });
+      root.querySelectorAll("[data-eliminar-user]").forEach(function (b) { b.addEventListener("click", function () {
+        abrirEliminarUsuario(users.filter(function (u) { return u.id === b.dataset.eliminarUser; })[0]);
+      }); });
 
       // Llega aquí desde el botón "🔑 Acceso de Aliado" de una tarjeta de
       // convenio (Cotizaciones → 🤝 Convenios): abre directo el formulario
@@ -80,6 +83,33 @@
       );
     }
 
+    // Pensado para corregir un usuario creado por error (cuenta duplicada,
+    // se equivocó de persona) — no para "dar de baja" a alguien que ya
+    // trabajó, para eso está "Desactivar" (conserva su historial de
+    // validaciones). Por eso S.deleteUser ya se niega solo si el usuario
+    // alguna vez validó un resultado; aquí solo se pide una confirmación
+    // explícita antes de borrar, como con "Eliminar Laboratorio".
+    function abrirEliminarUsuario(u) {
+      if (!u) return;
+      var wrap = U.openModal(
+        '<h3 class="modal-title">🗑️ Eliminar a ' + U.esc(u.nombre) + '</h3>' +
+        '<p class="text-muted" style="margin-top:0">Esta acción borra por completo el usuario <b>' + U.esc(u.nombre) + '</b> (' + U.esc(u.username) + ') — <b>no se puede deshacer</b>. Si solo quieres quitarle el acceso sin perder su historial, usa "Desactivar" en vez de esto.</p>' +
+        '<label class="checkbox-row" style="margin-top:6px"><input type="checkbox" id="eu-confirmo"/> Confirmo que quiero eliminar este usuario de forma permanente</label>' +
+        '<div class="flex gap-2 justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-danger" id="eu-confirmar" disabled>' + U.icon("trash") + ' Eliminar Usuario</button></div>'
+      );
+      var chk = wrap.querySelector("#eu-confirmo");
+      var btn = wrap.querySelector("#eu-confirmar");
+      chk.addEventListener("change", function () { btn.disabled = !chk.checked; });
+      btn.addEventListener("click", function () {
+        var res = S.deleteUser(u.id);
+        if (!res.ok) { U.toast(res.error, "error"); return; }
+        S.addAudit(session.tenantId, session.nombre, session.rol, "DELETE_USER", "usuario", u.id, "Eliminó al usuario " + u.nombre + ".");
+        U.closeModal(wrap);
+        U.toast("Usuario eliminado.", "success");
+        build();
+      });
+    }
+
     function rowHtml(u) {
       var contacto = [u.numeroDocumento ? "Doc. " + u.numeroDocumento : "", u.telefonoContacto || "", u.correoContacto || ""].filter(Boolean).join(" · ");
       var convenioDelAliado = u.rol === "aliado" && u.convenioId ? S.cotizador.listConvenios(tenant.id).filter(function (c) { return c.id === u.convenioId; })[0] : null;
@@ -99,7 +129,9 @@
         "</td>" +
         "<td>" + (u.activo ? '<span class="badge badge-validado">Activo</span>' : '<span class="badge badge-pendiente">Inactivo</span>') + "</td>" +
         '<td><div class="flex gap-2"><button class="btn btn-ghost btn-sm" data-edit="' + u.id + '">' + U.icon("edit") + " Editar</button>" +
-        '<button class="btn btn-outline btn-sm" data-toggle="' + u.id + '">' + (u.activo ? "Desactivar" : "Activar") + "</button></div></td></tr>";
+        '<button class="btn btn-outline btn-sm" data-toggle="' + u.id + '">' + (u.activo ? "Desactivar" : "Activar") + "</button>" +
+        (u.id !== session.userId ? '<button class="btn btn-ghost btn-sm" data-eliminar-user="' + u.id + '" title="Eliminar usuario (solo si nunca validó resultados)">' + U.icon("trash") + "</button>" : "") +
+        "</div></td></tr>";
     }
 
     function openForm(user, convenioPrefillId) {
