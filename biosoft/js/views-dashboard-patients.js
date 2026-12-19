@@ -1081,13 +1081,13 @@
         S.addAudit(session.tenantId, session.nombre, session.rol, "UPDATE_PATIENT", "paciente", idAActualizar, "Actualizó datos del paciente " + U.nombreCompleto(data));
         U.toast(pacienteExistenteId && !isEdit ? "Ya estaba registrado(a) — se actualizaron sus datos." : "Paciente actualizado.", "success");
         U.closeModal(wrap);
-        onSaved();
+        onSaved(S.getPatient(idAActualizar));
       } else {
         var created = S.createPatient(Object.assign(data, { creadoPor: session.username }));
         S.addAudit(session.tenantId, session.nombre, session.rol, "CREATE_PATIENT", "paciente", created.id, "Registró al paciente " + U.nombreCompleto(data));
         U.toast("Paciente registrado.", "success");
         U.closeModal(wrap);
-        onSaved();
+        onSaved(created);
         if (created.email) ofrecerCorreoRegistro(created);
       }
     });

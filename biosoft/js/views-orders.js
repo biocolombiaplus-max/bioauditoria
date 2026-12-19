@@ -641,9 +641,6 @@
 
     document.getElementById("btn-cancel").addEventListener("click", function () { location.hash = "#/ordenes"; });
     document.getElementById("btn-cancel-bottom").addEventListener("click", function () { location.hash = "#/ordenes"; });
-    document.getElementById("btn-new-patient-inline").addEventListener("click", function () {
-      window.BIO_openPatientForm(null, function () { location.hash = "#/ordenes/nueva"; BIO_ROUTER.renderRoute(); });
-    });
     document.getElementById("exam-search").addEventListener("input", function (e) { searchTerm = e.target.value; renderSections(); renderExams(); });
 
     // Buscador de paciente (por nombre o documento) en vez de una lista
@@ -716,6 +713,27 @@
         searchTerm = ""; var elBuscadorExam = document.getElementById("exam-search"); if (elBuscadorExam) elBuscadorExam.value = "";
         renderSections(); renderExams(); renderChips();
       }
+      // "Registrar paciente nuevo" (ver más arriba, junto al buscador de
+      // paciente): antes esto recargaba toda la pantalla (location.hash +
+      // BIO_ROUTER.renderRoute()) para "refrescar" con el paciente recién
+      // creado — pero eso reconstruye Nueva Orden desde cero, y cualquier
+      // examen que ya se hubiera marcado ANTES de notar que el paciente no
+      // existía se perdía en silencio (bug real reportado: "a veces no deja
+      // crear la orden" — se volvía a ver la pantalla en blanco con la
+      // lista de exámenes vacía, y al darle "Crear Orden" sin volver a
+      // marcar nada salía "Selecciona al menos un examen o paquete"). Ahora
+      // se agrega el paciente recién creado a la lista local y se
+      // selecciona directo con mostrarSeleccionadoFinal, exactamente igual
+      // que "✏️ Editar" un poco más abajo — la selección de exámenes que ya
+      // llevaba queda intacta.
+      var btnNewPatientInline = document.getElementById("btn-new-patient-inline");
+      if (btnNewPatientInline) btnNewPatientInline.addEventListener("click", function () {
+        window.BIO_openPatientForm(null, function (creado) {
+          if (!creado) return;
+          patients.push(creado);
+          mostrarSeleccionadoFinal(creado);
+        });
+      });
       // Paso de confirmación "muy pro" al reconocer a un paciente que YA
       // existe (vuelve al laboratorio): antes de seguir armando la orden,
       // se le pregunta de una vez si su teléfono/correo siguen igual (el

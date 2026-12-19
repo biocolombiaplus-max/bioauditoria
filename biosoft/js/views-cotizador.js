@@ -217,6 +217,18 @@
     function crearPickerState() { return { selected: [], selectedPaquetes: [], activeSection: C.SECCIONES[0].id, searchTerm: "", convenioId: "" }; }
     var pickerNueva = crearPickerState();
     var pickerRecibo = crearPickerState();
+    // Mientras haya algo marcado en cualquiera de los dos pickers (Nueva
+    // Cotización o Recibo Directo), le avisa al router que esta pantalla
+    // tiene cambios sin guardar — mismo arreglo ya aplicado en Nueva Orden
+    // (ver marcarFormularioSucio en router.js y views-orders.js): sin esto,
+    // un refresco en tiempo real disparado por otro usuario del laboratorio
+    // reconstruye esta pantalla desde cero y borra en silencio lo que ya se
+    // había marcado.
+    function actualizarFormularioSucioCotizador() {
+      BIO_ROUTER.marcarFormularioSucio(
+        !!(pickerNueva.selected.length || pickerNueva.selectedPaquetes.length || pickerRecibo.selected.length || pickerRecibo.selectedPaquetes.length)
+      );
+    }
 
     function convenioSelectHtml(prefix, st) {
       var activos = convenios.filter(function (c) { return c.activo; });
@@ -301,7 +313,7 @@
           chk.addEventListener("change", function () {
             var id = chk.dataset.pickerPaquete;
             if (chk.checked) st.selectedPaquetes.push(id); else st.selectedPaquetes = st.selectedPaquetes.filter(function (x) { return x !== id; });
-            actualizarPickerTotales(prefix, st); renderPickerSecciones(prefix, st);
+            actualizarPickerTotales(prefix, st); renderPickerSecciones(prefix, st); actualizarFormularioSucioCotizador();
           });
         });
         return;
@@ -329,7 +341,7 @@
         chk.addEventListener("change", function () {
           var id = chk.dataset.pickerExam;
           if (chk.checked) st.selected.push(id); else st.selected = st.selected.filter(function (x) { return x !== id; });
-          actualizarPickerTotales(prefix, st); renderPickerSecciones(prefix, st);
+          actualizarPickerTotales(prefix, st); renderPickerSecciones(prefix, st); actualizarFormularioSucioCotizador();
         });
       });
     }
@@ -435,7 +447,7 @@
       if (btnCompartirCot) btnCompartirCot.addEventListener("click", function () { U.compartirPDF(bytes, nombreArchivo, mensaje); });
       if (correo) U.wireEmailProviderButtons(wrap, "cot-mail", correo, "Cotización de exámenes — " + tenant.nombre, mensaje);
 
-      pickerNueva.selected = []; pickerNueva.selectedPaquetes = []; cargar();
+      pickerNueva.selected = []; pickerNueva.selectedPaquetes = []; actualizarFormularioSucioCotizador(); cargar();
     }
 
     // ---------------------------------------------------------------------
@@ -498,6 +510,7 @@
       });
       S.addAudit(session.tenantId, session.nombre, session.rol, "REGISTRAR_PAGO_COTIZACION", "cotizacion", cot.id, "Generó un recibo de pago directo para " + (nombre || "un cliente") + " por " + fmtMoneda(total) + " (atendido por " + vendedorNombre + ").");
       pickerRecibo.selected = []; pickerRecibo.selectedPaquetes = [];
+      actualizarFormularioSucioCotizador();
       cargar();
       abrirEnviarRecibo(cot);
     }
