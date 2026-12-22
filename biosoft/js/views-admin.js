@@ -136,6 +136,38 @@
         "</div></td></tr>";
     }
 
+    // Corrige el correo de acceso de la cuenta real con la que ESTA MISMA
+    // persona inició sesión ahora mismo (ver BIO_AUTH.cambiarCorreoPropio
+    // en auth.js — por eso solo aparece el botón que llama a esto cuando
+    // user.id === session.userId, nunca al editar a otra persona). Pide
+    // de nuevo la contraseña actual porque Firebase exige confirmarla para
+    // un cambio tan sensible como este (reautenticación).
+    function abrirCambiarCorreoPropio() {
+      var wrap = U.openModal(
+        '<h3 class="modal-title">📧 Corregir mi correo de acceso</h3>' +
+        '<p class="text-muted" style="margin-top:0">Tu correo de acceso actual es <b>' + U.esc(session.username) + '</b>. Escribe el correo correcto y tu contraseña actual para confirmar — la próxima vez que inicies sesión, usa el correo nuevo.</p>' +
+        '<div class="field"><label>Correo correcto</label><input id="cc-nuevo-correo" type="email" placeholder="tucorreo@gmail.com"/></div>' +
+        '<div class="field"><label>Tu contraseña actual</label><div class="password-field-wrap"><input type="password" id="cc-clave-actual"/>' + U.passwordToggleBtnHtml() + "</div></div>" +
+        '<div class="flex gap-2 justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button type="button" class="btn btn-primary" id="cc-confirmar">' + U.icon("check") + " Corregir Correo</button></div>"
+      );
+      wrap.querySelector("#cc-confirmar").addEventListener("click", function () {
+        var nuevo = wrap.querySelector("#cc-nuevo-correo").value.trim();
+        var clave = wrap.querySelector("#cc-clave-actual").value;
+        if (!nuevo || nuevo.indexOf("@") === -1) { U.toast("Escribe un correo electrónico válido.", "error"); return; }
+        if (!clave) { U.toast("Escribe tu contraseña actual.", "error"); return; }
+        var btn = wrap.querySelector("#cc-confirmar");
+        btn.disabled = true; btn.textContent = "Corrigiendo…";
+        BIO_AUTH.cambiarCorreoPropio(nuevo, clave).then(function (res) {
+          if (!res.ok) { btn.disabled = false; btn.innerHTML = U.icon("check") + " Corregir Correo"; U.toast(res.error, "error"); return; }
+          S.updateUser(session.userId, { username: nuevo });
+          S.addAudit(session.tenantId, session.nombre, session.rol, "UPDATE_USER", "usuario", session.userId, "Corrigió su propio correo de acceso a " + nuevo + ".");
+          U.toast("Correo corregido — la próxima vez que inicies sesión, usa " + nuevo + ".", "success");
+          U.closeModal(wrap);
+          build();
+        });
+      });
+    }
+
     function openForm(user, convenioPrefillId) {
       var isEdit = !!user;
       user = user || (convenioPrefillId ? { rol: "aliado", secciones: [], activo: true, convenioId: convenioPrefillId } : { rol: "bacteriologo", secciones: [], activo: true });
@@ -150,7 +182,25 @@
           "</div>" +
           U.telefonoInputHtml("telefonoContacto", "Teléfono / WhatsApp", user.telefonoContacto, tenant && tenant.pais) +
           '<div class="form-grid">' +
-            F.inp("username", "Usuario (login)", user.username, true) +
+            // Antes este campo se podía editar como cualquier otro texto en
+            // una cuenta REAL — pero guardar un cambio aquí solo
+            // actualizaba el "username" de Firestore, nunca el correo real
+            // de Firebase Auth (que es el que de verdad pide la pantalla de
+            // ingreso): la cuenta quedaba desincronizada y esa persona ya
+            // no podía entrar con ninguno de los dos correos (bug real que
+            // motivó este ajuste, reportado como "le quedó mal escrito el
+            // correo y quiero corregirlo"). Ahora queda de solo lectura
+            // para una cuenta real — la única forma segura de corregirlo es
+            // con el botón de abajo, y solo la propia persona puede
+            // hacerlo (ver cambiarCorreoPropio en auth.js: Firebase exige
+            // que sea la cuenta activa en este navegador en este momento,
+            // igual que ya pasa con el cambio de contraseña).
+            (isEdit && S.isRealMode()
+              ? '<div class="field"><label>Usuario (login)</label><input id="f_username" type="text" value="' + U.esc(user.username || "") + '" disabled/>' +
+                '<p class="text-muted" style="margin:4px 0 0;font-size:11.5px">' + (user.id === session.userId
+                  ? 'Para corregirlo (ej. si quedó mal escrito), usa "📧 Corregir mi correo de acceso" más abajo.'
+                  : "El correo de acceso de una cuenta real no se cambia desde aquí — si está mal escrito, esa persona debe iniciar sesión con su cuenta actual y corregirlo ella misma, desde su propio usuario.") + "</p></div>"
+              : F.inp("username", "Usuario (login)", user.username, true)) +
             // Editar la contraseña de una cuenta REAL (Firebase Auth) desde
             // aquí nunca funcionaba — se escribía un valor nuevo, pero
             // S.isRealMode() lo descartaba en silencio al guardar (ver el
@@ -171,6 +221,9 @@
               : F.inp("password", "Contraseña", user.password, !isEdit, "text")) +
             F.sel("rol", "Rol", ["admin", "bacteriologo", "recepcion", "cajero", "aliado"].map(function (r) { return '<option value="' + r + '" ' + (r === user.rol ? "selected" : "") + ">" + U.esc(C.rolLabel(r, tenant && tenant.pais)) + "</option>"; }).join("")) +
           "</div>" +
+          (isEdit && S.isRealMode() && user.id === session.userId
+            ? '<div style="margin:-6px 0 14px"><button type="button" class="btn btn-outline btn-sm" id="btn-cambiar-correo-propio">📧 Corregir mi correo de acceso</button></div>'
+            : "") +
           // Solo aparece si el superadmin activó Multisede para este
           // laboratorio (ver tenant.multisede en catalog.js). Vacío = ve
           // todas las sedes — así queda siempre el Administrador por
@@ -360,6 +413,8 @@
       renderConvenioAliado();
       renderFirma();
 
+      var btnCambiarCorreoPropio = wrap.querySelector("#btn-cambiar-correo-propio");
+      if (btnCambiarCorreoPropio) btnCambiarCorreoPropio.addEventListener("click", abrirCambiarCorreoPropio);
       var btnResetPassword = wrap.querySelector("#btn-reset-password");
       if (btnResetPassword) {
         btnResetPassword.addEventListener("click", function () {

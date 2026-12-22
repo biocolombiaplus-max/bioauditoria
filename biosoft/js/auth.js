@@ -14,7 +14,9 @@
     "auth/invalid-email": "El correo ingresado no es válido.",
     "auth/too-many-requests": "Demasiados intentos. Espera un momento e inténtalo de nuevo.",
     "auth/network-request-failed": "No hay conexión con el servidor. Verifica tu internet.",
-    "auth/missing-email": "Ingresa tu correo electrónico."
+    "auth/missing-email": "Ingresa tu correo electrónico.",
+    "auth/requires-recent-login": "Por seguridad, vuelve a escribir tu contraseña actual correctamente para confirmar el cambio.",
+    "auth/email-already-in-use": "Ese correo ya está en uso por otra cuenta."
   };
   function mapFirebaseError(err) {
     if (err && err.code && FIREBASE_ERRORS[err.code]) return FIREBASE_ERRORS[err.code];
@@ -263,6 +265,43 @@
     });
   }
 
+  // Corrige el correo de acceso de la CUENTA REAL CON LA QUE SE HA INICIADO
+  // SESIÓN (ej. se escribió mal al crearla — "fmail.com" en vez de
+  // "gmail.com" — y nunca podría recibir un correo de restablecer
+  // contraseña). Por seguridad, Firebase Auth solo permite cambiar el
+  // correo de la cuenta que está activa en ESTE MISMO navegador en este
+  // momento — ni un Administrador ni el superadmin pueden hacerlo por otro
+  // usuario desde su propia sesión (mismo límite que ya existe para
+  // cambiar la contraseña de otra persona, ver recuperarContrasena arriba
+  // y el botón "Enviar enlace para restablecer contraseña" en Usuarios del
+  // Laboratorio). Por eso, si quien tiene el correo mal escrito no es
+  // quien está usando BIOsoft ahora mismo, esa persona tiene que iniciar
+  // sesión ella misma (con su correo actual, aunque esté mal escrito, y su
+  // contraseña de siempre) para poder corregirlo. Pide la contraseña
+  // actual de nuevo (reautenticación) porque Firebase exige un inicio de
+  // sesión reciente para un cambio tan sensible como este.
+  function cambiarCorreoPropio(nuevoCorreo, claveActual) {
+    if (!nuevoCorreo || nuevoCorreo.indexOf("@") === -1) return Promise.resolve({ ok: false, error: "Ingresa un correo electrónico válido." });
+    if (typeof global.BIO_FB === "undefined" || !global.BIO_FB) return Promise.resolve({ ok: false, error: "No se pudo conectar con el servidor. Verifica tu conexión a internet." });
+    var currentUser = global.BIO_FB.auth.currentUser;
+    if (!currentUser) return Promise.resolve({ ok: false, error: "Tu sesión no está activa en el servidor — cierra sesión, vuelve a entrar e inténtalo de nuevo." });
+    var credencial = firebase.auth.EmailAuthProvider.credential(currentUser.email, claveActual);
+    return currentUser.reauthenticateWithCredential(credencial).then(function () {
+      return currentUser.updateEmail(nuevoCorreo);
+    }).then(function () {
+      // La sesión guardada en este navegador (sessionStorage) también
+      // identifica al usuario por su correo (username) — se actualiza aquí
+      // mismo para que el resto de la pantalla (y la próxima vez que esta
+      // pestaña necesite el dato) ya lo muestre correcto sin esperar a
+      // cerrar sesión y volver a entrar.
+      var s = getSession();
+      if (s) { s.username = nuevoCorreo; sessionStorage.setItem(SESSION_KEY, JSON.stringify(s)); }
+      return { ok: true };
+    }).catch(function (err) {
+      return { ok: false, error: mapFirebaseError(err) };
+    });
+  }
+
   function verificarClaveAdmin(clave) {
     var s = getSession();
     if (!s) return false;
@@ -355,6 +394,7 @@
     tienePermisoExtra: tienePermisoExtra,
     verificarClaveAdmin: verificarClaveAdmin,
     recuperarContrasena: recuperarContrasena,
+    cambiarCorreoPropio: cambiarCorreoPropio,
     sedeRestringida: sedeRestringida,
     filtrarPorSedeActual: filtrarPorSedeActual,
     sedeEnUso: sedeEnUso,
