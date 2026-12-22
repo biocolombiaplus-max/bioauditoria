@@ -170,9 +170,13 @@
     var ciclo = Math.max(1, (tenant && tenant.cicloCobroDias) || 30);
     var fechaPago = fechaPagoISO ? fechaPagoISO.slice(0, 10) : new Date().toISOString().slice(0, 10);
     var ancla = new Date(((tenant && tenant.fechaProximoPago) || fechaPago) + "T00:00:00");
-    var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    // OJO: el límite se basa SOLO en la fecha en que el cliente pagó, nunca
+    // en "hoy" — este campo existe justo para registrar en el sistema, días
+    // o semanas después, un pago que ya ocurrió en el pasado (bug real
+    // reportado: cliente pagó el 13/nov a tiempo, pero como el superadmin
+    // recién lo registró en el sistema semanas después, "hoy" empujaba el
+    // resultado un ciclo entero de más — ej. a enero en vez de diciembre).
     var limite = new Date(fechaPago + "T00:00:00");
-    if (hoy > limite) limite = hoy;
     var proxima = new Date(ancla.getTime());
     do {
       proxima.setDate(proxima.getDate() + ciclo);
