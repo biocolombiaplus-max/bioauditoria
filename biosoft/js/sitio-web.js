@@ -257,20 +257,30 @@
       return d.toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" });
     }
 
+    // El PDF puede venir de dos formas: pdfUrl (subido a Firebase Storage,
+    // el camino nuevo — ver resultadoPublicoSubirPdf en store.js, sin el
+    // límite de 1 MiB de Firestore) o pdfDataUrl (embebido en el propio
+    // documento de Firestore, el camino de siempre) — para que un
+    // resultado publicado ANTES de este cambio se siga viendo exactamente
+    // igual. Se prefiere pdfUrl cuando existen ambos.
+    function pdfHref(entrada) { return entrada.pdfUrl || entrada.pdfDataUrl || null; }
+
     // Descarga puntual de un resultado del historial — SIEMPRE una lectura
     // por código (nunca una lista), igual que la consulta principal.
     function descargarEntradaHistorial(entrada, btnFila) {
-      if (entrada.pdfDataUrl) {
+      var href = pdfHref(entrada);
+      if (href) {
         var a = document.createElement("a");
-        a.href = entrada.pdfDataUrl; a.download = "Resultado-" + (entrada.numeroOrden || entrada.codigo) + ".pdf";
+        a.href = href; a.download = "Resultado-" + (entrada.numeroOrden || entrada.codigo) + ".pdf";
         document.body.appendChild(a); a.click(); a.remove();
         return;
       }
       var original = btnFila.textContent;
       btnFila.disabled = true; btnFila.textContent = "Cargando…";
       db.collection("resultadosPublicos").doc(entrada.codigo).get().then(function (doc) {
-        if (!doc.exists || !doc.data().pdfDataUrl) throw new Error("sin_pdf");
-        entrada.pdfDataUrl = doc.data().pdfDataUrl;
+        var dd = doc.exists ? doc.data() : null;
+        if (!dd || !pdfHref(dd)) throw new Error("sin_pdf");
+        entrada.pdfUrl = dd.pdfUrl; entrada.pdfDataUrl = dd.pdfDataUrl;
         descargarEntradaHistorial(entrada, btnFila);
       }).catch(function () {
         alert("No se pudo descargar este resultado. Intenta de nuevo.");
@@ -298,9 +308,9 @@
     // no es el que trae el PDF ya cargado, se resuelve con UNA lectura
     // puntual más por su propio código (nunca una lista/consulta).
     function mostrarExito(d, codigo) {
-      var propio = { codigo: codigo, numeroOrden: d.numeroOrden, fechaOrden: d.fechaOrden, pdfDataUrl: d.pdfDataUrl, estadoGeneral: d.estadoGeneral, examenes: d.examenes };
+      var propio = { codigo: codigo, numeroOrden: d.numeroOrden, fechaOrden: d.fechaOrden, pdfUrl: d.pdfUrl, pdfDataUrl: d.pdfDataUrl, estadoGeneral: d.estadoGeneral, examenes: d.examenes };
       var todas = [propio].concat((d.historial || []).map(function (h) {
-        return { codigo: h.codigo, numeroOrden: h.numeroOrden, fechaOrden: h.fechaOrden, pdfDataUrl: null };
+        return { codigo: h.codigo, numeroOrden: h.numeroOrden, fechaOrden: h.fechaOrden, pdfUrl: null, pdfDataUrl: null };
       }));
       todas.sort(function (a, b) { return (b.fechaOrden || "").localeCompare(a.fechaOrden || ""); });
       var masReciente = todas[0];
@@ -330,17 +340,17 @@
         document.getElementById("rw-datos-orden").textContent = "Orden No. " + (masReciente.numeroOrden || "—") + (masReciente.fechaOrden ? " · " + fmtFechaCorta(masReciente.fechaOrden) : "");
         pintarEstadoExamenes(masReciente);
         var link = document.getElementById("rw-btn-descargar");
-        link.href = masReciente.pdfDataUrl || "#";
+        link.href = pdfHref(masReciente) || "#";
         link.setAttribute("download", "Resultado-" + (masReciente.numeroOrden || masReciente.codigo) + ".pdf");
         renderHistorial(resto);
         form.style.display = "none"; error.style.display = "none"; exito.style.display = "flex";
       }
 
-      if (masReciente.pdfDataUrl || masReciente.codigo === codigo) { pintar(); return; }
+      if (pdfHref(masReciente) || masReciente.codigo === codigo) { pintar(); return; }
       db.collection("resultadosPublicos").doc(masReciente.codigo).get().then(function (doc) {
         if (doc.exists) {
           var dd = doc.data();
-          masReciente.pdfDataUrl = dd.pdfDataUrl; masReciente.estadoGeneral = dd.estadoGeneral; masReciente.examenes = dd.examenes;
+          masReciente.pdfUrl = dd.pdfUrl; masReciente.pdfDataUrl = dd.pdfDataUrl; masReciente.estadoGeneral = dd.estadoGeneral; masReciente.examenes = dd.examenes;
         }
         pintar();
       }).catch(function () { pintar(); });

@@ -891,6 +891,27 @@
     if (!firebaseDisponible()) return Promise.reject(errorFirebaseNoDisponible());
     return resultadosPublicosColl().doc((codigo || "").toUpperCase()).get().then(function (doc) { return doc.exists ? doc.data() : null; });
   }
+  // Sube el PDF de un resultado como ARCHIVO REAL a Firebase Storage —
+  // Firestore limita cada documento a 1 MiB, y un informe con muchos
+  // exámenes o varias firmas de bioanalistas distintos puede superar eso
+  // aun quitando el PDF anexado del equipo (bug real reportado, recurrente:
+  // "El PDF de esta orden es demasiado grande para publicarlo"). Storage no
+  // tiene ese límite — Firestore pasa a guardar solo la URL de descarga (un
+  // texto corto), nunca el PDF en sí. Devuelve la URL de descarga; rechaza
+  // la promesa si Storage no está disponible (proyecto sin activarlo
+  // todavía) o si la subida falla — quien llama (ver publicarResultadoPublico
+  // en views-reports.js) cae de vuelta al método anterior (Firestore) en
+  // ese caso, para no dejar de publicar nada por esto.
+  function resultadoPublicoSubirPdf(tenantId, codigo, bytes) {
+    if (!global.BIO_FB || !global.BIO_FB.storage) return Promise.reject(new Error("Firebase Storage no está disponible en este proyecto."));
+    var codUpper = (codigo || "").toUpperCase();
+    var ref = global.BIO_FB.storage.ref().child("resultadosPublicos/" + tenantId + "/" + codUpper + ".pdf");
+    return conLimiteDeTiempo(function () {
+      return ref.put(bytes, { contentType: "application/pdf" });
+    }, 30000).then(function () {
+      return conLimiteDeTiempo(function () { return ref.getDownloadURL(); }, 15000);
+    });
+  }
   function esperar(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
   // Verifica, con una lectura forzada AL SERVIDOR (nunca al caché —
   // snap.metadata.hasPendingWrites es la única bandera que de verdad
@@ -3679,7 +3700,7 @@
     landingClientes: { list: landingClientesList, create: landingClientesCreate, update: landingClientesUpdate, remove: landingClientesDelete },
     anuncioPopup: { get: anuncioPopupGet, set: anuncioPopupSet, remove: anuncioPopupDelete },
     demoSitioWeb: { get: demoSitioWebGet, set: demoSitioWebSet },
-    resultadosPublicos: { get: resultadoPublicoGet, set: resultadoPublicoSet, agregarHistorial: resultadoPublicoAgregarHistorial },
+    resultadosPublicos: { get: resultadoPublicoGet, set: resultadoPublicoSet, agregarHistorial: resultadoPublicoAgregarHistorial, subirPdf: resultadoPublicoSubirPdf },
     fbWriteConfirmado: fbWriteConfirmado,
     reservarCodigoConsulta: reservarCodigoConsulta,
     qc: {

@@ -1,0 +1,39 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function autenticado() {
+      return request.auth != null;
+    }
+    function perfil() {
+      return firestore.get(/databases/(default)/documents/userProfiles/$(request.auth.uid)).data;
+    }
+    function esDeEsteLab(tenantId) {
+      return autenticado() && perfil().tenantId == tenantId && perfil().rol != "aliado" && perfil().rol != "cajero";
+    }
+    function esSuperadmin() {
+      return autenticado() && perfil().rol == "superadmin";
+    }
+
+    // PDF de UN resultado publicado, por su código de consulta exacto (ver
+    // resultadoPublicoSubirPdf en store.js) — mismo criterio de privacidad
+    // que ya usa Firestore para resultadosPublicos/{codigo} (ver
+    // firestore.rules): el nombre completo del archivo (tenantId + código
+    // de 6 dígitos) hace de "llave", y Storage nunca permite LISTAR una
+    // carpeta por reglas (solo leer un archivo cuya ruta exacta ya se
+    // conoce) — así que conocerlo exige haber recibido antes el código de
+    // consulta real desde el documento de Firestore correspondiente, igual
+    // que hoy. Solo el laboratorio dueño (o el superadmin) puede subir/
+    // reemplazar/borrar.
+    match /resultadosPublicos/{tenantId}/{archivo} {
+      allow read: if true;
+      allow write: if esDeEsteLab(tenantId) || esSuperadmin();
+    }
+
+    // Todo lo demás queda cerrado por defecto — ningún otro archivo se
+    // puede leer ni escribir sin una regla explícita que lo permita.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

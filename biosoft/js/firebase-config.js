@@ -65,6 +65,14 @@
   var app = firebase.initializeApp(firebaseConfig);
   app.auth().setPersistence(firebase.auth.Auth.Persistence.SESSION);
   var db = app.firestore();
+  // Firebase Storage: archivos reales (ej. el PDF de un resultado publicado
+  // en la Página Web, ver resultadoPublicoSubirPdf en store.js), sin el
+  // límite de 1 MiB por documento que tiene Firestore. Si el proyecto
+  // todavía no tiene Storage activado en la consola de Firebase, esto no
+  // revienta nada — storage queda undefined y quien lo use cae solo a su
+  // respaldo (guardar el PDF embebido en Firestore, como siempre).
+  var storage = null;
+  try { storage = app.storage(); } catch (e) { console.warn("BIOsoft: Firebase Storage no está disponible todavía ->", e.message); }
 
   /* Deja que el laboratorio siga trabajando aunque se vaya el internet: los
      datos que ya se sincronizaron quedan disponibles en el dispositivo
@@ -91,6 +99,7 @@
     app: app,
     auth: app.auth(),
     db: db,
+    storage: storage,
 
     /* Devuelve una instancia secundaria de Firebase Auth, aislada de la sesión principal.
        Se usa para crear cuentas de nuevos usuarios (laboratorios/bacteriólogos) sin

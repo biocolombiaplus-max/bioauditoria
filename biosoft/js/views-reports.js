@@ -42,34 +42,55 @@
     // demasiado grande).
     if (!(tenant.paginaWeb && tenant.paginaWeb.activo)) return Promise.resolve({ publicado: false, razon: "La Página Web no está activada en Configuración." });
     if (!order.codigoConsulta) return Promise.resolve({ publicado: false, razon: "Esta orden no tiene código de consulta generado." });
-    var pdfBase64 = bytesABase64(bytes);
-    // Firestore limita cada documento a 1 MB — un informe con MUCHOS
-    // exámenes/páginas podría acercarse a ese límite codificado en base64
-    // (~33% más pesado que el PDF original). Se deja un margen amplio en
-    // vez de dejar que la escritura falle sola.
-    if (pdfBase64.length >= 900000) {
-      // Antes de rendirse: un "PDF del equipo" anexado (ver "Adjuntar PDF
-      // del equipo" en views-results.js) puede pesar varios MB por sí solo
-      // (un escaneo/foto sin comprimir del propio analizador) — bug real
-      // reportado, caso repetido con el mismo laboratorio — y es solo un
-      // respaldo OPCIONAL, nunca el resultado en sí (que ya quedó
-      // capturado normalmente en la tabla de cada examen). Se reintenta
-      // reconstruyendo el PDF sin esos anexos (los resultados remitidos a
-      // un laboratorio externo SÍ se conservan siempre, esos son parte
-      // sustancial del resultado) — publicar esta versión liviana es
-      // mejor que no publicar nada.
-      return window.BIO_PDF.buildResultadosPDF(order, pac, tenant, modo || "final", { omitirAnexosEquipo: true }).then(function (bytesLigero) {
-        var pdfBase64Ligero = bytesABase64(bytesLigero);
-        if (pdfBase64Ligero.length >= 900000) {
-          var razonGrande = "El PDF de esta orden es demasiado grande para publicarlo en la Página Web (límite de Firestore), incluso quitando el PDF anexado del equipo.";
-          console.warn("BIOsoft: " + razonGrande);
-          return { publicado: false, razon: razonGrande };
-        }
-        console.warn("BIOsoft: el PDF completo era demasiado grande para la Página Web — se publicó sin el PDF anexado del equipo (solo un respaldo opcional); el paciente sigue viendo sus resultados con normalidad.");
-        return continuarPublicacion(pdfBase64Ligero, true);
-      });
+
+    // El PDF se sube como ARCHIVO REAL a Firebase Storage — sin el límite
+    // de 1 MiB por documento que tiene Firestore. Antes el PDF completo se
+    // guardaba como texto base64 DENTRO del documento de Firestore, y una
+    // orden con muchos exámenes o varias firmas de bioanalistas distintos
+    // podía superar ese límite aun quitando el PDF anexado del equipo (bug
+    // real reportado, recurrente: "El PDF de esta orden es demasiado
+    // grande para publicarlo"). Si Storage no está disponible todavía
+    // (proyecto sin activarlo en la consola de Firebase, o la subida
+    // falla por cualquier motivo), se cae de vuelta al método anterior
+    // (PDF embebido en Firestore, con su límite de siempre) para no dejar
+    // de publicar nada solo por esto — el laboratorio sigue funcionando
+    // exactamente igual que antes mientras activa Storage.
+    return S.resultadosPublicos.subirPdf(order.tenantId, order.codigoConsulta, bytes).then(function (pdfUrl) {
+      return continuarPublicacion({ pdfUrl: pdfUrl }, false);
+    }).catch(function (errStorage) {
+      console.warn("BIOsoft: no se pudo subir el PDF a Firebase Storage, se usa el método anterior (embebido en Firestore) como respaldo ->", errStorage);
+      return publicarEmbebidoEnFirestore();
+    });
+
+    // Respaldo: el método de siempre (el PDF como texto base64 dentro del
+    // documento de Firestore), con su límite de 1 MiB de toda la vida —
+    // solo se llega aquí si Storage no está disponible o la subida falló.
+    function publicarEmbebidoEnFirestore() {
+      var pdfBase64 = bytesABase64(bytes);
+      if (pdfBase64.length >= 900000) {
+        // Antes de rendirse: un "PDF del equipo" anexado (ver "Adjuntar PDF
+        // del equipo" en views-results.js) puede pesar varios MB por sí solo
+        // (un escaneo/foto sin comprimir del propio analizador) — bug real
+        // reportado, caso repetido con el mismo laboratorio — y es solo un
+        // respaldo OPCIONAL, nunca el resultado en sí (que ya quedó
+        // capturado normalmente en la tabla de cada examen). Se reintenta
+        // reconstruyendo el PDF sin esos anexos (los resultados remitidos a
+        // un laboratorio externo SÍ se conservan siempre, esos son parte
+        // sustancial del resultado) — publicar esta versión liviana es
+        // mejor que no publicar nada.
+        return window.BIO_PDF.buildResultadosPDF(order, pac, tenant, modo || "final", { omitirAnexosEquipo: true }).then(function (bytesLigero) {
+          var pdfBase64Ligero = bytesABase64(bytesLigero);
+          if (pdfBase64Ligero.length >= 900000) {
+            var razonGrande = "El PDF de esta orden es demasiado grande para publicarlo en la Página Web (límite de Firestore, y Firebase Storage no está disponible como respaldo), incluso quitando el PDF anexado del equipo.";
+            console.warn("BIOsoft: " + razonGrande);
+            return { publicado: false, razon: razonGrande };
+          }
+          console.warn("BIOsoft: el PDF completo era demasiado grande para la Página Web — se publicó sin el PDF anexado del equipo (solo un respaldo opcional); el paciente sigue viendo sus resultados con normalidad.");
+          return continuarPublicacion({ pdfBase64: pdfBase64Ligero }, true);
+        });
+      }
+      return continuarPublicacion({ pdfBase64: pdfBase64 }, false);
     }
-    return continuarPublicacion(pdfBase64, false);
 
     // Historial de resultados anteriores del MISMO paciente, ya publicados
     // con su propio código — nunca se arma buscando por número de documento
@@ -79,7 +100,7 @@
     // numeroOrden, fechaOrden}, sin el PDF) para que sitio-web.js muestre el
     // más reciente resaltado y el resto en orden cronológico, y descargue
     // cada PDF puntual solo cuando el paciente pida verlo.
-    function continuarPublicacion(pdfBase64Final, sinAnexoEquipo) {
+    function continuarPublicacion(pdf, sinAnexoEquipo) {
       var otrasOrdenesPaciente = S.listOrders(order.tenantId).filter(function (o) {
         return o.patientId === order.patientId && o.id !== order.id && o.codigoConsulta && o.enviado;
       });
@@ -89,7 +110,12 @@
       return S.resultadosPublicos.set(order.codigoConsulta, {
         tenantId: order.tenantId, numeroDocumento: pac ? pac.numeroDocumento : "",
         nombrePaciente: pac ? U.nombreCompleto(pac) : "", numeroOrden: order.numeroOrden, fechaOrden: order.fechaOrden,
-        pdfDataUrl: "data:application/pdf;base64," + pdfBase64Final,
+        // pdfUrl (Storage, el camino nuevo) o pdfDataUrl (Firestore, el
+        // respaldo de siempre) — sitio-web.js acepta cualquiera de los dos,
+        // así que un resultado publicado antes de este cambio (solo con
+        // pdfDataUrl) sigue viéndose exactamente igual.
+        pdfUrl: pdf.pdfUrl || null,
+        pdfDataUrl: pdf.pdfBase64 ? ("data:application/pdf;base64," + pdf.pdfBase64) : null,
         // Resumen por examen (listo/pendiente) y estado general de la orden —
         // para que el portal público (sitio-web.js) le muestre al paciente,
         // SIN tener que abrir el PDF, cuáles exámenes ya están y cuáles
