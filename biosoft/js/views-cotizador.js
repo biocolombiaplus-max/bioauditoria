@@ -67,7 +67,17 @@
     // cambia la sede donde se está trabajando (eso lo sigue controlando
     // BIO_AUTH.sedeVistaAdmin()/sedeRestringida en el resto del sistema) —
     // es solo qué lista de precios se está viendo/editando en esta pantalla.
-    var sedeListaPreciosId = "";
+    // Antes esto SIEMPRE arrancaba en "" (Lista General), sin importar la
+    // sede asignada al usuario — un cajero/bioanalista de una sede con su
+    // propia lista de precios (ver "Lista de Precios por Sede" arriba)
+    // podía terminar cotizando con los precios de OTRA sede sin darse
+    // cuenta (bug real reportado: "que solo vea lo que está asignado a
+    // él"). Ahora, si el usuario está restringido a una sola sede (ver
+    // BIO_AUTH.sedeRestringida), arranca viendo YA la lista de esa sede —
+    // y el selector de abajo queda deshabilitado para que no pueda
+    // cambiarla por error. Un Administrador (o alguien con "ver todas las
+    // sedes") sigue pudiendo elegir libremente cuál ver, como siempre.
+    var sedeListaPreciosId = BIO_AUTH.sedeRestringida() ? BIO_AUTH.sedeEnUso() : "";
     var cotizaciones = [];
     var customExams = []; // exámenes propios del laboratorio, fuera del catálogo global
     var convenios = [];
@@ -620,9 +630,12 @@
     function selectorSedeListaPreciosHtml() {
       var sedes = sedesParaListaPrecios();
       if (!sedes.length) return "";
+      var restringida = BIO_AUTH.sedeRestringida();
       return '<fieldset style="margin-bottom:14px"><legend>🏢 Lista de Precios por Sede</legend>' +
-        '<p class="text-muted" style="margin-top:0;font-size:12.5px">Por defecto, todas tus sedes cobran según la Lista General de abajo. Si una sede en particular necesita precios distintos (ej. otro costo de arriendo o personal), elígela aquí y ajusta SOLO los exámenes que cambian — el resto sigue tomando automáticamente el precio general, sin tener que duplicar toda la lista.</p>' +
-        '<div class="field"><label>Viendo</label><select id="sel-sede-precios">' +
+        '<p class="text-muted" style="margin-top:0;font-size:12.5px">' + (restringida
+          ? "Estás viendo la lista de precios de tu sede asignada — para evitar errores, no puedes ver ni cotizar con la de otra sede desde aquí."
+          : "Por defecto, todas tus sedes cobran según la Lista General de abajo. Si una sede en particular necesita precios distintos (ej. otro costo de arriendo o personal), elígela aquí y ajusta SOLO los exámenes que cambian — el resto sigue tomando automáticamente el precio general, sin tener que duplicar toda la lista.") + "</p>" +
+        '<div class="field"><label>Viendo</label><select id="sel-sede-precios" ' + (restringida ? "disabled" : "") + '>' +
         '<option value="" ' + (sedeListaPreciosId ? "" : "selected") + '>📋 Lista General (todas las sedes sin precio propio)</option>' +
         sedes.map(function (s) { return '<option value="' + s.id + '" ' + (s.id === sedeListaPreciosId ? "selected" : "") + '>' + U.esc(s.nombre) + "</option>"; }).join("") +
         "</select></div>" +
