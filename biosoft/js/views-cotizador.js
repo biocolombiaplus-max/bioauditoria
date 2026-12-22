@@ -1130,15 +1130,20 @@
     // también en Órdenes de Laboratorio y Resultados, no solo en el
     // Cotizador (donde antes vivían solos, bajo "Referencia Externa").
     //
-    // La SECCIÓN de cada uno se adivina por su CUPS: si coincide con un
-    // examen del catálogo de fábrica, se usa la MISMA sección de ese
-    // examen (un CUPS de Hematología cae en Hematología, aunque el
-    // nombre sea distinto) — así el catálogo propio queda organizado por
-    // sección "como si fueran los exámenes precargados", en vez de
-    // amontonado todo en una sola lista plana que obliga a buscar cada
-    // examen por nombre. Solo cuando el CUPS no coincide con nada de
-    // fábrica cae en la sección genérica "Mi Lista de Precios" (100%
-    // reasignable después, examen por examen, desde Catálogo). Usa el
+    // La SECCIÓN de cada uno se adivina en dos pasos: 1) por su CUPS, si
+    // coincide con un examen del catálogo de fábrica, se usa la MISMA
+    // sección de ese examen (un CUPS de Hematología cae en Hematología,
+    // aunque el nombre sea distinto); 2) si no, por palabras clave de su
+    // NOMBRE (ver C.seccionPorNombre en catalog.js) — necesario porque el
+    // catálogo de fábrica de BIOsoft solo trae un set base (~150
+    // exámenes), así que la gran mayoría de un catálogo de referencia
+    // real (puede traer miles) no tiene NINGÚN CUPS en común con él. Así
+    // el catálogo propio queda organizado por sección "como si fueran
+    // los exámenes precargados", en vez de amontonado todo en una sola
+    // lista plana que obliga a buscar cada examen por nombre. Solo
+    // cuando ninguna de las dos pistas acierta cae en la sección
+    // genérica "Mi Lista de Precios" (100% reasignable después, examen
+    // por examen, desde Catálogo). Usa el
     // Código de re-subida (codigoExcel) = CUPS + nombre, NUNCA solo el
     // CUPS — mismo motivo que en subirExcelPrecios: un archivo real puede
     // traer decenas de exámenes distintos bajo un mismo CUPS genérico
@@ -1149,9 +1154,11 @@
       var examenPorCups = {};
       C.EXAMENES.forEach(function (ex) { examenPorCups[ex.cups] = ex; });
       var seccionCatchAll = null;
-      function seccionDestino(cups) {
+      function seccionDestino(cups, nombre) {
         var factoryExam = examenPorCups[cups];
         if (factoryExam) return factoryExam.seccion;
+        var porNombre = C.seccionPorNombre(nombre);
+        if (porNombre) return porNombre;
         if (!seccionCatchAll) {
           seccionCatchAll = (tenant.seccionesPersonalizadas || []).filter(function (s) { return s.nombre === "Mi Lista de Precios"; })[0];
           if (!seccionCatchAll) seccionCatchAll = C.crearSeccionPersonalizada(tenant, "Mi Lista de Precios");
@@ -1161,7 +1168,7 @@
       function clave(p) { return p.cups + "::" + String(p.nombre || "").trim().toUpperCase(); }
       var grupos = personalizados.map(function (p) {
         return {
-          codigoExcel: clave(p), nombre: p.nombre, seccion: seccionDestino(p.cups), cups: p.cups,
+          codigoExcel: clave(p), nombre: p.nombre, seccion: seccionDestino(p.cups, p.nombre), cups: p.cups,
           metodo: "", muestra: "", tubo: "seco", parametros: [C.texto("RESULTADO", "Resultado", "")]
         };
       });

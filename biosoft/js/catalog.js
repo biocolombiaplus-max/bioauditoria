@@ -2311,29 +2311,70 @@
      ("Examen propio") sin dejar de aparecer junto a ellos y al catálogo
      de fábrica de BIOsoft — nunca lo reemplaza ni lo oculta.
      Devuelve { creados, actualizados }. */
-  /* Reubica, EN SU LUGAR, cada examen propio/Excel (tenant.examenesPersonalizados)
-     cuyo CUPS coincida con uno del catálogo de fábrica, a la MISMA sección
-     que ese examen de fábrica usa (ej. un CUPS de Hematología cae en
-     Hematología, aunque el examen propio tenga otro nombre) — en vez de
-     dejarlos todos amontonados en una sola sección genérica. No toca los
-     que no tienen CUPS o cuyo CUPS no coincide con nada de fábrica (esos
-     se quedan donde estén, para reasignar a mano). Pensado para arreglar
-     de una vez un catálogo propio que quedó mal organizado por haberse
-     creado ANTES de que esta regla existiera (ver promoverACatalogoPropio
-     en views-cotizador.js, que ya aplica esto mismo a los NUEVOS). Devuelve
-     cuántos exámenes se reubicaron. */
+  /* Diccionario de palabras clave para "adivinar" la sección de un
+     examen propio por su NOMBRE, para cuando su CUPS no coincide con
+     nada del catálogo de fábrica — el caso más común al migrar la lista
+     de precios completa de un laboratorio de referencia: el catálogo de
+     fábrica de BIOsoft solo trae un set base (~150 exámenes), así que la
+     enorme mayoría de un catálogo de referencia real (puede traer
+     miles) no va a tener NINGÚN CUPS en común con él. Sin esto, todos
+     esos exámenes quedarían amontonados en una sola sección genérica.
+     No pretende ser perfecto ni cubrir cada examen — uno que no calza
+     con ninguna palabra se queda en la sección genérica, 100%
+     reasignable a mano después desde Catálogo. */
+  var PALABRAS_SECCION = {
+    hematologia: ["hemograma", "cuadro hematico", "hemoglobina", "hematocrito", "leucocitos", "plaquetas", "reticulocitos", "extendido de sangre", "eritrosedimentacion", "vsg", "frotis de sangre", "indices eritrocitarios"],
+    coagulacion: ["protrombina", "ptt", "tiempo de tromboplastina", "inr", "fibrinogeno", "dimero d", "tiempo de trombina", "factor v", "factor viii", "factor ix", "coagulacion"],
+    banco: ["grupo sanguineo", "hemoclasificacion", "coombs", "banco de sangre", "anticuerpos irregulares", "rh factor"],
+    quimica: ["glicemia", "glucosa", "colesterol", "trigliceridos", "creatinina", "nitrogeno ureico", "bun", "acido urico", "bilirrubina", "transaminasa", "tgo", "tgp", " ast ", " alt ", "fosfatasa alcalina", "proteinas totales", "albumina", "amilasa", "lipasa", "deshidrogenasa lactica", "ldh", "cpk", "creatin quinasa", "calcio", "fosforo", "magnesio", "hierro", "ferritina", "perfil lipidico", "perfil hepatico", "perfil renal", "electroforesis de proteinas"],
+    uroanalisis: ["parcial de orina", "uroanalisis", "sedimento urinario", "microalbuminuria", "proteinuria", "depuracion de creatinina", "orina de 24 horas"],
+    coprologia: ["coprologico", "coproscopico", "parasitos", "parasitologico", "sangre oculta en heces", "en heces", "giardia", "rotavirus"],
+    inmunologia: ["anticuerpos", "iga ", "igg", "igm", "ige", "alergeno", "serologia", "elisa", "vdrl", "widal", "proteina c reactiva", "factor reumatoideo", "ana(", "complemento", "helicobacter", "ebna", "citomegalovirus", "toxoplasma", "rubeola"],
+    microbiologia: ["cultivo", "urocultivo", "coprocultivo", "hemocultivo", "antibiograma", "gram", "koh", "micologico", "baciloscopia", "bk ", "cultivo y antibiograma"],
+    hormonas: ["tsh", "triyodotironina", "tiroxina", " t3 ", " t4 ", "cortisol", "prolactina", "testosterona", "progesterona", "estradiol", "fsh", "lh ", "insulina", "hormona", "paratohormona", " pth ", "beta hcg", "gonadotropina"],
+    marcadores: ["psa", "antigeno prostatico", "cea", "afp", "ca 19-9", "ca 125", "ca 15-3", "ca 72-4", "ca 27-29", "marcador tumoral"],
+    gases: ["gases arteriales", "electrolitos"]
+  };
+  function quitarAcentos(s) {
+    return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
+  function seccionPorNombre(nombre) {
+    var n = " " + quitarAcentos(nombre) + " ";
+    var secciones = Object.keys(PALABRAS_SECCION);
+    for (var i = 0; i < secciones.length; i++) {
+      var palabras = PALABRAS_SECCION[secciones[i]];
+      for (var j = 0; j < palabras.length; j++) {
+        if (n.indexOf(quitarAcentos(palabras[j])) !== -1) return secciones[i];
+      }
+    }
+    return null;
+  }
+
+  /* Reubica, EN SU LUGAR, cada examen propio/Excel
+     (tenant.examenesPersonalizados): primero por CUPS, si coincide con
+     uno del catálogo de fábrica, a la MISMA sección que ese examen de
+     fábrica usa (ej. un CUPS de Hematología cae en Hematología, aunque
+     el examen propio tenga otro nombre); si no, por palabras clave de
+     su NOMBRE (ver seccionPorNombre) — pero solo para los que siguen en
+     la sección genérica "Mi Lista de Precios" (o sin sección), nunca
+     para uno que el laboratorio ya reasignó a mano a otra sección. Antes
+     de esto, dejaba todo amontonado en una sola sección genérica.
+     Pensado para arreglar de una vez un catálogo propio que quedó mal
+     organizado por haberse creado ANTES de que esta regla existiera (ver
+     promoverACatalogoPropio en views-cotizador.js, que ya aplica esto
+     mismo a los NUEVOS). Devuelve cuántos exámenes se reubicaron. */
   function reclasificarExamenesPropiosPorCups(tenant) {
     if (!tenant.examenesPersonalizados || !tenant.examenesPersonalizados.length) return 0;
     var examenPorCups = {};
     EXAMENES.forEach(function (ex) { examenPorCups[ex.cups] = ex; });
+    var catchAll = (tenant.seccionesPersonalizadas || []).filter(function (s) { return s.nombre === "Mi Lista de Precios"; })[0];
+    var catchAllId = catchAll ? catchAll.id : null;
     var movidos = 0;
     tenant.examenesPersonalizados.forEach(function (ex) {
-      if (!ex.cups) return;
-      var factoryExam = examenPorCups[ex.cups];
-      if (factoryExam && factoryExam.seccion && ex.seccion !== factoryExam.seccion) {
-        ex.seccion = factoryExam.seccion;
-        movidos++;
-      }
+      var factoryExam = ex.cups ? examenPorCups[ex.cups] : null;
+      var destino = factoryExam ? factoryExam.seccion
+        : (!ex.seccion || ex.seccion === catchAllId) ? seccionPorNombre(ex.nombre) : null;
+      if (destino && destino !== ex.seccion) { ex.seccion = destino; movidos++; }
     });
     return movidos;
   }
@@ -2915,6 +2956,7 @@
     eliminarExamenPersonalizado: eliminarExamenPersonalizado, restablecerExamenAFabrica: restablecerExamenAFabrica,
     bulkUpsertExamenesPersonalizadosCompletos: bulkUpsertExamenesPersonalizadosCompletos,
     reclasificarExamenesPropiosPorCups: reclasificarExamenesPropiosPorCups,
+    seccionPorNombre: seccionPorNombre,
     cambiarMetodoExamen: cambiarMetodoExamen,
     cambiarSeccionExamen: cambiarSeccionExamen,
     cambiarTuboExamen: cambiarTuboExamen,
