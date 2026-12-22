@@ -1063,7 +1063,7 @@
 
           if (!matches.length && !personalizados.length) {
             var msg = !seEncontroEncabezado
-              ? "No encontramos columnas de CUPS y Precio/Tarifa en el archivo. Verifica que tenga encabezados como \"CUPS\" y \"Tarifa\" o \"Precio\"."
+              ? "No encontramos columnas de código y precio en el archivo. Verifica que tenga encabezados como \"CUPS\" o \"Código\", y \"Tarifa\", \"Precio\" o \"Valor\"."
               : "Encontramos " + filasConCupsYPrecio + " fila(s) con CUPS y precio, pero ninguno coincide con los códigos de exámenes de tu catálogo.";
             U.toast(msg, "error");
             return;
@@ -1132,6 +1132,12 @@
     // filas de cada hoja, y si hay más de una columna de precio nos quedamos
     // con la última (la más específica, normalmente la tarifa propia del
     // laboratorio va al final).
+    // Acepta "CUPS" tal cual, pero también "Código"/"Codigo"/"Cod" — muchos
+    // laboratorios arman su propio Excel de precios con esa columna en vez
+    // de llamarla "CUPS" literalmente (bug real reportado: un archivo con
+    // columna "Código" se rechazaba de plano con "No encontramos columnas
+    // de CUPS…", aunque esa columna sí traía el código correcto). También
+    // acepta "examen"/"descripcion" para el nombre, no solo "nombre".
     function ubicarEncabezado(filas) {
       var maxFilasABuscar = Math.min(filas.length, 15);
       for (var f = 0; f < maxFilasABuscar; f++) {
@@ -1139,19 +1145,30 @@
         var colCups = -1, colPrecio = -1, colNombre = -1;
         for (var c = 0; c < fila.length; c++) {
           var t = String(fila[c] || "").toLowerCase();
-          if (colCups === -1 && t.indexOf("cups") !== -1) colCups = c;
+          if (colCups === -1 && (t.indexOf("cups") !== -1 || t.indexOf("cod") !== -1)) colCups = c;
           if (t.indexOf("tarifa") !== -1 || t.indexOf("precio") !== -1 || t.indexOf("valor") !== -1) colPrecio = c;
-          if (colNombre === -1 && t.indexOf("nombre") !== -1) colNombre = c;
+          if (colNombre === -1 && (t.indexOf("nombre") !== -1 || t.indexOf("examen") !== -1 || t.indexOf("descripcion") !== -1 || t.indexOf("descripción") !== -1)) colNombre = c;
         }
         if (colCups !== -1 && colPrecio !== -1) return { fila: f, colCups: colCups, colPrecio: colPrecio, colNombre: colNombre };
       }
       return null;
     }
 
+    // Antes exigía que el código fuera PURO NÚMERO (ej. "903105") — un
+    // laboratorio con su propio esquema de códigos alfanuméricos (ej.
+    // "HEM-001") quedaba con la fila descartada en silencio, sin ningún
+    // precio cargado aunque el archivo sí trajera nombre y precio válidos.
+    // Ahora se acepta cualquier código no vacío tal cual venga — solo se
+    // sigue limpiando el ".0" que Excel le agrega a veces a un número
+    // (ver comentario de abajo). Un código así nunca va a coincidir con un
+    // CUPS real del catálogo de BIOsoft (fila sin problema, simplemente no
+    // se ofrece actualizar ese examen puntual del catálogo), pero sí entra
+    // íntegro a la lista de exámenes personalizados del laboratorio, con
+    // su propio nombre y precio — que es exactamente lo que se espera.
     function normalizarCups(v) {
       var s = String(v == null ? "" : v).trim();
       if (/^\d+\.0$/.test(s)) s = s.slice(0, -2);
-      return /^\d+$/.test(s) ? s : "";
+      return s;
     }
 
     // ---------------------------------------------------------------------
@@ -2065,7 +2082,7 @@
           var matches = Object.keys(matchesPorExamId).map(function (k) { return matchesPorExamId[k]; });
           if (!matches.length) {
             var msg = !seEncontroEncabezado
-              ? "No encontramos columnas de CUPS y Tarifa/Precio en el archivo. Verifica que tenga encabezados como \"CUPS\" y \"Tarifa\" o \"Precio\"."
+              ? "No encontramos columnas de código y precio en el archivo. Verifica que tenga encabezados como \"CUPS\" o \"Código\", y \"Tarifa\", \"Precio\" o \"Valor\"."
               : "Encontramos " + filasConCupsYPrecio + " fila(s) con CUPS y precio, pero ninguno coincide con exámenes de tu catálogo.";
             U.toast(msg, "error");
             return;
