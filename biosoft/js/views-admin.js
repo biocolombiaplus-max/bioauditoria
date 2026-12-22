@@ -2880,6 +2880,17 @@
         '<p class="text-muted" style="margin-top:0;font-size:12.5px">Define en qué orden aparecen las secciones (Hematología, Química Sanguínea, etc.) en el informe de resultados — ej. que Hematología siempre salga primero y Química después, sin importar en qué orden se agregaron los exámenes a esa orden en particular. Usa las flechas para acomodarlas a gusto; el cambio se guarda solo, al instante.</p>' +
         '<div id="orden-secciones-box"></div>' +
         "</fieldset>" +
+        '<fieldset><legend>Orden de Laboratorio (PDF)</legend>' +
+        '<p class="text-muted" style="margin-top:0;font-size:12.5px">Afecta el PDF de "Orden de Laboratorio" que se genera desde "Más acciones" de una orden (imprimir, descargar o enviar por WhatsApp) — el documento con los exámenes solicitados, no el informe de resultados.</p>' +
+        '<div class="field" style="max-width:320px"><label>Tamaño de impresión</label><select id="f_ordenLabTamano">' +
+        '<option value="completa" ' + (tenant.ordenLaboratorioTamano !== "mediacarta" ? "selected" : "") + '>Página completa (carta)</option>' +
+        '<option value="mediacarta" ' + (tenant.ordenLaboratorioTamano === "mediacarta" ? "selected" : "") + '>Media carta</option>' +
+        "</select></div>" +
+        '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Media carta ahorra papel — útil para laboratorios que la imprimen solo como soporte físico de lo que se va a procesar.</p>' +
+        '<div class="checkbox-row"><input type="checkbox" id="f_ordenLabMostrarMuestra" ' + (tenant.ordenLaboratorioMostrarMuestra !== false ? "checked" : "") + '/><label style="margin:0" for="f_ordenLabMostrarMuestra">Mostrar la columna "Muestra / Tubo"</label></div>' +
+        '<div class="checkbox-row" style="margin-top:6px"><input type="checkbox" id="f_ordenLabMostrarPrecio" ' + (tenant.ordenLaboratorioMostrarPrecio ? "checked" : "") + '/><label style="margin:0" for="f_ordenLabMostrarPrecio">Mostrar la columna "Precio" de cada examen</label></div>' +
+        '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Apagada por defecto — actívala si quieres que esta orden también sirva como cotización impresa para el paciente.</p>' +
+        "</fieldset>" +
         '<fieldset><legend>Control de Calidad</legend>' +
         '<div class="checkbox-row"><input type="checkbox" id="f_qcPermitirFechaAtrasada" ' + (tenant.qcPermitirFechaAtrasada ? "checked" : "") + '/><label style="margin:0" for="f_qcPermitirFechaAtrasada">Permitir registrar un control de calidad con fecha anterior</label></div>' +
         '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Útil cuando se olvida digitar el valor de un día — con esto activado, en Control de Calidad → "Captura de Hoy" aparece la opción de elegir una fecha pasada para registrarlo. Nunca se puede elegir hoy ni una fecha futura (esas siguen el flujo normal). Apagado por defecto.</p>' +
@@ -3176,6 +3187,9 @@
       tenant.datosPacienteEstiloDiscreto = document.getElementById("f_datosPacienteEstiloDiscreto").checked;
       tenant.ocultarInterpretacion = document.getElementById("f_ocultarInterpretacion").checked;
       tenant.ocultarValorReferencia = document.getElementById("f_ocultarValorReferencia").checked;
+      tenant.ordenLaboratorioTamano = document.getElementById("f_ordenLabTamano").value;
+      tenant.ordenLaboratorioMostrarMuestra = document.getElementById("f_ordenLabMostrarMuestra").checked;
+      tenant.ordenLaboratorioMostrarPrecio = document.getElementById("f_ordenLabMostrarPrecio").checked;
       tenant.qcPermitirFechaAtrasada = document.getElementById("f_qcPermitirFechaAtrasada").checked;
       var campoEpsEl = document.getElementById("f_campoEps");
       tenant.camposReporte = {
@@ -3237,6 +3251,7 @@
           firmaTamanoPorcentaje: tenant.firmaTamanoPorcentaje,
           colorBandaSeccion: tenant.colorBandaSeccion, bandaSeccionSinColor: tenant.bandaSeccionSinColor, membreteEnTodasLasHojas: tenant.membreteEnTodasLasHojas,
           datosPacienteEstiloDiscreto: tenant.datosPacienteEstiloDiscreto, ocultarInterpretacion: tenant.ocultarInterpretacion, ocultarValorReferencia: tenant.ocultarValorReferencia,
+          ordenLaboratorioTamano: tenant.ordenLaboratorioTamano, ordenLaboratorioMostrarMuestra: tenant.ordenLaboratorioMostrarMuestra, ordenLaboratorioMostrarPrecio: tenant.ordenLaboratorioMostrarPrecio,
           qcPermitirFechaAtrasada: tenant.qcPermitirFechaAtrasada,
           camposReporte: tenant.camposReporte, fuenteReporte: tenant.fuenteReporte, tamanoFuenteReporte: tenant.tamanoFuenteReporte,
           piePaginaPersonalizado: tenant.piePaginaPersonalizado,
