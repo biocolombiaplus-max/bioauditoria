@@ -584,15 +584,7 @@
           // en el resumen de abajo como en el recibo que se le entrega al
           // paciente (ver pdf-recibo-orden.js) — a propósito nunca se
           // esconde, al contrario del recargo de Cashea.
-          (tenant.mostrarPrecioOrden ? '<div class="field"><label>Descuento (opcional)</label>' +
-            '<div class="flex gap-2">' +
-              '<select id="f_descuentoTipo" style="max-width:170px">' +
-                '<option value="">Sin descuento</option>' +
-                '<option value="porcentaje">Porcentaje (%)</option>' +
-                '<option value="valor">Valor fijo</option>' +
-              "</select>" +
-              '<input id="f_descuentoValor" type="number" step="any" min="0" value="0" style="display:none;max-width:150px" placeholder="0"/>' +
-            "</div></div>" : "") +
+          (tenant.mostrarPrecioOrden ? campoDescuentoHtml() : "") +
           (tenant.mostrarPrecioOrden ? '<div class="field"><label>Valor a Cobrar</label>' +
             '<div id="resumen-cobro"></div>' +
             '<input id="f_valorCobrar" type="text" inputmode="decimal" value=""/>' +
@@ -992,6 +984,43 @@
       if (chkCuotaAdmin && chkCuotaAdmin.checked) total += (tenant.cuotaAdministrativaValor || 0);
       return total;
     }
+    // Un cajero/auxiliar con "Solo puede elegir entre los descuentos
+    // preestablecidos" activado (ver "Usuarios del Laboratorio" → Editar)
+    // ya no ve el selector libre de Porcentaje/Valor fijo + el campo para
+    // escribir cualquier número — en su lugar ve un <select> con solo los
+    // descuentos que el Administrador ya creó (Configuración → Operación
+    // → "Descuentos Preestablecidos"). Por dentro sigue usando los mismos
+    // #f_descuentoTipo/#f_descuentoValor de siempre (aquí ocultos), así
+    // calcularDescuentoSeleccion() no tiene que cambiar nada. Un
+    // Administrador nunca queda restringido, sin importar lo que tenga
+    // marcado su propio usuario.
+    function campoDescuentoHtml() {
+      var presets = tenant.descuentosPreestablecidos || [];
+      var restringido = session.rol !== "admin" && session.descuentoSoloPreestablecidos;
+      if (!restringido) {
+        return '<div class="field"><label>Descuento (opcional)</label>' +
+          '<div class="flex gap-2">' +
+            '<select id="f_descuentoTipo" style="max-width:170px">' +
+              '<option value="">Sin descuento</option>' +
+              '<option value="porcentaje">Porcentaje (%)</option>' +
+              '<option value="valor">Valor fijo</option>' +
+            "</select>" +
+            '<input id="f_descuentoValor" type="number" step="any" min="0" value="0" style="display:none;max-width:150px" placeholder="0"/>' +
+          "</div></div>";
+      }
+      if (!presets.length) {
+        return '<div class="field"><label>Descuento (opcional)</label>' +
+          '<p class="text-muted" style="margin:0;font-size:12.5px">Tu laboratorio todavía no tiene descuentos preestablecidos — pídele al Administrador que cree uno en Configuración si necesitas aplicar alguno.</p>' +
+          '<input type="hidden" id="f_descuentoTipo" value=""/><input type="hidden" id="f_descuentoValor" value="0"/>' +
+          "</div>";
+      }
+      return '<div class="field"><label>Descuento (opcional)</label><select id="f_descuentoPreset">' +
+        '<option value="">Sin descuento</option>' +
+        presets.map(function (d) { return '<option value="' + d.id + '">' + U.esc(d.nombre) + " (" + (d.tipo === "porcentaje" ? d.valor + "%" : fmtMoneda(d.valor)) + ")</option>"; }).join("") +
+        "</select>" +
+        '<input type="hidden" id="f_descuentoTipo" value=""/><input type="hidden" id="f_descuentoValor" value="0"/>' +
+        "</div>";
+    }
     // Descuento puntual de la orden (campo "Descuento" del formulario),
     // calculado sobre el subtotal YA con convenio/cuota administrativa
     // aplicados. Un % se topa en 100 y un valor fijo nunca pasa del
@@ -1122,6 +1151,19 @@
           sugerirValorCobrar();
         });
       }
+      // Modo "solo descuentos preestablecidos" (ver campoDescuentoHtml más
+      // arriba): #f_descuentoTipo/#f_descuentoValor son campos OCULTOS
+      // aquí, así que asignarles .value a mano (como se hace abajo) nunca
+      // dispara su propio evento "change" — por eso este selector tiene su
+      // propio wiring aparte, en vez de depender del de selDescuentoTipo.
+      var selDescuentoPreset = document.getElementById("f_descuentoPreset");
+      if (selDescuentoPreset) selDescuentoPreset.addEventListener("change", function () {
+        var preset = (tenant.descuentosPreestablecidos || []).filter(function (d) { return d.id === selDescuentoPreset.value; })[0];
+        document.getElementById("f_descuentoTipo").value = preset ? preset.tipo : "";
+        document.getElementById("f_descuentoValor").value = preset ? preset.valor : "0";
+        precioEditadoManualmente = false;
+        sugerirValorCobrar();
+      });
     }
 
     document.getElementById("btn-save-order").addEventListener("click", function () {

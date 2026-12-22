@@ -67,6 +67,14 @@
       puedeGestionarRemisiones: !!user.puedeGestionarRemisiones,
       permisosExtra: user.permisosExtra || [],
       permisosRestringidos: user.permisosRestringidos || [],
+      // Permisos de precios/descuentos para cajero(a)/recepción (ver
+      // "Usuarios del Laboratorio" → Editar): por defecto (sin marcar)
+      // mantienen exactamente el comportamiento de siempre — pueden editar
+      // la Lista de Precios y escribir cualquier descuento libremente en
+      // Nueva Orden. El Administrador puede restringir esto puntualmente
+      // por usuario, sin afectar a los demás.
+      restringirPrecios: !!user.restringirPrecios,
+      descuentoSoloPreestablecidos: !!user.descuentoSoloPreestablecidos,
       // sedeId: la sede fija de este usuario (ver AISLAMIENTO POR SEDE más
       // abajo). verTodasLasSedes: aunque tenga una sede fija asignada, el
       // Administrador le dio permiso de además poder ver el consolidado de
@@ -185,6 +193,8 @@
           s.puedeGestionarRemisiones = !!usuarioActual.puedeGestionarRemisiones;
           s.sedeId = usuarioActual.sedeId || "";
           s.verTodasLasSedes = !!usuarioActual.verTodasLasSedes;
+          s.restringirPrecios = !!usuarioActual.restringirPrecios;
+          s.descuentoSoloPreestablecidos = !!usuarioActual.descuentoSoloPreestablecidos;
           s.rol = usuarioActual.rol || s.rol;
           sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));
         }

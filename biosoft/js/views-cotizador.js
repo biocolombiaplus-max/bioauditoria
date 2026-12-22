@@ -56,6 +56,11 @@
   window.BIO_VIEWS.cotizador = function (root) {
     var session = BIO_AUTH.getSession();
     var tenantId = session.tenantId;
+    // Cajero/recepción con "No permitir que este usuario edite la Lista de
+    // Precios" activado (ver "Usuarios del Laboratorio" → Editar) solo
+    // puede CONSULTAR esta pantalla — un Administrador nunca queda
+    // restringido, sin importar lo que tenga marcado su propio usuario.
+    var preciosRestringidos = session.rol !== "admin" && session.restringirPrecios;
     var tenant;
     var vista = "nueva";
     var precios = {}; // examId -> precio EFECTIVO (de la sede elegida, o general si no hay sede/override)
@@ -644,12 +649,15 @@
     function buildPreciosHtml() {
       var moneda = tenant.monedaAdicional || {};
       var monedaBaseActual = C.monedaBaseLabel(tenant);
-      return '<p class="text-muted" style="margin-top:14px">Define el precio de cada examen — edita los que necesites y haz clic en "Guardar Cambios" al final para aplicarlos todos de una vez (no se guarda solo con salir del campo). También puedes descargar una plantilla en Excel, editarla y volver a subirla si son muchos.</p>' +
+      return '<p class="text-muted" style="margin-top:14px">' + (preciosRestringidos
+          ? "Puedes consultar los precios de cada examen, pero tu Administrador no te dio permiso para editarlos."
+          : 'Define el precio de cada examen — edita los que necesites y haz clic en "Guardar Cambios" al final para aplicarlos todos de una vez (no se guarda solo con salir del campo). También puedes descargar una plantilla en Excel, editarla y volver a subirla si son muchos.') + "</p>" +
         selectorSedeListaPreciosHtml() +
+        (preciosRestringidos ? "" :
         '<div class="flex gap-2 wrap" style="margin-bottom:12px">' +
         '<button class="btn btn-outline btn-sm" id="btn-descargar-plantilla">' + U.icon("download") + " Descargar Plantilla Excel</button>" +
         '<label class="btn btn-outline btn-sm" style="cursor:pointer">' + U.icon("plus") + ' Subir Excel de Precios' + (sedeListaPreciosId ? ' (para esta sede)' : '') + '<input type="file" id="input-excel-precios" accept=".xlsx,.xls,.csv" style="display:none"/></label>' +
-        "</div>" +
+        "</div>") +
         '<fieldset style="margin-bottom:14px"><legend>Tu moneda y la tasa de cambio del día (para Venezuela / Ecuador)</legend>' +
         '<p class="text-muted" style="margin-top:0;font-size:12.5px">Primero indica en qué moneda tienes cargados tus precios (columna "Precio" de la tabla). Si además quieres que tus clientes vean el equivalente en otra moneda (ej. dólares o bolívares), actívala abajo con la tasa y la fecha del día — cada vez que cambie, todos los días si hace falta. El equivalente aparece junto al precio en esta lista, en cotizaciones, recibos, órdenes e historial, sin reemplazar tu moneda principal.</p>' +
         '<div id="moneda-resumen-box">' + resumenMonedaHtml(monedaBaseActual, moneda) + "</div>" +
@@ -692,7 +700,7 @@
         "</div>" +
         '<div class="table-wrap" style="max-height:480px;overflow-y:auto"><table><thead><tr><th>Examen</th><th>Sección</th><th>CUPS</th><th style="min-width:150px">Precio (' + U.esc(monedaBaseActual) + ')</th>' +
         (sedeListaPreciosId ? "<th>Origen</th>" : "") + "</tr></thead><tbody id=\"precios-tbody\"></tbody></table></div>" +
-        '<button class="btn btn-primary" id="btn-guardar-precios" style="margin-top:14px">' + U.icon("check") + " Guardar Cambios</button>";
+        (preciosRestringidos ? "" : '<button class="btn btn-primary" id="btn-guardar-precios" style="margin-top:14px">' + U.icon("check") + " Guardar Cambios</button>");
     }
 
     function renderPreciosTabla() {
@@ -712,7 +720,7 @@
       function celdaOrigenHtml(examId) {
         if (!sedeListaPreciosId) return "";
         return preciosPropiosDeSede[examId]
-          ? '<td data-celda-origen="' + examId + '"><span class="badge badge-validado" title="Este precio es propio de esta sede">🏢 Propio de esta sede</span> <button type="button" class="btn btn-ghost btn-sm" data-quitar-precio-sede="' + examId + '" title="Quitar — volver a heredar el precio general">' + U.icon("x") + "</button></td>"
+          ? '<td data-celda-origen="' + examId + '"><span class="badge badge-validado" title="Este precio es propio de esta sede">🏢 Propio de esta sede</span> ' + (preciosRestringidos ? "" : '<button type="button" class="btn btn-ghost btn-sm" data-quitar-precio-sede="' + examId + '" title="Quitar — volver a heredar el precio general">' + U.icon("x") + "</button>") + "</td>"
           : '<td data-celda-origen="' + examId + '"><span class="text-muted" style="font-size:12px">↩ Heredado del general</span></td>';
       }
       function wireCeldaOrigen(examId) {
@@ -723,9 +731,9 @@
         var valor = preciosEditados.hasOwnProperty(e.id) ? preciosEditados[e.id] : precioDe(e.id);
         var insigniaExcel = preciosOrigen[e.id] === "excel" ? ' <span class="badge badge-preliminar" title="Este precio llegó de la última plantilla de Excel que subiste">📊 Excel</span>' : "";
         return "<tr data-precio-row='" + e.id + "'><td>" + U.esc(e.nombre) + insigniaExcel + "</td><td>" + resolverSeccionNombre(e.seccion) + "</td><td>" + e.cups + "</td>" +
-          "<td><div class='flex gap-1' style='align-items:flex-start'><div style='flex:1;min-width:90px'><input type='text' inputmode='decimal' data-precio-exam='" + e.id + "' value='" + (valor || "") + "' placeholder='0'/>" +
+          "<td><div class='flex gap-1' style='align-items:flex-start'><div style='flex:1;min-width:90px'><input type='text' inputmode='decimal' data-precio-exam='" + e.id + "' value='" + (valor || "") + "' placeholder='0' " + (preciosRestringidos ? "disabled" : "") + "/>" +
           '<span data-precio-equiv="' + e.id + '" class="text-muted" style="display:block;font-size:11px;margin-top:2px">' + equivalenteMonedaTexto(valor) + "</span></div>" +
-          "<button type='button' class='btn btn-outline btn-sm' data-guardar-precio='" + e.id + "' title='Guardar este precio'>" + U.icon("check") + "</button></div></td>" + celdaOrigenHtml(e.id) + "</tr>";
+          (preciosRestringidos ? "" : "<button type='button' class='btn btn-outline btn-sm' data-guardar-precio='" + e.id + "' title='Guardar este precio'>" + U.icon("check") + "</button>") + "</div></td>" + celdaOrigenHtml(e.id) + "</tr>";
       }).join("") || '<tr><td colspan="' + colspanVacio + '" class="text-muted">Sin resultados.</td></tr>';
       // Solo actualiza preciosEditados[] y el equivalente en pantalla al
       // escribir — NUNCA guarda ni vuelve a pintar la tabla en cada tecla
@@ -956,7 +964,8 @@
           }
         });
       }
-      document.getElementById("btn-guardar-precios").addEventListener("click", function () {
+      var btnGuardarPrecios = document.getElementById("btn-guardar-precios");
+      if (btnGuardarPrecios) btnGuardarPrecios.addEventListener("click", function () {
         var pares = Object.keys(preciosEditados).map(function (examId) { return { examId: examId, precio: preciosEditados[examId] }; });
         if (!pares.length) { U.toast("No hay cambios para guardar.", "error"); return; }
         S.cotizador.bulkSetPrecios(tenantId, pares, "manual", sedeListaPreciosId);
@@ -964,8 +973,10 @@
         U.toast(sedeListaPreciosId ? "Precios de esta sede guardados." : "Precios guardados.", "success");
         cargar();
       });
-      document.getElementById("btn-descargar-plantilla").addEventListener("click", descargarPlantillaExcel);
-      document.getElementById("input-excel-precios").addEventListener("change", subirExcelPrecios);
+      var btnDescargarPlantillaPrecios = document.getElementById("btn-descargar-plantilla");
+      if (btnDescargarPlantillaPrecios) btnDescargarPlantillaPrecios.addEventListener("click", descargarPlantillaExcel);
+      var inputExcelPrecios = document.getElementById("input-excel-precios");
+      if (inputExcelPrecios) inputExcelPrecios.addEventListener("change", subirExcelPrecios);
     }
 
     function descargarPlantillaExcel() {

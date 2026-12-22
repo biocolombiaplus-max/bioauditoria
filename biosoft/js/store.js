@@ -2217,6 +2217,21 @@
     tenant.perfilesEtiqueta = (tenant.perfilesEtiqueta || []).filter(function (p) { return p.id !== perfilId; });
   }
 
+  /* Descuentos preestablecidos (ver "Descuentos Preestablecidos" en
+     Configuración → Operación) — lo que un cajero/auxiliar con el permiso
+     restringido activado (user.descuentoSoloPreestablecidos, ver
+     views-admin.js) puede elegir en Nueva Orden en vez de escribir un
+     descuento libre. */
+  function agregarDescuentoPreestablecido(tenant, datos) {
+    tenant.descuentosPreestablecidos = tenant.descuentosPreestablecidos || [];
+    var nuevo = { id: "DESC_" + Date.now().toString(36).toUpperCase(), nombre: datos.nombre, tipo: datos.tipo, valor: datos.valor };
+    tenant.descuentosPreestablecidos.push(nuevo);
+    return nuevo;
+  }
+  function eliminarDescuentoPreestablecido(tenant, descuentoId) {
+    tenant.descuentosPreestablecidos = (tenant.descuentosPreestablecidos || []).filter(function (d) { return d.id !== descuentoId; });
+  }
+
   function createTenant(data) {
     var db = loadDB();
     var id = uid("lab");
@@ -3600,6 +3615,8 @@
     eliminarEquipoConectado: eliminarEquipoConectado,
     agregarPerfilEtiqueta: agregarPerfilEtiqueta,
     eliminarPerfilEtiqueta: eliminarPerfilEtiqueta,
+    agregarDescuentoPreestablecido: agregarDescuentoPreestablecido,
+    eliminarDescuentoPreestablecido: eliminarDescuentoPreestablecido,
     getOrderByNumero: getOrderByNumero,
     recibirResultadoEquipo: recibirResultadoEquipo,
     listUsers: listUsers,

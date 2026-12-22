@@ -126,6 +126,8 @@
         }).join("") : "") +
         (tenant && tenant.multisede ? ' <span class="badge ' + (u.sedeId ? "badge-rutina" : "badge-suspendido") + '" title="Sede asignada">' + U.icon("building", "ic-sm") + " " + (u.sedeId ? U.esc(C.sedeNombre(tenant, u.sedeId)) : "Todas las sedes") + "</span>" : "") +
         (tenant && tenant.multisede && u.sedeId && u.verTodasLasSedes ? ' <span class="badge badge-preliminar" title="Puede ver todas las sedes además de la suya">🔗 + todas las sedes</span>' : "") +
+        (u.restringirPrecios ? ' <span class="badge badge-suspendido" title="No puede editar la Lista de Precios">🔒 Precios</span>' : "") +
+        (u.descuentoSoloPreestablecidos ? ' <span class="badge badge-suspendido" title="Solo puede elegir descuentos preestablecidos">🏷️ Descuentos</span>' : "") +
         "</td>" +
         "<td>" + (u.activo ? '<span class="badge badge-validado">Activo</span>' : '<span class="badge badge-pendiente">Inactivo</span>') + "</td>" +
         '<td><div class="flex gap-2"><button class="btn btn-ghost btn-sm" data-edit="' + u.id + '">' + U.icon("edit") + " Editar</button>" +
@@ -184,6 +186,7 @@
           '<div id="secciones-box" class="field"></div>' +
           '<div id="permisos-extra-box" class="field"></div>' +
           '<div id="permisos-restringidos-box" class="field"></div>' +
+          '<div id="permisos-cajero-box" class="field"></div>' +
           '<div id="convenio-aliado-box" class="field"></div>' +
           '<div id="firma-box"></div>' +
           '<div class="flex gap-2 justify-between" style="margin-top:6px">' +
@@ -270,6 +273,25 @@
         box.innerHTML = '<div class="checkbox-row" style="margin-top:-8px"><input type="checkbox" id="f_verTodasLasSedes" ' + (checked ? "checked" : "") + '/><label style="margin:0" for="f_verTodasLasSedes">🔗 Permitir que este usuario vea todas las sedes cuando lo necesite</label></div>' +
           '<p class="text-muted" style="margin:4px 0 14px;font-size:12px">Con esto marcado, podrá elegir en el Panel Principal entre ver solo su sede o el consolidado de todas — igual que el Administrador. Sin marcar, queda encerrado solo en la sede asignada arriba, sin excepción.</p>';
       }
+      // Para cajero(a)/recepción: por defecto pueden editar la Lista de
+      // Precios y escribir cualquier descuento a mano en Nueva Orden, igual
+      // que siempre — el Administrador puede restringir esto puntualmente
+      // por usuario (ej. un auxiliar nuevo que todavía no debe tocar
+      // precios, o que solo debe poder aplicar los descuentos ya aprobados
+      // en vez de inventar uno). Los descuentos preestablecidos se crean
+      // en Configuración → "Descuentos Preestablecidos".
+      function renderPermisosCajero() {
+        var rol = wrap.querySelector("#f_rol").value;
+        var box = wrap.querySelector("#permisos-cajero-box");
+        if (rol !== "cajero" && rol !== "recepcion") { box.innerHTML = ""; return; }
+        var presets = (tenant && tenant.descuentosPreestablecidos) || [];
+        box.innerHTML =
+          '<fieldset><legend>💲 Precios y Descuentos</legend>' +
+          '<div class="checkbox-row"><input type="checkbox" id="f_restringirPrecios" ' + (user.restringirPrecios ? "checked" : "") + '/><label style="margin:0" for="f_restringirPrecios">🔒 No permitir que este usuario edite la Lista de Precios (solo puede verla)</label></div>' +
+          '<div class="checkbox-row" style="margin-top:8px"><input type="checkbox" id="f_descuentoSoloPreestablecidos" ' + (user.descuentoSoloPreestablecidos ? "checked" : "") + (presets.length ? "" : " disabled") + '/><label style="margin:0" for="f_descuentoSoloPreestablecidos">🏷️ Al crear una orden, solo puede elegir entre los descuentos preestablecidos (no escribir uno libre)</label></div>' +
+          (presets.length ? "" : '<p class="text-muted" style="margin:4px 0 0;font-size:12px">Aún no has creado ningún descuento preestablecido — hazlo en Configuración → "Descuentos Preestablecidos" para poder activar esto.</p>') +
+          "</fieldset>";
+      }
       // Un usuario "aliado" no es personal del laboratorio: es el acceso de
       // solo consulta que se le entrega a una empresa/convenio (ver
       // "🤝 Convenios" en Cotizaciones) para que vea SOLO los resultados
@@ -327,12 +349,13 @@
           reader.readAsDataURL(file);
         });
       }
-      wrap.querySelector("#f_rol").addEventListener("change", function () { renderSecciones(); renderPermisosExtra(); renderPermisosRestringidos(); renderVerTodasSedes(); renderConvenioAliado(); renderFirma(); });
+      wrap.querySelector("#f_rol").addEventListener("change", function () { renderSecciones(); renderPermisosExtra(); renderPermisosRestringidos(); renderVerTodasSedes(); renderPermisosCajero(); renderConvenioAliado(); renderFirma(); });
       var selSedeForm = wrap.querySelector("#f_sedeId");
       if (selSedeForm) selSedeForm.addEventListener("change", renderVerTodasSedes);
       renderSecciones();
       renderPermisosExtra();
       renderPermisosRestringidos();
+      renderPermisosCajero();
       renderVerTodasSedes();
       renderConvenioAliado();
       renderFirma();
@@ -366,9 +389,16 @@
           nombre: g("nombre"), numeroDocumento: g("numeroDocumento"), correoContacto: g("correoContacto"), telefonoContacto: U.leerTelefonoCompuesto(wrap, "telefonoContacto"),
           username: g("username"), rol: g("rol"), secciones: secciones, tenantId: session.tenantId, activo: true,
           puedeGestionarRemisiones: false, sedeId: selSede ? selSede.value : "",
-          verTodasLasSedes: !!(chkVerTodasSedes && chkVerTodasSedes.checked)
+          verTodasLasSedes: !!(chkVerTodasSedes && chkVerTodasSedes.checked),
+          restringirPrecios: false, descuentoSoloPreestablecidos: false
         };
         if (data.rol === "bacteriologo" && chkRemisiones) data.puedeGestionarRemisiones = chkRemisiones.checked;
+        if (data.rol === "cajero" || data.rol === "recepcion") {
+          var chkRestringirPrecios = wrap.querySelector("#f_restringirPrecios");
+          var chkDescuentoPreset = wrap.querySelector("#f_descuentoSoloPreestablecidos");
+          data.restringirPrecios = !!(chkRestringirPrecios && chkRestringirPrecios.checked);
+          data.descuentoSoloPreestablecidos = !!(chkDescuentoPreset && chkDescuentoPreset.checked);
+        }
         if (BIO_ROUTER.permisosBaseRestringiblesParaRol(data.rol).length) {
           data.permisosRestringidos = Array.prototype.slice.call(wrap.querySelectorAll("[data-permrestr]:checked")).map(function (c) { return c.dataset.permrestr; });
         } else {
@@ -2422,6 +2452,57 @@
     render();
   }
 
+  // Lista de descuentos que un cajero/auxiliar con permiso restringido
+  // puede elegir en Nueva Orden en vez de escribir uno libre (ver
+  // "Usuarios del Laboratorio" → Editar → renderPermisosCajero). Vive en
+  // tenant.descuentosPreestablecidos — guardado y re-dibujado al instante
+  // con cada cambio, igual que el resto de listas chicas de Configuración.
+  function wireDescuentosPresetCard(tenant) {
+    var box = document.getElementById("descuentos-preset-box");
+    var btnAgregar = document.getElementById("btn-agregar-descuento-preset");
+    if (!box || !btnAgregar) return;
+    function render() {
+      var presets = tenant.descuentosPreestablecidos || [];
+      box.innerHTML = presets.length ? presets.map(function (d) {
+        var etiqueta = d.tipo === "porcentaje" ? d.valor + "%" : "$" + Number(d.valor || 0).toLocaleString("es-CO") + " " + C.monedaBaseLabel(tenant);
+        return '<div class="flex gap-2 items-center justify-between" style="padding:6px 0;border-bottom:1px solid var(--border)">' +
+          "<span><b>" + U.esc(d.nombre) + "</b> — " + etiqueta + "</span>" +
+          '<button type="button" class="btn btn-ghost btn-sm" data-quitar-descuento="' + d.id + '">' + U.icon("trash") + "</button>" +
+          "</div>";
+      }).join("") : '<p class="text-muted" style="margin:0">Aún no has creado ningún descuento preestablecido.</p>';
+      box.querySelectorAll("[data-quitar-descuento]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          S.eliminarDescuentoPreestablecido(tenant, b.dataset.quitarDescuento);
+          S.updateTenant(tenant.id, { descuentosPreestablecidos: tenant.descuentosPreestablecidos });
+          render();
+        });
+      });
+    }
+    btnAgregar.addEventListener("click", function () {
+      var wrap = U.openModal(
+        '<h3 class="modal-title">Agregar Descuento Preestablecido</h3>' +
+        '<div class="field"><label>Nombre (lo que verá el cajero)</label><input id="dp-nombre" placeholder="Ej. Descuento Empleados"/></div>' +
+        '<div class="form-grid">' +
+        '<div class="field"><label>Tipo</label><select id="dp-tipo"><option value="porcentaje">Porcentaje (%)</option><option value="valor">Valor fijo</option></select></div>' +
+        '<div class="field"><label>Valor</label><input id="dp-valor" type="number" step="any" min="0" placeholder="0"/></div>' +
+        "</div>" +
+        '<div class="flex gap-2 justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button type="button" class="btn btn-primary" id="dp-guardar">' + U.icon("check") + " Agregar</button></div>"
+      );
+      wrap.querySelector("#dp-guardar").addEventListener("click", function () {
+        var nombre = wrap.querySelector("#dp-nombre").value.trim();
+        var tipo = wrap.querySelector("#dp-tipo").value;
+        var valor = parseFloat(wrap.querySelector("#dp-valor").value) || 0;
+        if (!nombre) { U.toast("Ponle un nombre al descuento.", "error"); return; }
+        if (!valor) { U.toast("Indica el valor del descuento.", "error"); return; }
+        S.agregarDescuentoPreestablecido(tenant, { nombre: nombre, tipo: tipo, valor: valor });
+        S.updateTenant(tenant.id, { descuentosPreestablecidos: tenant.descuentosPreestablecidos });
+        U.closeModal(wrap);
+        render();
+      });
+    });
+    render();
+  }
+
   function abrirAgregarPerfilEtiqueta(tenant, onSaved) {
     var sugeridos = C.TAMANOS_ETIQUETA_SUGERIDOS;
     var wrap = U.openModal(
@@ -2680,6 +2761,10 @@
         '<div class="action-menu-group-title">Cuota Administrativa (opcional)</div>' +
         '<div class="field" style="max-width:260px"><label>Valor a cobrar por la Cuota Administrativa</label><input type="number" id="f_cuotaAdministrativaValor" min="0" step="0.01" value="' + (tenant.cuotaAdministrativaValor || "") + '"/></div>' +
         '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Si defines un valor aquí, vas a poder incluir la Cuota Administrativa como cargo adicional opcional al crear o editar una orden, y aparecerá como línea aparte tanto en el Recibo de Pago como en la Factura. Déjalo vacío o en 0 si tu laboratorio no cobra ninguna cuota administrativa.</p>' +
+        '<div class="action-menu-group-title">Descuentos Preestablecidos (opcional)</div>' +
+        '<p class="text-muted" style="margin-top:0;font-size:12.5px">Crea aquí los descuentos que un cajero/auxiliar con permiso restringido va a poder elegir al crear una orden (ver "Usuarios del Laboratorio" → Editar → "Solo puede elegir entre los descuentos preestablecidos") — sin poder escribir uno libre. Si nadie tiene esa restricción activada, esta lista no cambia nada todavía.</p>' +
+        '<div id="descuentos-preset-box" style="margin-bottom:10px"></div>' +
+        '<button type="button" class="btn btn-outline btn-sm" id="btn-agregar-descuento-preset">' + U.icon("plus") + " Agregar Descuento</button>" +
         // "Cashea" (financiera de compra-ahora-paga-después muy usada en
         // Venezuela) ya aparece como método de pago disponible para
         // cualquier laboratorio de Venezuela (ver metodosPagoDisponibles()
@@ -2812,6 +2897,7 @@
     wireSedesCard(tenant, function () { window.BIO_VIEWS.config(root); });
     wirePerfilesEtiquetaCard(tenant, function () { window.BIO_VIEWS.config(root); });
     wireOrdenSeccionesCard(tenant);
+    wireDescuentosPresetCard(tenant);
 
     actualizarLabelDocumento(document, "pais", "nit");
     document.getElementById("f_pais").addEventListener("change", function () { actualizarLabelDocumento(document, "pais", "nit"); });
