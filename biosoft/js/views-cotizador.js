@@ -1431,7 +1431,7 @@
         var esCredito = !!(o.pago && o.pago.esCredito && !o.pago.tieneCopago);
         var valorAbonado = !o.pago ? 0 : C.totalAbonado(o);
         var key = o.convenioNombre || "Particulares";
-        if (!porConvenio[key]) porConvenio[key] = { nombre: key, convenioId: o.convenioId || "", ordenes: [], total: 0, abonado: 0, pendiente: 0 };
+        if (!porConvenio[key]) porConvenio[key] = { nombre: key, convenioId: o.convenioId || "", ordenes: [], total: 0, abonado: 0, pendiente: 0, pendientePorFacturar: 0, facturadoPendientePago: 0 };
         // "moneda": en qué moneda pagó ESTA orden en concreto (Bolívares,
         // Dólares, Pesos COP — ver order.monedaPago, solo se pide en
         // Venezuela). Vacío en Colombia/Ecuador o si la orden no la
@@ -1442,11 +1442,20 @@
         porConvenio[key].ordenes.push({
           id: o.id, numeroOrden: o.numeroOrden, fecha: o.fechaOrden, paciente: pac ? U.nombreCompleto(pac) : "—",
           valorTotal: valorTotal, valorAbonado: valorAbonado, saldoPendiente: valorTotal - valorAbonado, pagado: !!o.pago && !esCredito, esCredito: esCredito,
-          monedaCod: o.monedaPago || "", moneda: o.monedaPago ? C.monedaPagoLabel(o.monedaPago) : ""
+          monedaCod: o.monedaPago || "", moneda: o.monedaPago ? C.monedaPagoLabel(o.monedaPago) : "",
+          // "¿Ya tiene una Factura de Convenio generada?" — NUNCA cambia lo
+          // que ya muestran Total/Abonado/Pendiente (eso sigue siendo
+          // siempre el valor real de las órdenes, se hayan facturado o
+          // no), solo distingue DENTRO de lo pendiente cuánto todavía no se
+          // le ha facturado al convenio de cuánto ya se facturó y solo
+          // falta que pague — ver "🧾 Facturar" más abajo.
+          facturaConvenioId: o.facturaConvenioId || "", facturaConvenioNumero: o.facturaConvenioNumero || null
         });
         porConvenio[key].total += valorTotal;
         porConvenio[key].abonado += valorAbonado;
         porConvenio[key].pendiente += valorTotal - valorAbonado;
+        if (o.facturaConvenioId) porConvenio[key].facturadoPendientePago += Math.max(0, valorTotal - valorAbonado);
+        else porConvenio[key].pendientePorFacturar += Math.max(0, valorTotal - valorAbonado);
       });
       var grupos = Object.keys(porConvenio).map(function (k) { return porConvenio[k]; });
       // El que más debe primero — es lo que más le interesa ver de un
@@ -1487,7 +1496,19 @@
         "<td>" + g.ordenes.length + "</td>" +
         "<td>" + fmtMoneda(g.total) + "</td>" +
         "<td>" + fmtMoneda(g.abonado) + "</td>" +
-        "<td style='font-weight:700;color:" + (g.pendiente > 0 ? "#d64545" : "#0b8a4a") + "'>" + fmtMoneda(g.pendiente) + "</td>" +
+        "<td style='font-weight:700;color:" + (g.pendiente > 0 ? "#d64545" : "#0b8a4a") + "'>" + fmtMoneda(g.pendiente) +
+        // Dentro del pendiente, cuánto todavía no se le ha facturado al
+        // convenio (de verdad hace falta cobrarlo) vs. cuánto ya se le
+        // facturó y solo falta que pague — nunca cambia el total de
+        // arriba, solo lo distingue para que el admin sepa si lo que le
+        // falta es FACTURAR o es solo esperar el pago.
+        (g.convenioId && g.pendiente > 0.009 ?
+          '<div class="text-muted" style="font-size:10.5px;font-weight:400;margin-top:2px">' +
+          (g.pendientePorFacturar > 0.009 ? '<span style="color:#b45309">🧾 Por facturar: ' + fmtMoneda(g.pendientePorFacturar) + "</span>" : "") +
+          (g.pendientePorFacturar > 0.009 && g.facturadoPendientePago > 0.009 ? " · " : "") +
+          (g.facturadoPendientePago > 0.009 ? "Ya facturado: " + fmtMoneda(g.facturadoPendientePago) : "") +
+          "</div>" : "") +
+        "</td>" +
         "</tr>";
       if (!abierto) return filaResumen;
       // Solo un convenio REGISTRADO (nunca "Particulares", un cajón que
@@ -1496,11 +1517,13 @@
       // orden desde la propia orden (Recibo de Pago / Agregar Abono).
       var esConvenioReal = !!g.convenioId;
       var pagos = esConvenioReal ? S.cotizador.listConvenioPagos(tenantId, g.convenioId) : [];
+      var facturasConvenio = esConvenioReal ? S.facturacion.listFacturasGeneradas(tenantId).filter(function (f) { return f.tipo === "consolidada_convenio" && f.convenioId === g.convenioId; }) : [];
       var detalle = "<tr><td></td><td colspan='5' style='padding:0 0 16px'>" +
         (esConvenioReal ? '<div class="flex gap-2 wrap" style="margin-bottom:10px">' +
           (g.pendiente > 0 ? '<button type="button" class="btn btn-primary btn-sm" data-registrar-pago-convenio="' + idx + '">' + U.icon("plus") + " Registrar Pago del Convenio</button>" : "") +
+          (g.pendientePorFacturar > 0.009 ? '<button type="button" class="btn btn-outline btn-sm" data-facturar-convenio="' + idx + '">🧾 Facturar (' + fmtMoneda(g.pendientePorFacturar) + ")</button>" : "") +
           "</div>" : "") +
-        '<div class="table-wrap"><table><thead><tr><th>Orden</th><th>Fecha</th><th>Paciente</th><th>Moneda de Pago</th><th>Total</th><th>Abonado</th><th>Saldo</th><th></th></tr></thead><tbody>' +
+        '<div class="table-wrap"><table><thead><tr><th>Orden</th><th>Fecha</th><th>Paciente</th><th>Moneda de Pago</th><th>Total</th><th>Abonado</th><th>Saldo</th><th></th><th></th></tr></thead><tbody>' +
         g.ordenes.map(function (o) {
           // Un cargo a crédito que ya recibió un abono PARCIAL del
           // convenio (pero todavía no se cubrió del todo) se distingue de
@@ -1510,11 +1533,12 @@
             : (o.esCredito && o.valorAbonado > 0) ? '<span class="badge badge-parcial">🤝 Parcial (Convenio)</span>'
             : o.esCredito ? '<span class="badge badge-pendiente">🤝 A Crédito</span>'
             : '<span class="badge badge-pendiente">Pendiente</span>';
+          var facturaBadge = o.facturaConvenioId ? '<span class="badge badge-validado" title="Incluida en la Factura N° ' + (o.facturaConvenioNumero || "—") + '">🧾 Nº ' + (o.facturaConvenioNumero || "—") + "</span>" : '<span class="text-muted" style="font-size:11px">Sin facturar</span>';
           return "<tr><td>" + o.numeroOrden + "</td><td>" + fmtFechaCorta(o.fecha) + "</td><td>" + U.esc(o.paciente) + "</td>" +
             "<td>" + monedaBadgeHtml(o) + "</td>" +
             "<td>" + fmtMoneda(o.valorTotal) + "</td><td>" + fmtMoneda(o.valorAbonado) + "</td>" +
             "<td style='font-weight:700;color:" + (o.saldoPendiente > 0 ? "#d64545" : "#0b8a4a") + "'>" + fmtMoneda(o.saldoPendiente) + "</td>" +
-            "<td>" + estadoBadge + "</td></tr>";
+            "<td>" + estadoBadge + "</td><td>" + facturaBadge + "</td></tr>";
         }).join("") +
         "</tbody></table></div>" +
         (esConvenioReal && pagos.length ?
@@ -1522,6 +1546,15 @@
           '<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Monto</th><th>Método</th><th>Referencia</th><th>Registrado por</th></tr></thead><tbody>' +
           pagos.map(function (p) {
             return "<tr><td>" + fmtFechaCorta(p.fecha) + "</td><td>" + fmtMoneda(p.monto) + "</td><td>" + (BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[p.metodoPago] || p.metodoPago || "—") + "</td><td>" + U.esc(p.referencia || "—") + "</td><td>" + U.esc(p.confirmadoPor || "—") + "</td></tr>";
+          }).join("") +
+          "</tbody></table></div>"
+          : "") +
+        (esConvenioReal && facturasConvenio.length ?
+          '<p class="text-muted" style="margin:14px 0 6px;font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em">Facturas Generadas a este Convenio</p>' +
+          '<div class="table-wrap"><table><thead><tr><th>N°</th><th>Fecha</th><th># Órdenes</th><th>Total</th><th>Generó</th><th></th></tr></thead><tbody>' +
+          facturasConvenio.map(function (f) {
+            return "<tr><td>" + String(f.numero).padStart(6, "0") + "</td><td>" + fmtFechaCorta(f.generadoEn) + "</td><td>" + (f.ordenes ? f.ordenes.length : "—") + "</td><td>" + fmtMoneda(f.total) + "</td><td>" + U.esc(f.generadoPor || "—") + "</td>" +
+              '<td><button type="button" class="btn btn-ghost btn-sm" data-redescargar-factura-convenio="' + f.id + '">' + U.icon("download") + "</button></td></tr>";
           }).join("") +
           "</tbody></table></div>"
           : "") +
@@ -1730,6 +1763,134 @@
       });
     }
 
+    // "🧾 Facturar" (Cartera por Convenio): arma UNA sola factura
+    // consolidada con todas las órdenes de este convenio que todavía no
+    // tienen factura (una línea por orden, no por examen — ver
+    // pdf-factura-convenio.js), editable igual que la Factura Clásica de
+    // una orden (código/descripción/precio/cantidad, descuento, impuesto,
+    // observaciones), antes de generarla. Nunca cambia Total/Abonado/
+    // Pendiente de Cartera (eso sigue siendo siempre el valor real de las
+    // órdenes) — solo marca cada orden incluida con facturaConvenioId/
+    // facturaConvenioNumero, para que deje de contar como "por facturar" y
+    // pase a "ya facturado, pendiente de pago" (ver calcularCartera).
+    function abrirFacturarConvenio(g, onDone) {
+      var convenio = S.cotizador.listConvenios(tenantId).filter(function (c) { return c.id === g.convenioId; })[0] || {};
+      var ordenesPorFacturar = g.ordenes.filter(function (o) { return !o.facturaConvenioId; });
+      if (!ordenesPorFacturar.length) { U.toast("Todas las órdenes de este convenio en el periodo ya tienen factura generada.", "error"); return; }
+      var numeroSugerido = S.facturacion.nextNumeroFactura(tenantId);
+      var filas = ordenesPorFacturar.map(function (o) {
+        return { orderId: o.id, numeroOrden: o.numeroOrden, codigo: String(o.numeroOrden), descripcion: "Orden Nº " + o.numeroOrden + " — " + o.paciente, precio: o.valorTotal, cantidad: 1, incluir: true };
+      });
+
+      function filaHtml(f, i) {
+        return "<tr><td><input type='checkbox' class='fcv-incluir' data-i='" + i + "' " + (f.incluir ? "checked" : "") + "/></td><td>" + U.esc(f.codigo) + "</td><td>" + U.esc(f.descripcion) + "</td>" +
+          '<td><input type="number" step="any" min="0" class="fcv-precio" data-i="' + i + '" value="' + f.precio + '" style="width:95px"/></td>' +
+          '<td class="fcv-importe" data-i="' + i + '" style="text-align:right">' + fmtMoneda(f.precio) + "</td></tr>";
+      }
+
+      var wrap = U.openModal(
+        '<h3 class="modal-title">🧾 Facturar — ' + U.esc(g.nombre) + '</h3>' +
+        '<p class="text-muted" style="margin-top:0">' + ordenesPorFacturar.length + ' orden(es) sin facturar en el periodo mostrado. Desmarca las que no quieras incluir en esta factura, o ajusta el valor de alguna antes de generarla.</p>' +
+        '<div class="form-grid">' +
+        '<div class="field" style="max-width:180px"><label>N° de Factura</label><input id="fcv-numero" type="number" min="1" value="' + numeroSugerido + '"/></div>' +
+        '<div class="field"><label>Documento/NIT</label><input id="fcv-documento" value="' + U.esc(convenio.nit || "") + '"/></div>' +
+        '<div class="field"><label>Dirección</label><input id="fcv-direccion" value="' + U.esc(convenio.direccion || "") + '"/></div>' +
+        '<div class="field"><label>Teléfono</label><input id="fcv-telefono" value="' + U.esc(convenio.contactoCelular || "") + '"/></div>' +
+        "</div>" +
+        '<div class="table-wrap"><table><thead><tr><th></th><th>N° Orden</th><th>Descripción</th><th>Valor</th><th>Importe</th></tr></thead><tbody id="fcv-tbody">' +
+        filas.map(filaHtml).join("") + "</tbody></table></div>" +
+        '<div class="form-grid" style="margin-top:12px">' +
+        '<div class="field"><label>Descuento</label><input id="fcv-descuento" type="number" step="any" min="0" value="0"/></div>' +
+        '<div class="field"><label id="fcv-impuesto-label">' + (tenant.cobraIva ? U.esc(C.nombreImpuesto(tenant)) + " (" + tenant.porcentajeIva + "%)" : "Impuesto") + '</label><input id="fcv-impuesto" type="number" step="any" min="0" value="0"/></div>' +
+        "</div>" +
+        '<div class="field"><label>Observaciones</label><textarea id="fcv-observaciones" rows="2" placeholder="Ej. Corresponde a órdenes atendidas del 1 al 22 de diciembre"></textarea></div>' +
+        '<p id="fcv-totales" class="text-muted" style="text-align:right;font-weight:700;margin-top:10px"></p>' +
+        '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="fcv-generar">' + U.icon("check") + " Generar Factura</button></div>"
+      );
+
+      var impuestoEditadoManualmente = false;
+      function recalcular() {
+        var subtotal = filas.filter(function (f) { return f.incluir; }).reduce(function (a, f) { return a + f.precio; }, 0);
+        if (tenant.cobraIva && !impuestoEditadoManualmente) {
+          document.getElementById("fcv-impuesto").value = Math.round(subtotal * (tenant.porcentajeIva || 0) / 100 * 100) / 100;
+        }
+        var descuento = parseFloat(document.getElementById("fcv-descuento").value) || 0;
+        var impuesto = parseFloat(document.getElementById("fcv-impuesto").value) || 0;
+        var total = Math.max(0, subtotal - descuento + impuesto);
+        document.getElementById("fcv-totales").textContent = (filas.filter(function (f) { return f.incluir; }).length) + " orden(es) incluida(s) — Subtotal: " + fmtMoneda(subtotal) + "   ·   Total a Pagar: " + fmtMoneda(total);
+        filas.forEach(function (f, i) {
+          var el = wrap.querySelector('.fcv-importe[data-i="' + i + '"]');
+          if (el) el.textContent = fmtMoneda(f.precio);
+        });
+      }
+      wrap.querySelectorAll(".fcv-incluir").forEach(function (chk) {
+        chk.addEventListener("change", function () { filas[this.dataset.i].incluir = this.checked; recalcular(); });
+      });
+      wrap.querySelectorAll(".fcv-precio").forEach(function (inp) {
+        inp.addEventListener("input", function () { filas[this.dataset.i].precio = parseFloat(this.value) || 0; recalcular(); });
+      });
+      wrap.querySelector("#fcv-descuento").addEventListener("input", recalcular);
+      wrap.querySelector("#fcv-impuesto").addEventListener("input", function () { impuestoEditadoManualmente = true; recalcular(); });
+      recalcular();
+
+      wrap.querySelector("#fcv-generar").addEventListener("click", function () {
+        var incluidas = filas.filter(function (f) { return f.incluir; });
+        if (!incluidas.length) { U.toast("Marca al menos una orden para incluir en la factura.", "error"); return; }
+        var numeroFinal = parseInt(document.getElementById("fcv-numero").value, 10) || numeroSugerido;
+        var descuento = parseFloat(document.getElementById("fcv-descuento").value) || 0;
+        var impuesto = parseFloat(document.getElementById("fcv-impuesto").value) || 0;
+        var subtotal = incluidas.reduce(function (a, f) { return a + f.precio; }, 0);
+        var totalFactura = Math.max(0, subtotal - descuento + impuesto);
+        var fechasIncluidas = incluidas.map(function (f) { return (ordenesPorFacturar.filter(function (o) { return o.id === f.orderId; })[0] || {}).fecha; }).filter(Boolean).sort();
+        var facturaPDF = {
+          numero: numeroFinal, fecha: new Date().toISOString(),
+          convenioNombre: g.nombre,
+          documentoCliente: document.getElementById("fcv-documento").value.trim(),
+          direccionCliente: document.getElementById("fcv-direccion").value.trim(),
+          telefonoCliente: document.getElementById("fcv-telefono").value.trim(),
+          desde: fechasIncluidas[0] || carteraDesde, hasta: fechasIncluidas[fechasIncluidas.length - 1] || carteraHasta,
+          filas: incluidas.map(function (f) { return { codigo: f.codigo, descripcion: f.descripcion, precio: f.precio, cantidad: 1 }; }),
+          descuento: descuento, impuesto: impuesto,
+          porcentajeIva: tenant.cobraIva ? tenant.porcentajeIva : 0,
+          nombreImpuesto: tenant.cobraIva ? C.nombreImpuesto(tenant) : "",
+          observaciones: document.getElementById("fcv-observaciones").value.trim()
+        };
+
+        // El registro de la factura se crea PRIMERO (igual que
+        // abrirRegistrarPagoConvenio crea su propio registro de pago
+        // DESPUÉS de tocar las órdenes, mismo criterio aplicado al revés
+        // aquí porque aquí sí ya se conoce todo de antemano): con el id
+        // real ya en mano, cada orden se marca una sola vez, sin ningún
+        // estado intermedio ambiguo.
+        var factura = S.facturacion.guardarFacturaGenerada(tenantId, {
+          tipo: "consolidada_convenio", numero: numeroFinal, convenioId: g.convenioId, convenioNombre: g.nombre,
+          ordenes: incluidas.map(function (f) { return { orderId: f.orderId, numeroOrden: f.numeroOrden, valor: f.precio }; }),
+          total: totalFactura, generadoPor: session.username,
+          // Snapshot completo de lo que se imprimió (descuento/impuesto/
+          // observaciones/datos del cliente incluidos) — para que volver a
+          // descargar esta factura después (ver data-redescargar-factura-
+          // convenio) reproduzca EXACTAMENTE el mismo documento, nunca una
+          // versión recalculada con los valores que el convenio o el
+          // laboratorio tengan hoy.
+          facturaPDF: facturaPDF
+        });
+        incluidas.forEach(function (f) {
+          var ordenReal = S.getOrder(f.orderId);
+          if (!ordenReal) return;
+          ordenReal.facturaConvenioId = factura.id;
+          ordenReal.facturaConvenioNumero = numeroFinal;
+          S.saveOrder(ordenReal);
+        });
+        var bytes = BIO_PDF_FACTURA_CONVENIO.buildFacturaConvenioPDF(tenant, facturaPDF);
+        U.downloadBytes(bytes, "Factura_" + String(numeroFinal).padStart(6, "0") + "_" + g.nombre.replace(/[^a-zA-Z0-9]+/g, "_") + ".pdf");
+        S.addAudit(session.tenantId, session.nombre, session.rol, "GENERATE_FACTURA_CONVENIO", "convenio", g.convenioId || g.nombre,
+          "Generó la Factura N° " + numeroFinal + " del convenio " + g.nombre + " por " + fmtMoneda(totalFactura) + ", agrupando " + incluidas.length + " orden(es).");
+        U.toast("Factura N° " + numeroFinal + " generada y descargada.", "success");
+        U.closeModal(wrap);
+        onDone();
+      });
+    }
+
     function wireCartera() {
       if (!tenant.mostrarPrecioOrden) return;
       document.getElementById("cart-desde").addEventListener("change", function (e) { carteraDesde = e.target.value; build(); });
@@ -1747,6 +1908,27 @@
           var grupos = calcularCartera(carteraDesde, carteraHasta);
           var g = grupos[parseInt(btn.dataset.registrarPagoConvenio, 10)];
           if (g) abrirRegistrarPagoConvenio(g, build);
+        });
+      });
+      document.querySelectorAll("[data-facturar-convenio]").forEach(function (btn) {
+        btn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          var grupos = calcularCartera(carteraDesde, carteraHasta);
+          var g = grupos[parseInt(btn.dataset.facturarConvenio, 10)];
+          if (g) abrirFacturarConvenio(g, build);
+        });
+      });
+      document.querySelectorAll("[data-redescargar-factura-convenio]").forEach(function (btn) {
+        btn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          var factura = S.facturacion.listFacturasGeneradas(tenantId).filter(function (f) { return f.id === btn.dataset.redescargarFacturaConvenio; })[0];
+          if (!factura) { U.toast("No se encontró esta factura.", "error"); return; }
+          // Reusa el snapshot completo guardado al generarla (ver
+          // abrirFacturarConvenio) para que el PDF re-descargado sea
+          // IDÉNTICO al que se emitió — nunca una versión recalculada con
+          // los valores que el convenio o el laboratorio tengan hoy.
+          var bytes = BIO_PDF_FACTURA_CONVENIO.buildFacturaConvenioPDF(tenant, factura.facturaPDF);
+          U.downloadBytes(bytes, "Factura_" + String(factura.numero).padStart(6, "0") + "_" + (factura.convenioNombre || "").replace(/[^a-zA-Z0-9]+/g, "_") + ".pdf");
         });
       });
       var btnPdf = document.getElementById("cart-pdf");
