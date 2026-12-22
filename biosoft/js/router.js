@@ -473,7 +473,11 @@
         '<p class="text-muted" style="margin-top:2px">' + BIO_UI.esc(rolLabelTopbar(s.rol, BIO_AUTH.currentTenant())) + '</p>' +
         '<div class="field" style="margin-top:16px"><button class="btn btn-outline btn-block" id="btn-logout">' + BIO_UI.icon("logout") + ' Cerrar sesión</button></div>'
       ).querySelector("#btn-logout").addEventListener("click", function () {
-        BIO_AUTH.logout();
+        // Volver al login SIEMPRE se ejecuta, pase lo que pase con
+        // BIO_AUTH.logout() (que ya es defensivo en sí mismo, ver auth.js)
+        // — así un error inesperado ahí nunca deja a la persona con el
+        // modal pegado en pantalla sin poder salir.
+        try { BIO_AUTH.logout(); } catch (e) { console.warn("BIOsoft: error al cerrar sesión, se continúa igual ->", e); }
         location.hash = "";
         document.querySelectorAll(".modal").forEach(function (m) { m.remove(); });
         showLogin();

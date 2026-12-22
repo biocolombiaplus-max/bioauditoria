@@ -159,9 +159,22 @@
 
   function logout() {
     var s = getSession();
-    if (s) BIO_STORE.addAudit(s.tenantId, s.nombre, s.rol, "LOGOUT", "sesion", s.userId, "Cierre de sesión.");
-    if (s && s.real) BIO_STORE.logoutReal();
+    // La sesión se borra PRIMERO, antes de cualquier otra cosa — si el
+    // registro de auditoría o el cierre real de Firebase (más abajo)
+    // fallaran de forma síncrona por cualquier motivo, igual queda
+    // garantizado que la persona pueda salir de su cuenta en este
+    // dispositivo. Antes, un error ahí interrumpía logout() a la mitad y
+    // sessionStorage.removeItem() nunca llegaba a ejecutarse, dejando a la
+    // persona con la sesión "cerrada a medias": seguía viendo sus propios
+    // datos en pantalla sin poder salir (bug real reportado: el botón
+    // "Cerrar sesión" no hacía nada visible al tocarlo).
     sessionStorage.removeItem(SESSION_KEY);
+    try {
+      if (s) BIO_STORE.addAudit(s.tenantId, s.nombre, s.rol, "LOGOUT", "sesion", s.userId, "Cierre de sesión.");
+      if (s && s.real) BIO_STORE.logoutReal();
+    } catch (e) {
+      console.warn("BIOsoft: error no crítico al cerrar sesión (la sesión ya quedó cerrada igual) ->", e);
+    }
   }
 
   function getSession() {
