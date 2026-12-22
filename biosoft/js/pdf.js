@@ -1074,6 +1074,26 @@
       bySeccion[seccionId] = C.ordenarPorExamen(bySeccion[seccionId], tenant, function (ex) { return ex.examId; });
     });
 
+    // Antes, un examen de la MISMA sección que todavía no estaba listo
+    // simplemente desaparecía del informe sin dejar ningún rastro — si la
+    // sección ya tenía al menos un examen validado, el PDF se generaba con
+    // esa sección "incompleta" sin ninguna señal de que faltaba algo, salvo
+    // un aviso genérico al final del informe (sin decir de qué sección).
+    // Ahora, solo dentro de una sección que YA tiene algo para mostrar, se
+    // agrega una fila "EN PROCESO" por cada examen suyo que aún no está
+    // listo — bien visible, como hacen los laboratorios de referencia
+    // grandes — para que el bacteriólogo(a) vea de un vistazo qué le falta
+    // a esa sección exacta. Una sección que todavía no tiene NADA validado
+    // sigue sin aparecer del todo (no tendría sentido mostrar un banner de
+    // sección vacío). Un examen remitido a un externo no entra aquí: ya
+    // tiene su propio manejo aparte (ver "referidos").
+    var pendientesPorSeccion = {};
+    order.examenes.forEach(function (ex) {
+      if (examsToShow.indexOf(ex) !== -1 || ex.estado === "remitido") return;
+      if (!bySeccion[ex.seccion]) return;
+      (pendientesPorSeccion[ex.seccion] = pendientesPorSeccion[ex.seccion] || []).push(ex);
+    });
+
     // Firmar sección por sección solo tiene sentido cuando el laboratorio
     // tiene MÁS DE UN Bacteriólogo(a)/Bioanalista — ahí sí hace falta dejar
     // claro cuál de ellos validó cuál sección. Con uno solo (o ninguno
@@ -1176,6 +1196,11 @@
           });
         });
         if (filas.length) { grupos.push({ nombre: sanitizarTextoPDF(exCat.nombre), metodo: sanitizarTextoPDF(metodoTexto), filas: filas }); examIdsConGrupo[ex.examId] = true; }
+      });
+
+      (pendientesPorSeccion[seccionId] || []).forEach(function (exPend) {
+        var catPend = C.examenEfectivo(exPend.examId, tenant);
+        grupos.push({ nombre: sanitizarTextoPDF(catPend ? catPend.nombre : exPend.examId), metodo: "", filas: [], pendiente: true });
       });
 
       // Alto estimado de un grupo: su fila-título + (opcional) su fila de
@@ -1398,7 +1423,14 @@
           // laboratorios de referencia grandes. minCellHeight le deja
           // espacio de sobra a esa segunda línea sin agrandar la fila de
           // más cuando no hace falta.
-          body.push([{ content: g.nombre, colSpan: numColumnasTabla, styles: { fillColor: [246, 247, 249], textColor: estiloDiscreto ? [0, 0, 0] : [50, 50, 50], fontStyle: "bold", fontSize: tamanoBase + 0.5, minCellHeight: g.metodo ? 24 : undefined, valign: g.metodo ? "top" : undefined } }]);
+          body.push([{
+            content: g.nombre + (g.pendiente ? "   🕒 EN PROCESO" : ""), colSpan: numColumnasTabla,
+            styles: {
+              fillColor: g.pendiente ? [255, 247, 237] : [246, 247, 249],
+              textColor: g.pendiente ? [124, 45, 18] : (estiloDiscreto ? [0, 0, 0] : [50, 50, 50]),
+              fontStyle: "bold", fontSize: tamanoBase + 0.5, minCellHeight: g.metodo ? 24 : undefined, valign: g.metodo ? "top" : undefined
+            }
+          }]);
           filaMeta.push({ tipo: "titulo", metodo: g.metodo || "" });
         }
         g.filas.forEach(function (f) {
