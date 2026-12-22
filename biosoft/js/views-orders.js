@@ -2030,14 +2030,12 @@
           '<button class="btn btn-primary btn-sm" id="btn-agregar-examenes">' + U.icon("plus") + " Agregar Exámenes</button>" +
           '<button class="btn btn-outline btn-sm" id="btn-mas-acciones-orden">' + U.icon("more") + " Más acciones</button>" +
           "</div></div>" +
-          '<div class="orden-secciones-grid">' +
-          seccionBoxHtml("🧑 Paciente",
+          '<div class="orden-resumen-grid">' +
+          seccionBoxHtml("🧑 Paciente y Datos Clínicos",
             field("Paciente", pac ? U.nombreCompleto(pac) + " (" + pac.tipoDocumento + " " + pac.numeroDocumento + ")" : "—") +
             field("Edad / Sexo", (pac ? U.edadTexto(pac) : "—") + " · " + (pac ? pac.sexo : "")) +
             field("Fecha de Nacimiento", pac && pac.fechaNacimiento ? new Date(pac.fechaNacimiento + "T00:00:00").toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }) : "—") +
-            (pac && pac.pais === "CO" ? field("EPS / Seguro", pac.eps || "—") : "")
-          ) +
-          seccionBoxHtml("🩺 Datos Clínicos",
+            (pac && pac.pais === "CO" ? field("EPS / Seguro", pac.eps || "—") : "") +
             field("Médico Remitente", order.medicoRemitente || "—") +
             field("Procedencia", order.procedencia) +
             field("Tomado por", order.tomadoPor || "—") +
@@ -2046,7 +2044,7 @@
             field("Diagnóstico", order.diagnostico || "—") +
             field("Observaciones Clínicas", order.observacionesClinicas || "—")
           ) +
-          seccionBoxHtml("💳 Facturación",
+          seccionBoxHtml("💳 Facturación", "orden-seccion-facturacion",
             field("Convenio / Empresa Aliada", order.convenioNombre || "Sin convenio (particular)") +
             (tenant.mostrarPrecioOrden ? fieldHtml("Valor a Cobrar", order.valorCobrar ? U.esc(fmtMoneda(order.valorCobrar)) + fmtMonedaEquiv(tenant, order.valorCobrar) : "—") : "") +
             (tenant.mostrarPrecioOrden && order.descuentoMonto > 0 ? fieldHtml("🏷️ Descuento Aplicado",
@@ -2726,8 +2724,14 @@
   // reportada). Cada grupo (Paciente / Datos Clínicos / Facturación)
   // ahora vive dentro de su propia caja clara con un rótulo arriba, sin
   // cambiar ni un dato de los que ya se mostraban.
-  function seccionBoxHtml(titulo, camposHtml) {
-    return '<div class="orden-seccion-box"><div class="orden-seccion-titulo">' + titulo + '</div><div class="form-grid">' + camposHtml + "</div></div>";
+  function seccionBoxHtml(titulo, claseExtraOCampos, camposHtml) {
+    // "claseExtraOCampos" puede ser el HTML de los campos (uso normal, 2
+    // argumentos) o una clase CSS adicional para esta caja en particular
+    // (ej. "orden-seccion-facturacion", para destacarla distinto a las
+    // demás) cuando se llama con 3 argumentos.
+    var claseExtra = camposHtml !== undefined ? claseExtraOCampos : "";
+    var campos = camposHtml !== undefined ? camposHtml : claseExtraOCampos;
+    return '<div class="orden-seccion-box' + (claseExtra ? " " + claseExtra : "") + '"><div class="orden-seccion-titulo">' + titulo + '</div><div class="form-grid">' + campos + "</div></div>";
   }
 
   function field(label, value) {
