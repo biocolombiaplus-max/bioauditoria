@@ -1137,19 +1137,34 @@
     // de llamarla "CUPS" literalmente (bug real reportado: un archivo con
     // columna "Código" se rechazaba de plano con "No encontramos columnas
     // de CUPS…", aunque esa columna sí traía el código correcto). También
-    // acepta "examen"/"descripcion" para el nombre, no solo "nombre".
+    // acepta "examen"/"descripcion" para el nombre, no solo "nombre", y una
+    // columna de precio encabezada solo con un año (ej. "2026" — "tarifa
+    // vigente este año", muy común en archivos reales), no solo la
+    // palabra "precio"/"tarifa"/"valor".
+    //
+    // Caso real reportado: un archivo con encabezado partido en DOS filas
+    // por una celda combinada (ej. fila 1 solo trae "2026" en la columna
+    // del precio — un título que combinado ocupa dos filas de alto — y
+    // recién en la fila 2 aparecen "Código CUPS"/"Descripción"/etc. para
+    // las demás columnas) se rechazaba igual: cada fila se revisaba SOLA,
+    // así que ninguna fila por separado tenía a la vez código Y precio.
+    // Ahora las pistas se acumulan fila por fila (code acá, precio más
+    // abajo, cuentan igual) dentro de las primeras filas del archivo, y
+    // los datos se toman a partir de la última fila que aportó alguna
+    // pista — así ninguna de las dos quede a medias por estar partida.
     function ubicarEncabezado(filas) {
       var maxFilasABuscar = Math.min(filas.length, 15);
+      var colCups = -1, colPrecio = -1, colNombre = -1, ultimaFilaConPista = -1;
       for (var f = 0; f < maxFilasABuscar; f++) {
         var fila = filas[f] || [];
-        var colCups = -1, colPrecio = -1, colNombre = -1;
         for (var c = 0; c < fila.length; c++) {
-          var t = String(fila[c] || "").toLowerCase();
-          if (colCups === -1 && (t.indexOf("cups") !== -1 || t.indexOf("cod") !== -1)) colCups = c;
-          if (t.indexOf("tarifa") !== -1 || t.indexOf("precio") !== -1 || t.indexOf("valor") !== -1) colPrecio = c;
-          if (colNombre === -1 && (t.indexOf("nombre") !== -1 || t.indexOf("examen") !== -1 || t.indexOf("descripcion") !== -1 || t.indexOf("descripción") !== -1)) colNombre = c;
+          var original = String(fila[c] || "").trim();
+          var t = original.toLowerCase();
+          if (colCups === -1 && (t.indexOf("cups") !== -1 || t.indexOf("cod") !== -1)) { colCups = c; ultimaFilaConPista = f; }
+          if (colPrecio === -1 && (t.indexOf("tarifa") !== -1 || t.indexOf("precio") !== -1 || t.indexOf("valor") !== -1 || /^(19|20)\d{2}$/.test(original))) { colPrecio = c; ultimaFilaConPista = f; }
+          if (colNombre === -1 && (t.indexOf("nombre") !== -1 || t.indexOf("examen") !== -1 || t.indexOf("descripcion") !== -1 || t.indexOf("descripción") !== -1)) { colNombre = c; ultimaFilaConPista = f; }
         }
-        if (colCups !== -1 && colPrecio !== -1) return { fila: f, colCups: colCups, colPrecio: colPrecio, colNombre: colNombre };
+        if (colCups !== -1 && colPrecio !== -1) return { fila: ultimaFilaConPista, colCups: colCups, colPrecio: colPrecio, colNombre: colNombre };
       }
       return null;
     }
