@@ -26,14 +26,7 @@
   // ve exactamente igual que lo que el cajero va a ver después al cobrar
   // esa misma orden en Caja, y no hay sorpresas de "¿y los pesos?".
   function equivalentesTodasMonedasTexto(tenant, montoBase) {
-    var base = C.monedaBaseLabel(tenant);
-    var otras = C.monedasPagoEfectivas(tenant).filter(function (m) { return m.codigo !== base; });
-    if (!otras.length) return "";
-    var partes = otras.map(function (m) {
-      var v = C.convertirBaseAMonedaCaja(tenant, m, montoBase || 0);
-      return (v === null || v === undefined || isNaN(v)) ? null : (m.codigo + " " + v.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    }).filter(Boolean);
-    return partes.length ? "≈ " + partes.join("  ·  ") : "";
+    return C.textoEquivalentesOtrasMonedas(tenant, montoBase, "≈");
   }
   // Igual estilo que Caja (ver lineasAbono en views-caja.js): cuánto se
   // recibió realmente en CADA moneda a lo largo de todos los abonos de
@@ -1583,7 +1576,7 @@
       var monto = esFacturaClasica
         ? Math.max(0, order.facturaClasica.filas.reduce(function (a, f) { return a + f.precio * f.cantidad; }, 0) - (order.facturaClasica.descuento || 0) + (order.facturaClasica.impuesto || 0))
         : (pago.monto != null ? pago.monto : order.valorCobrar);
-      var extra = C.fmtMonedaAdicional(tenant, monto);
+      var extra = equivalentesTodasMonedasTexto(tenant, monto);
       var mensaje = "Hola " + (pac ? U.nombreCompleto(pac).split(" ")[0] : "") + " 👋 Adjunto " + (esFacturaClasica ? "la factura" : "el recibo de pago") + " de tu orden " + order.numeroOrden + " en " + tenant.nombre + " por " + fmtMoneda(monto) + (extra ? " (" + extra + ")" : "") + ". ¡Gracias por tu confianza!";
       var wrapEnvio = U.openModal(
         '<h3 class="modal-title">' + (esFacturaClasica ? "Factura lista" : "Recibo listo") + '</h3>' +
@@ -1828,7 +1821,7 @@
       var bytes = await BIO_PDF_RECIBO_ORDEN.buildReciboOrdenPDF(order, pac, tenant, order.pago, precios);
       U.downloadBytes(bytes, "Recibo_Abono_Orden_" + order.numeroOrden + ".pdf");
       U.toast("Abono registrado" + (nuevoSaldo > 0 ? " — saldo pendiente: " + fmtMoneda(nuevoSaldo) : " — orden totalmente pagada") + ".", "success");
-      var extra = C.fmtMonedaAdicional(tenant, monto);
+      var extra = equivalentesTodasMonedasTexto(tenant, monto);
       var mensaje = "Hola " + (pac ? U.nombreCompleto(pac).split(" ")[0] : "") + " 👋 Adjunto el recibo de tu abono de " + fmtMoneda(monto) + (extra ? " (" + extra + ")" : "") + " a la orden " + order.numeroOrden + " en " + tenant.nombre + "." + (nuevoSaldo > 0 ? " Saldo pendiente: " + fmtMoneda(nuevoSaldo) + fmtMonedaEquiv(tenant, nuevoSaldo) + "." : " ¡Con esto tu orden queda totalmente pagada!");
       var wrapEnvio = U.openModal(
         '<h3 class="modal-title">Recibo de abono listo</h3>' +

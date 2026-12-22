@@ -1809,6 +1809,39 @@
     return unoEnEsaMoneda ? montoEnEsaMoneda / unoEnEsaMoneda : null;
   }
 
+  /* El equivalente de un monto en TODAS las monedas configuradas para
+     recibir pago (tenant.monedasCaja de la "Súper Caja" + la "moneda
+     adicional" clásica si no está ya ahí — ver monedasPagoEfectivas más
+     arriba), no solo en una — para que una cotización/recibo/factura que
+     muestre un equivalente en otra moneda lo muestre en TODAS las que el
+     laboratorio tenga configuradas (bug real reportado: un laboratorio
+     con COP y VES en su Súper Caja solo veía el equivalente en VES en
+     sus cotizaciones — "moneda adicional" nunca se enteraba de las demás
+     monedas de la Súper Caja). Antes esta lógica solo vivía, duplicada,
+     dentro de views-orders.js (equivalentesTodasMonedasTexto) — ahora
+     vive acá para que CUALQUIER pantalla o PDF pueda reutilizarla.
+     equivalentesOtrasMonedas() devuelve la lista cruda (por si quien
+     llama necesita el valor numérico, o armar su propio layout línea por
+     línea); textoEquivalentesOtrasMonedas() la arma ya unida en un solo
+     texto, lista para imprimir. */
+  function equivalentesOtrasMonedas(tenant, montoBase) {
+    var base = monedaBaseLabel(tenant);
+    var otras = monedasPagoEfectivas(tenant).filter(function (m) { return m.codigo !== base; });
+    return otras.map(function (m) {
+      var v = convertirBaseAMonedaCaja(tenant, m, montoBase || 0);
+      return (v === null || v === undefined || isNaN(v)) ? null : { codigo: m.codigo, valor: v, texto: m.codigo + " " + v.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) };
+    }).filter(Boolean);
+  }
+  // "~" y no "≈" por defecto (ver fmtMonedaAdicional): este texto puede
+  // terminar impreso en un PDF con las fuentes base de jsPDF, que no
+  // soportan "≈" — quien llama desde una pantalla HTML puede pasar "≈"
+  // como prefijo si lo prefiere.
+  function textoEquivalentesOtrasMonedas(tenant, montoBase, prefijo) {
+    var lista = equivalentesOtrasMonedas(tenant, montoBase);
+    if (!lista.length) return "";
+    return (prefijo || "~") + " " + lista.map(function (x) { return x.texto; }).join("  ·  ");
+  }
+
   /* Copago: la parte del valor de una orden que, aunque pertenezca a un
      convenio (empresa aliada, EPS, etc.), el PACIENTE paga directamente de
      su bolsillo — el resto queda a cargo del convenio (a crédito, ver
@@ -2962,6 +2995,7 @@
     cambiarTuboExamen: cambiarTuboExamen,
     tuboInfo: tuboInfo,
     fmtMonedaAdicional: fmtMonedaAdicional, convertirMonedaAdicional: convertirMonedaAdicional, monedaBaseLabel: monedaBaseLabel, calcularCopago: calcularCopago,
+    equivalentesOtrasMonedas: equivalentesOtrasMonedas, textoEquivalentesOtrasMonedas: textoEquivalentesOtrasMonedas,
     porcentajeIvaSugerido: porcentajeIvaSugerido, desgloseIva: desgloseIva, montoEnBolivares: montoEnBolivares, textoTasaCambio: textoTasaCambio,
     nombreImpuestoSugerido: nombreImpuestoSugerido, nombreImpuesto: nombreImpuesto,
     montoAdeudarPaciente: montoAdeudarPaciente, totalAbonado: totalAbonado, saldoPendienteOrden: saldoPendienteOrden,

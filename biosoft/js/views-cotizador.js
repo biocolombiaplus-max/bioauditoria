@@ -137,11 +137,11 @@
       return especial.modo === "fijo" ? especial.valor : Math.max(0, base * (1 - especial.valor / 100));
     }
     function fmtMonedaExtra(monto) {
-      var extra = C.fmtMonedaAdicional(tenant, monto);
+      var extra = C.textoEquivalentesOtrasMonedas(tenant, monto, "≈");
       return extra ? ' <span class="text-muted" style="font-weight:400;font-size:12px">(' + extra + ')</span>' : "";
     }
     function textoMonedaExtra(monto) {
-      var extra = C.fmtMonedaAdicional(tenant, monto);
+      var extra = C.textoEquivalentesOtrasMonedas(tenant, monto, "≈");
       return extra ? " (" + extra + ")" : "";
     }
 
@@ -810,8 +810,7 @@
     }
 
     function equivalenteMonedaTexto(valorBase) {
-      var extra = C.fmtMonedaAdicional(tenant, valorBase || 0);
-      return extra || "";
+      return C.textoEquivalentesOtrasMonedas(tenant, valorBase || 0, "≈");
     }
 
     function renderMonedasCajaLista() {

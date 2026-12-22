@@ -309,7 +309,7 @@
     var montoAdeudado = C.montoAdeudarPaciente(order);
     var montoAbonado = C.totalAbonado(order);
     var saldo = C.saldoPendienteOrden(order);
-    var extraMoneda = C.fmtMonedaAdicional(tenant, montoAbonado);
+    var extraMoneda = C.textoEquivalentesOtrasMonedas(tenant, montoAbonado);
     // El único caso que se queda con la tarjeta sencilla de un solo valor
     // es el crédito 100% al convenio SIN copago (esCredito && !tieneCopago
     // — ahí no hay ningún monto que el paciente haya puesto de su bolsillo

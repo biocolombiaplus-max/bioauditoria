@@ -70,7 +70,7 @@
     doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(rgb[0], rgb[1], rgb[2]);
     doc.text("TOTAL: " + fmtMoneda(cotizacion.total), pageW - margin, y, { align: "right" });
     y += 14;
-    var extraMoneda = C.fmtMonedaAdicional(tenant, cotizacion.total);
+    var extraMoneda = C.textoEquivalentesOtrasMonedas(tenant, cotizacion.total);
     if (extraMoneda) {
       doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90, 90, 90);
       doc.text(extraMoneda, pageW - margin, y, { align: "right" });

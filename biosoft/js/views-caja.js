@@ -245,7 +245,7 @@
     // catalog.js/Cotizador), para que el resto de BIOsoft (laboratorios
     // fuera de Venezuela, o que no activaron esto) nunca vea nada distinto.
     function equivTexto(n) {
-      return C.fmtMonedaAdicional(tenant, n || 0);
+      return C.textoEquivalentesOtrasMonedas(tenant, n || 0, "≈");
     }
     // Para el KPI de "Base Inicial": si se abrió con más de una moneda
     // (ver abrirModalApertura), muestra el desglose real que contó el
