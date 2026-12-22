@@ -1594,9 +1594,18 @@
           cambios++;
         }
       });
-      S.updateTenant(tenant.id, { refOverrides: tenant.refOverrides || {}, examCustom: tenant.examCustom || {}, examenesConAnexo: tenant.examenesConAnexo || {} });
+      // Para un examen PROPIO, "Guardar Cambios" llama arriba a
+      // C.actualizarExamenPersonalizado (sección/CUPS/muestra/tubo), que
+      // muta tenant.examenesPersonalizados EN MEMORIA — pero ese array no
+      // viajaba en este S.updateTenant (solo refOverrides/examCustom/
+      // examenesConAnexo), así que el cambio nunca llegaba a Firestore: se
+      // veía guardado hasta cerrar y volver a abrir, momento en que
+      // reaparecía la sección anterior (bug real reportado, recurrente con
+      // varios clientes).
+      S.updateTenant(tenant.id, { refOverrides: tenant.refOverrides || {}, examCustom: tenant.examCustom || {}, examenesConAnexo: tenant.examenesConAnexo || {}, examenesPersonalizados: tenant.examenesPersonalizados || [] });
       if (nombreCambio) S.addAudit(session.tenantId, session.nombre, session.rol, "RENAME_EXAM", "catalogo", examId, "Renombró " + exCat.nombre + ' a "' + nuevoNombre + '" para su laboratorio.');
       if (seccionCambio) S.addAudit(session.tenantId, session.nombre, session.rol, "RECATEGORIZE_EXAM", "catalogo", examId, "Recategorizó " + exCat.nombre + " a la sección " + C.seccionNombre(wrap.querySelector("#f_cat_seccion").value, tenant) + " para su laboratorio.");
+      if (propio) S.addAudit(session.tenantId, session.nombre, session.rol, "RECATEGORIZE_EXAM", "catalogo", examId, "Actualizó la sección/datos del examen propio " + exCat.nombre + " a " + C.seccionNombre(wrap.querySelector("#f_propio_seccion").value, tenant) + ".");
       if (tuboCambio) S.addAudit(session.tenantId, session.nombre, session.rol, "CHANGE_EXAM_TUBE", "catalogo", examId, "Cambió el tubo de recolección de " + exCat.nombre + " a " + C.tuboInfo(leerTuboSeleccionado(wrap, "cat_tubo")).nombre + " para su laboratorio.");
       S.addAudit(session.tenantId, session.nombre, session.rol, "UPDATE_REF_RANGE", "catalogo", examId, "Actualizó valores de referencia de " + exCat.nombre + " (" + cambios + " parámetro(s) personalizado(s)).");
       U.toast("Cambios guardados para tu laboratorio.", "success");
