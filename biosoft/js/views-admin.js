@@ -217,7 +217,13 @@
                 '<button type="button" class="btn btn-outline btn-sm" id="btn-reset-password" style="margin-top:2px">' + U.icon("send") + " Enviar enlace para restablecer contraseña</button>" +
                 '<p class="text-muted" style="margin:4px 0 0;font-size:11.5px">Por seguridad, la contraseña de una cuenta real no se cambia aquí — se le envía un correo a <b>' + U.esc(user.username || user.correoContacto || "") + "</b> para que la restablezca él mismo.</p></div>"
               : F.inp("password", "Contraseña", user.password, !isEdit, "text")) +
-            F.sel("rol", "Rol", ["admin", "bacteriologo", "recepcion", "cajero", "aliado"].map(function (r) { return '<option value="' + r + '" ' + (r === user.rol ? "selected" : "") + ">" + U.esc(C.rolLabel(r, tenant && tenant.pais)) + "</option>"; }).join("")) +
+            F.sel("rol", "Rol", ["admin", "bacteriologo", "recepcion", "cajero", "aliado"]
+              // "Contador(a)" solo se ofrece si el laboratorio ya tiene el
+              // Módulo Contable autorizado — de lo contrario sería un rol
+              // que no deja hacer nada (ver ALLOWED_ROUTES.contador en
+              // router.js, acceso base = solo Contabilidad).
+              .concat(tenant && tenant.moduloContableAutorizado ? ["contador"] : [])
+              .map(function (r) { return '<option value="' + r + '" ' + (r === user.rol ? "selected" : "") + ">" + U.esc(C.rolLabel(r, tenant && tenant.pais)) + "</option>"; }).join("")) +
           "</div>" +
           (isEdit && S.isRealMode() && user.id === session.userId
             ? '<div style="margin:-6px 0 14px"><button type="button" class="btn btn-outline btn-sm" id="btn-cambiar-correo-propio">📧 Corregir mi correo de acceso</button></div>'
@@ -4052,6 +4058,10 @@
         '<div class="field"><label>Límite de usuarios (se ajusta solo según el plan, o edítalo manual — con "Personalizado" queda libre para escribir el número negociado)</label><input type="number" id="f_maxUsuarios" min="1" value="' + (tenant.maxUsuarios || "") + '"/></div>' +
         '<div class="field"><label class="flex gap-2" style="align-items:center;font-weight:400"><input type="checkbox" id="f_paginaWebAutorizada" ' + (tenant.paginaWebAutorizada ? "checked" : "") + ' style="width:auto"/> 🌐 Autorizar "Página Web" (función premium: sitio real + consulta de resultados)</label></div>' +
         '<p class="text-muted" style="margin:-4px 0 10px;font-size:12px">Sin esto marcado, el laboratorio ve la función en Configuración pero, al intentar activarla, le aparece la publicidad para contratarla — no la puede activar él mismo. Márcalo solo cuando ya la haya contratado.</p>' +
+        (window.BIO_CONTABILIDAD && window.BIO_CONTABILIDAD.paisTieneContabilidad(tenant.pais)
+          ? '<div class="field"><label class="flex gap-2" style="align-items:center;font-weight:400"><input type="checkbox" id="f_moduloContableAutorizado" ' + (tenant.moduloContableAutorizado ? "checked" : "") + ' style="width:auto"/> 📊 Autorizar "Módulo Contable" (función premium: Plan de Cuentas, libros y estados financieros)</label></div>' +
+            '<p class="text-muted" style="margin:-4px 0 10px;font-size:12px">Sin esto marcado, el laboratorio ve el ítem en el menú con un candado 🔒 y, al hacer clic, le aparece la publicidad para contratarlo. Márcalo solo cuando ya lo haya contratado.</p>'
+          : "") +
         '<fieldset><legend>Facturación y Fechas de Pago</legend><div class="form-grid">' +
         '<div class="field"><label>Fecha de inicio del plan</label><input type="date" id="f_fechaInicioPlan" value="' + (tenant.fechaInicioPlan || "") + '"/></div>' +
         '<div class="field"><label>Próxima fecha de pago (corte)</label><input type="date" id="f_fechaProximoPago" value="' + (tenant.fechaProximoPago || "") + '"/></div>' +
@@ -4122,6 +4132,17 @@
         tenant.planId = planId || null;
         tenant.maxUsuarios = maxUsuarios || null;
         tenant.paginaWebAutorizada = wrap.querySelector("#f_paginaWebAutorizada").checked;
+        var elModuloContable = wrap.querySelector("#f_moduloContableAutorizado");
+        var yaEstabaAutorizadoContable = !!tenant.moduloContableAutorizado;
+        if (elModuloContable) tenant.moduloContableAutorizado = elModuloContable.checked;
+        // La primera vez que se autoriza, se siembra el Plan de Cuentas
+        // por defecto del país del laboratorio — sembrarPlanPorDefecto ya
+        // revisa que no haya cuentas creadas antes de insertar nada, así
+        // que nunca duplica ni pisa un plan que el laboratorio ya haya
+        // editado si se desautoriza y se vuelve a autorizar después.
+        if (elModuloContable && tenant.moduloContableAutorizado && !yaEstabaAutorizadoContable) {
+          S.contabilidad.sembrarPlanPorDefecto(tenant.id, tenant.pais).catch(function (err) { console.warn("BIOsoft: no se pudo sembrar el Plan de Cuentas ->", err); });
+        }
         // Si el superadmin retira la autorización (ej. el cliente dejó de
         // pagar esa función), la página real también se apaga de inmediato
         // — sin esto, tenant.paginaWeb.activo seguía en true (quedó
@@ -4163,7 +4184,8 @@
           mesesMembresiaGratis: tenant.mesesMembresiaGratis, mesesCortesia: tenant.mesesCortesia,
           descuentoPlan: tenant.descuentoPlan, cobroEquiposModo: tenant.cobroEquiposModo,
           suspendido: tenant.suspendido, fechaSuspension: tenant.fechaSuspension, esPruebaGratis: tenant.esPruebaGratis,
-          paginaWebAutorizada: tenant.paginaWebAutorizada, paginaWeb: tenant.paginaWeb
+          paginaWebAutorizada: tenant.paginaWebAutorizada, paginaWeb: tenant.paginaWeb,
+          moduloContableAutorizado: tenant.moduloContableAutorizado
         });
         U.toast("Plan actualizado.", "success");
         U.closeModal(wrap);

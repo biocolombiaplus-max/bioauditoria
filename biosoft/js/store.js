@@ -329,7 +329,8 @@
         // de vuelta a memoria). paquetesExamenes se agrega ya de una vez
         // junto con las demás para no repetir el mismo olvido.
         "convenios", "convenioPrecios", "ripsGenerados", "facturasGeneradas", "paquetesExamenes",
-        "medicosRemitentes", "medicoTarifasExamen", "convenioPagos", "cajaTurnos"
+        "medicosRemitentes", "medicoTarifasExamen", "convenioPagos", "cajaTurnos",
+        "cuentasContables", "asientosContables"
       ].forEach(function (coll) { attach(coll, coll, false); });
       // "orders" se trata aparte (en vez de ir dentro del forEach de arriba)
       // para poder enganchar, apenas llegue su primer snapshot, la revisión
@@ -1269,7 +1270,8 @@
       "users", "patients", "orders", "qcControles", "qcLecturas", "preciosExamenes", "examenesPersonalizados",
       "cotizaciones", "reglasRemarketing", "remarketingContactos", "insumos", "recetasReactivos", "kardexInventario",
       "ripsGenerados", "facturasGeneradas", "convenios", "convenioPrecios", "medicosRemitentes", "medicoTarifasExamen",
-      "convenioPagos", "examenesReferencia", "paquetesExamenes", "consentimientos", "cajaTurnos"
+      "convenioPagos", "examenesReferencia", "paquetesExamenes", "consentimientos", "cajaTurnos",
+      "cuentasContables", "asientosContables"
     ];
     var tenantDoc = tenantsColl().doc(tenantId);
     return Promise.all(SUBCOLECCIONES.map(function (nombre) {
@@ -1594,7 +1596,8 @@
       tenants: {}, users: [], patients: [], orders: [], auditLog: [], qcControles: [], qcLecturas: [], preciosExamenes: [], cotizaciones: [],
       reglasRemarketing: [], remarketingContactos: [], insumos: [], recetasReactivos: [], kardexInventario: [], examenesPersonalizados: [],
       ripsGenerados: [], facturasGeneradas: [], convenios: [], convenioPrecios: [], consentimientos: [], examenesReferencia: [], paquetesExamenes: [],
-      medicosRemitentes: [], medicoTarifasExamen: [], convenioPagos: [], cajaTurnos: []
+      medicosRemitentes: [], medicoTarifasExamen: [], convenioPagos: [], cajaTurnos: [],
+      cuentasContables: [], asientosContables: []
     };
   }
 
@@ -3579,6 +3582,186 @@
   }
 
   // ---------------------------------------------------------------------
+  // MÓDULO CONTABLE — Plan de Cuentas, Libro Diario (asientos) y, a partir
+  // de ahí, Libro Mayor/Balance de Comprobación/Estado de Resultados/
+  // Balance General (calculados en vivo por BIO_CONTABILIDAD, puro
+  // cálculo — aquí solo vive la persistencia). Función premium: solo
+  // tenant.moduloContableAutorizado=true (el superadmin, desde
+  // Laboratorios Cliente -> Plan) la deja usar — ver router.js/
+  // views-contabilidad.js para el candado.
+  // ---------------------------------------------------------------------
+  function listCuentasContables(tenantId) {
+    var db = loadDB();
+    return (db.cuentasContables || []).filter(function (c) { return c.tenantId === tenantId; }).sort(function (a, b) { return a.codigo.localeCompare(b.codigo); });
+  }
+  // Se llama la primera vez que un laboratorio recién autorizado abre el
+  // módulo — si ya tiene cuentas (ej. volvió a entrar, o alguien ya
+  // sembró el plan) no hace nada, nunca duplica.
+  function sembrarPlanCuentasPorDefecto(tenantId, pais) {
+    var existentes = listCuentasContables(tenantId);
+    if (existentes.length) return Promise.resolve(existentes);
+    var db = loadDB();
+    db.cuentasContables = db.cuentasContables || [];
+    var plantilla = global.BIO_CONTABILIDAD.planCuentasPorDefecto(pais);
+    var creadas = plantilla.map(function (c) {
+      var cuenta = Object.assign({ id: uid("cta"), tenantId: tenantId, activa: true, sistema: true, creadoEn: nowISO() }, c);
+      db.cuentasContables.push(cuenta);
+      fbWrite("cuentasContables", cuenta.id, cuenta);
+      return cuenta;
+    });
+    saveDB(db);
+    return Promise.resolve(creadas);
+  }
+  function upsertCuentaContable(tenantId, cuenta) {
+    var db = loadDB();
+    db.cuentasContables = db.cuentasContables || [];
+    if (cuenta.id) {
+      var idx = db.cuentasContables.findIndex(function (c) { return c.id === cuenta.id && c.tenantId === tenantId; });
+      if (idx === -1) return Promise.reject(new Error("Cuenta no encontrada."));
+      db.cuentasContables[idx] = Object.assign({}, db.cuentasContables[idx], cuenta);
+      saveDB(db);
+      fbWrite("cuentasContables", cuenta.id, db.cuentasContables[idx]);
+      return Promise.resolve(db.cuentasContables[idx]);
+    }
+    var nueva = Object.assign({ id: uid("cta"), tenantId: tenantId, activa: true, sistema: false, creadoEn: nowISO() }, cuenta);
+    db.cuentasContables.push(nueva);
+    saveDB(db);
+    fbWrite("cuentasContables", nueva.id, nueva);
+    return Promise.resolve(nueva);
+  }
+  function listAsientosContables(tenantId) {
+    var db = loadDB();
+    return (db.asientosContables || []).filter(function (a) { return a.tenantId === tenantId; }).sort(function (a, b) { return (b.fecha || "").localeCompare(a.fecha || "") || (b.numero || 0) - (a.numero || 0); });
+  }
+  function nextNumeroAsientoContable(tenantId) {
+    var db = loadDB();
+    var asientos = (db.asientosContables || []).filter(function (a) { return a.tenantId === tenantId; });
+    var max = 0;
+    asientos.forEach(function (a) { if ((a.numero || 0) > max) max = a.numero; });
+    return max + 1;
+  }
+  // Valida la partida doble (BIO_CONTABILIDAD.validarLineasAsiento) antes
+  // de guardar cualquier asiento, manual o automático — ningún asiento
+  // descuadrado llega nunca a Firestore, así el Libro Mayor nunca puede
+  // quedar mal cuadrado por un error de digitación.
+  function crearAsientoContable(tenantId, data) {
+    var validacion = global.BIO_CONTABILIDAD.validarLineasAsiento(data.lineas);
+    if (!validacion.valido) return Promise.reject(new Error(validacion.error));
+    var db = loadDB();
+    db.asientosContables = db.asientosContables || [];
+    var asiento = {
+      id: uid("asi"), tenantId: tenantId, numero: nextNumeroAsientoContable(tenantId),
+      fecha: data.fecha || nowISO(), concepto: data.concepto || "", origen: data.origen || "manual",
+      referencia: data.referencia || null, lineas: validacion.lineas, creadoPor: data.creadoPor || "", creadoEn: nowISO()
+    };
+    db.asientosContables.push(asiento);
+    saveDB(db);
+    fbWrite("asientosContables", asiento.id, asiento);
+    return Promise.resolve(asiento);
+  }
+  // Solo se puede borrar un asiento MANUAL (una corrección de digitación
+  // propia) — uno automático está atado a un pago real ya registrado en
+  // Caja/Cartera/Factura, borrarlo dejaría la contabilidad sin ese
+  // ingreso mientras el dinero sigue estando recibido de verdad.
+  function eliminarAsientoContable(tenantId, id) {
+    var db = loadDB();
+    var asiento = (db.asientosContables || []).filter(function (a) { return a.id === id && a.tenantId === tenantId; })[0];
+    if (!asiento) return Promise.reject(new Error("Asiento no encontrado."));
+    if (asiento.origen !== "manual") return Promise.reject(new Error("Solo se pueden eliminar asientos manuales — este se generó automáticamente a partir de un pago real."));
+    db.asientosContables = db.asientosContables.filter(function (a) { return a.id !== id; });
+    saveDB(db);
+    fbDelete("asientosContables", id);
+    return Promise.resolve();
+  }
+  // Configuración del módulo para este laboratorio (qué cuenta usar por
+  // cada método de pago, cuál es la cuenta de Ingresos y cuál la de IVA
+  // por Pagar) — se guarda dentro del tenant, igual que cualquier otra
+  // preferencia de configuración (casheaRecargoPorcentaje, cobraIva, etc.)
+  function configContable(tenant) {
+    var cfg = (tenant && tenant.contabilidadConfig) || {};
+    return {
+      cuentaIngresos: cfg.cuentaIngresos || "4135",
+      cuentaIva: cfg.cuentaIva || "2367",
+      cuentaPorMetodo: Object.assign({}, global.BIO_CONTABILIDAD.CUENTA_POR_METODO_DEFECTO, cfg.cuentaPorMetodo || {})
+    };
+  }
+  function setConfigContable(tenantId, config) {
+    return updateTenant(tenantId, { contabilidadConfig: config });
+  }
+  // El asiento automático de UNA VENTA (orden/recibo/factura): reconoce el
+  // ingreso por el valor TOTAL de la orden en el momento en que se cobra o
+  // se carga al convenio — nunca por partes según vaya entrando el
+  // efectivo — y reparte el Débito entre lo que sí entró de una vez
+  // (lineasPago, cada una a su cuenta según configContable: Caja/Bancos/
+  // Cuentas por Cobrar - Cashea) y lo que queda pendiente de cobrar
+  // (montoACredito, a Clientes o a Cuentas por Cobrar - Convenios según
+  // corresponda). Así el Balance General siempre muestra de verdad cuánto
+  // deben los pacientes/convenios, no solo lo que ya se recibió. El
+  // crédito siempre es Ingresos por Servicios (neto) + IVA por Pagar si el
+  // laboratorio discrimina IVA — el IVA se calcula sobre el valor TOTAL de
+  // la venta, nunca solo sobre la parte que ya entró en efectivo.
+  // "lineasPago": [{metodoPago, montoBase}] de lo recibido ahora (puede
+  // venir vacío si es 100% a crédito). "cuentaPorCobrar": "1305"
+  // (Clientes/particular) o "1306" (Convenios) — el llamador decide cuál,
+  // y debe guardarla en la orden (order.cuentaPorCobrarContable) para que
+  // un abono posterior (ver crearAsientoCobroCuentaPorCobrar) sepa contra
+  // cuál cuenta aplicar el cobro. Se llama SIEMPRE envuelta en try/catch
+  // por quien registra el pago real (ver views-orders.js) para que un
+  // error aquí JAMÁS impida ni deshaga el pago real ya recibido — en el
+  // peor caso, esa venta puntual queda pendiente de contabilizar a mano.
+  function crearAsientoVentaYCobro(tenant, opts) {
+    if (!tenant || !tenant.moduloContableAutorizado) return Promise.resolve(null);
+    var cfg = configContable(tenant);
+    var valorTotal = Math.round((opts.valorTotal || 0) * 100) / 100;
+    if (valorTotal <= 0.009) return Promise.resolve(null);
+    var totalInmediato = Math.round((opts.lineasPago || []).reduce(function (a, l) { return a + (l.montoBase || 0); }, 0) * 100) / 100;
+    var montoACredito = Math.max(0, Math.round((valorTotal - totalInmediato) * 100) / 100);
+    var porMetodoAgrupado = {};
+    (opts.lineasPago || []).forEach(function (l) {
+      var cuenta = cfg.cuentaPorMetodo[l.metodoPago] || cfg.cuentaPorMetodo.otro;
+      porMetodoAgrupado[cuenta] = (porMetodoAgrupado[cuenta] || 0) + (l.montoBase || 0);
+    });
+    var tasaIva = tenant.cobraIva ? ((tenant.porcentajeIva || 0) / 100) : 0;
+    var neto = tasaIva > 0 ? Math.round((valorTotal / (1 + tasaIva)) * 100) / 100 : valorTotal;
+    var iva = Math.round((valorTotal - neto) * 100) / 100;
+    var lineas = Object.keys(porMetodoAgrupado).map(function (cuentaCodigo) {
+      return { cuentaCodigo: cuentaCodigo, debito: Math.round(porMetodoAgrupado[cuentaCodigo] * 100) / 100, credito: 0 };
+    });
+    if (montoACredito > 0.009) lineas.push({ cuentaCodigo: opts.cuentaPorCobrar || "1305", debito: montoACredito, credito: 0 });
+    lineas.push({ cuentaCodigo: cfg.cuentaIngresos, debito: 0, credito: neto });
+    if (iva > 0.009) lineas.push({ cuentaCodigo: cfg.cuentaIva, debito: 0, credito: iva });
+    return crearAsientoContable(tenant.id, {
+      fecha: opts.fecha, concepto: opts.concepto, origen: "ingreso_automatico",
+      referencia: opts.referencia, lineas: lineas, creadoPor: opts.creadoPor || "sistema"
+    });
+  }
+  // El asiento automático de COBRAR algo que ya estaba a crédito (un abono
+  // posterior a una orden con saldo pendiente, o un pago de convenio desde
+  // Cartera) — el ingreso YA se reconoció al momento de la venta (ver
+  // crearAsientoVentaYCobro), así que esto NUNCA vuelve a acreditar
+  // Ingresos: solo mueve el dinero de la cuenta por cobrar (Clientes o
+  // Convenios) a donde de verdad entró (Caja/Bancos/Cashea).
+  function crearAsientoCobroCuentaPorCobrar(tenant, opts) {
+    if (!tenant || !tenant.moduloContableAutorizado) return Promise.resolve(null);
+    var cfg = configContable(tenant);
+    var total = Math.round((opts.lineasPago || []).reduce(function (a, l) { return a + (l.montoBase || 0); }, 0) * 100) / 100;
+    if (total <= 0.009) return Promise.resolve(null);
+    var porMetodoAgrupado = {};
+    (opts.lineasPago || []).forEach(function (l) {
+      var cuenta = cfg.cuentaPorMetodo[l.metodoPago] || cfg.cuentaPorMetodo.otro;
+      porMetodoAgrupado[cuenta] = (porMetodoAgrupado[cuenta] || 0) + (l.montoBase || 0);
+    });
+    var lineas = Object.keys(porMetodoAgrupado).map(function (cuentaCodigo) {
+      return { cuentaCodigo: cuentaCodigo, debito: Math.round(porMetodoAgrupado[cuentaCodigo] * 100) / 100, credito: 0 };
+    });
+    lineas.push({ cuentaCodigo: opts.cuentaPorCobrar || "1305", debito: 0, credito: total });
+    return crearAsientoContable(tenant.id, {
+      fecha: opts.fecha, concepto: opts.concepto, origen: "ingreso_automatico",
+      referencia: opts.referencia, lineas: lineas, creadoPor: opts.creadoPor || "sistema"
+    });
+  }
+
+  // ---------------------------------------------------------------------
   // CONSENTIMIENTOS INFORMADOS (Resolución 3100 de 2019, Colombia) — para
   // los procesos de toma de muestra que lo requieran. Se firman en el
   // dispositivo del laboratorio (el paciente firma con el dedo) o a
@@ -3736,6 +3919,13 @@
       listRipsGenerados: listRipsGenerados, guardarRipsGenerado: guardarRipsGenerado,
       listFacturasGeneradas: listFacturasGeneradas, nextNumeroFactura: nextNumeroFactura, guardarFacturaGenerada: guardarFacturaGenerada,
       setProveedorFacturacion: setProveedorFacturacion
+    },
+    contabilidad: {
+      listCuentas: listCuentasContables, sembrarPlanPorDefecto: sembrarPlanCuentasPorDefecto, upsertCuenta: upsertCuentaContable,
+      listAsientos: listAsientosContables, nextNumeroAsiento: nextNumeroAsientoContable,
+      crearAsiento: crearAsientoContable, eliminarAsiento: eliminarAsientoContable,
+      crearAsientoVentaYCobro: crearAsientoVentaYCobro, crearAsientoCobroCuentaPorCobrar: crearAsientoCobroCuentaPorCobrar,
+      getConfig: configContable, setConfig: setConfigContable
     },
     consentimientos: {
       listPorOrden: listConsentimientosPorOrden, get: getConsentimiento, create: createConsentimiento,

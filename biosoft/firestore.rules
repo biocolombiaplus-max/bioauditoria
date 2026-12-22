@@ -383,6 +383,16 @@ service cloud.firestore {
       match /facturasGeneradas/{facturaId} {
         allow read, write: if esDeEsteLab(tenantId) || esSuperadmin();
       }
+      // Módulo Contable (Plan de Cuentas y Libro Diario) — función
+      // premium: el acceso de verdad lo controla tenant.moduloContableAutorizado
+      // del lado del cliente (ver router.js/views-contabilidad.js), aquí
+      // solo se exige el mismo aislamiento por laboratorio de siempre.
+      match /cuentasContables/{cuentaId} {
+        allow read, write: if esDeEsteLab(tenantId) || esSuperadmin();
+      }
+      match /asientosContables/{asientoId} {
+        allow read, write: if esDeEsteLab(tenantId) || esSuperadmin();
+      }
       match /convenios/{convenioId} {
         allow read, write: if esDeEsteLab(tenantId) || esSuperadmin();
       }

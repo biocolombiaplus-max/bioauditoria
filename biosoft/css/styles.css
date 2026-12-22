@@ -298,6 +298,10 @@ fieldset legend { font-family: 'Poppins', sans-serif; font-weight: 700; font-siz
 .nav-link:hover { background: color-mix(in srgb, var(--sidebar-text, #fff) 8%, transparent); color: var(--sidebar-text, #fff); }
 .nav-link.active { background: color-mix(in srgb, var(--brand-primary) 60%, transparent); color: var(--sidebar-text, #fff); }
 .nav-link .ic { width: 18px; height: 18px; flex-shrink: 0; }
+.nav-link-bloqueado { justify-content: space-between; opacity: .72; }
+.nav-link-bloqueado:hover { opacity: 1; }
+.nav-link-candado { display: inline-flex; margin-left: auto; color: #fbbf24; }
+.nav-link-candado .ic { width: 14px; height: 14px; }
 .sidebar-foot { padding: 14px 18px; border-top: 1px solid color-mix(in srgb, var(--sidebar-text, #fff) 14%, transparent); font-size: 11px; color: color-mix(in srgb, var(--sidebar-text, #64748b) 55%, transparent); }
 
 .main-col { margin-left: var(--sidebar-w); flex: 1; min-width: 0; display: flex; flex-direction: column; }

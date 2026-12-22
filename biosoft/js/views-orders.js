@@ -1758,7 +1758,31 @@
       if (!esCargoConvenio || tieneCopago) {
         order.abonos = [{ id: S.uid("abono"), fecha: pago.fecha, monto: montoRecibido, metodoPago: pago.metodoPago, confirmadoPor: session.nombre, detalleMultiMoneda: pago.detalleMultiMoneda }];
       }
+      // Asiento contable automático: reconoce el ingreso por el valor
+      // TOTAL de la orden (order.valorCobrar) en este mismo momento —
+      // nunca solo por lo que entró en efectivo — repartiendo el Débito
+      // entre lo recibido ahora y lo que quede pendiente (a crédito del
+      // convenio, si esCargoConvenio/tieneCopago, o del propio paciente si
+      // quedó con abono parcial). cuentaPorCobrarContable queda guardada
+      // en la orden para que un abono posterior (ver abrirAgregarAbono y
+      // Cartera->abrirRegistrarPagoConvenio) sepa a cuál cuenta aplicar el
+      // cobro, sin volver a acreditar Ingresos otra vez. Módulo Contable:
+      // solo si el laboratorio lo tiene autorizado (ver S.contabilidad) —
+      // nunca debe poder afectar el pago real ya recibido ni el recibo que
+      // se genera abajo, así que va envuelto en try/catch y sin esperar su
+      // resultado (fire-and-forget, igual que fbWrite).
+      order.cuentaPorCobrarContable = esCargoConvenio ? "1306" : "1305";
       S.saveOrder(order);
+      try {
+        S.contabilidad.crearAsientoVentaYCobro(tenant, {
+          fecha: pago.fecha, concepto: "Venta orden " + order.numeroOrden + (pac ? " (" + U.nombreCompleto(pac) + ")" : ""),
+          referencia: order.numeroOrden, creadoPor: session.nombre, valorTotal: order.valorCobrar,
+          cuentaPorCobrar: order.cuentaPorCobrarContable,
+          lineasPago: (!esCargoConvenio || tieneCopago)
+            ? ((pago.detalleMultiMoneda && pago.detalleMultiMoneda.length) ? pago.detalleMultiMoneda : [{ metodoPago: pago.metodoPago, montoBase: montoRecibido }])
+            : []
+        }).catch(function (e) { console.warn("BIOsoft: no se pudo generar el asiento contable automático ->", e); });
+      } catch (e) { console.warn("BIOsoft: no se pudo generar el asiento contable automático ->", e); }
       S.addAudit(order.tenantId, session.nombre, session.rol, "CONFIRMAR_PAGO_ORDEN", "orden", order.id,
         tieneCopago ? "Confirmó un pago de " + fmtMoneda(montoRecibido) + " del copago (" + fmtMoneda(valorCopago) + " en total) y generó el cargo a crédito de " + fmtMoneda(valorConvenio) + " al convenio " + (order.convenioNombre || "—") + " para la orden " + order.numeroOrden + "."
         : esCargoConvenio ? "Generó el cargo a crédito del convenio " + (order.convenioNombre || "—") + " para la orden " + order.numeroOrden + "."
@@ -1812,6 +1836,19 @@
       order.abonos = order.abonos || [];
       order.abonos.push({ id: S.uid("abono"), fecha: fecha, monto: monto, metodoPago: metodoPago, confirmadoPor: session.nombre, detalleMultiMoneda: resultado.detalle });
       S.saveOrder(order);
+      // Asiento contable automático: este abono YA estaba a crédito (se
+      // reconoció el ingreso completo al confirmar la venta — ver
+      // abrirReciboOrden más arriba), así que aquí solo se mueve de la
+      // cuenta por cobrar hacia donde de verdad entró el dinero, nunca se
+      // vuelve a acreditar Ingresos. Una orden de antes de que existiera
+      // cuentaPorCobrarContable usa "1305" (Clientes) por defecto.
+      try {
+        S.contabilidad.crearAsientoCobroCuentaPorCobrar(tenant, {
+          fecha: fecha, concepto: "Abono orden " + order.numeroOrden + (pac ? " (" + U.nombreCompleto(pac) + ")" : ""),
+          referencia: order.numeroOrden, creadoPor: session.nombre, cuentaPorCobrar: order.cuentaPorCobrarContable || "1305",
+          lineasPago: (resultado.detalle && resultado.detalle.length) ? resultado.detalle : [{ metodoPago: metodoPago, montoBase: monto }]
+        }).catch(function (e) { console.warn("BIOsoft: no se pudo generar el asiento contable automático ->", e); });
+      } catch (e) { console.warn("BIOsoft: no se pudo generar el asiento contable automático ->", e); }
       var nuevoSaldo = C.saldoPendienteOrden(order);
       S.addAudit(order.tenantId, session.nombre, session.rol, "AGREGAR_ABONO_ORDEN", "orden", order.id,
         "Registró un abono de " + fmtMoneda(monto) + " para la orden " + order.numeroOrden + " (" + (nuevoSaldo > 0 ? "saldo pendiente: " + fmtMoneda(nuevoSaldo) : "queda totalmente pagada") + ").");

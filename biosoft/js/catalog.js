@@ -29,10 +29,10 @@
      mismo rol dentro de BIOsoft (que internamente sigue usando "bacteriologo"
      y "recepcion" como identificadores fijos, solo cambia la etiqueta visible). */
   var ROL_LABEL_POR_PAIS = {
-    CO: { admin: "Administrador", bacteriologo: "Bacteriólogo(a)", recepcion: "Auxiliar de Laboratorio", cajero: "Cajero(a)", aliado: "Aliado / Convenio (solo consulta)" },
-    VE: { admin: "Administrador", bacteriologo: "Bioanalista", recepcion: "Asistente de Laboratorio", cajero: "Cajero(a)", aliado: "Aliado / Convenio (solo consulta)" },
-    EC: { admin: "Administrador", bacteriologo: "Técnico(a) de Laboratorio", recepcion: "Asistente de Laboratorio", cajero: "Cajero(a)", aliado: "Aliado / Convenio (solo consulta)" },
-    MX: { admin: "Administrador", bacteriologo: "Químico(a) Clínico(a)", recepcion: "Auxiliar de Laboratorio", cajero: "Cajero(a)", aliado: "Aliado / Convenio (solo consulta)" }
+    CO: { admin: "Administrador", bacteriologo: "Bacteriólogo(a)", recepcion: "Auxiliar de Laboratorio", cajero: "Cajero(a)", aliado: "Aliado / Convenio (solo consulta)", contador: "Contador(a) Público(a)" },
+    VE: { admin: "Administrador", bacteriologo: "Bioanalista", recepcion: "Asistente de Laboratorio", cajero: "Cajero(a)", aliado: "Aliado / Convenio (solo consulta)", contador: "Contador(a) Público(a)" },
+    EC: { admin: "Administrador", bacteriologo: "Técnico(a) de Laboratorio", recepcion: "Asistente de Laboratorio", cajero: "Cajero(a)", aliado: "Aliado / Convenio (solo consulta)", contador: "Contador(a)" },
+    MX: { admin: "Administrador", bacteriologo: "Químico(a) Clínico(a)", recepcion: "Auxiliar de Laboratorio", cajero: "Cajero(a)", aliado: "Aliado / Convenio (solo consulta)", contador: "Contador(a) Público(a)" }
   };
   function rolLabel(rol, pais) {
     var mapa = ROL_LABEL_POR_PAIS[pais] || ROL_LABEL_POR_PAIS.CO;
@@ -938,7 +938,8 @@
     { route: "cotizador", label: "Cotizaciones", icon: "file" },
     { route: "marketing", label: "Marketing Digital", icon: "trending" },
     { route: "inventario", label: "Inventario y Reactivos", icon: "layers" },
-    { route: "facturacion", label: "Facturación y RIPS", icon: "file", soloCO: true }
+    { route: "facturacion", label: "Facturación y RIPS", icon: "file", soloCO: true },
+    { route: "contabilidad", label: "Módulo Contable", icon: "file-text", requiereModuloContable: true }
   ];
 
   /* Tamaños de etiqueta térmica más comunes en laboratorios de la región,

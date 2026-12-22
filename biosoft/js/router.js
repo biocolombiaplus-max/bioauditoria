@@ -57,7 +57,12 @@
         { route: "catalogo", label: "Valores de Referencia", icon: "flask" },
         { route: "config", label: "Configuración del Laboratorio", icon: "settings" },
         { route: "auditoria", label: "Trazabilidad", icon: "history" }
-      ]}
+      ]},
+      // Siempre visible para el Administrador (con candado si el
+      // superadmin todavía no lo autorizó — ver contabilidadAutorizada()
+      // más abajo) en los países donde el módulo existe hoy — oculto por
+      // completo en los demás, para no prometer algo que ahí no aplica.
+      { sec: "CONTABILIDAD", items: [{ route: "contabilidad", label: "Módulo Contable", icon: "wallet", soloContabilidad: true }] }
     ],
     bacteriologo: [
       { sec: "GENERAL", items: [{ route: "dashboard", label: "Panel Principal", icon: "home" }] },
@@ -101,6 +106,16 @@
     // en catalog.js). Ver views-caja.js y ALLOWED_ROUTES abajo.
     cajero: [
       { sec: "GENERAL", items: [{ route: "caja", label: "Caja", icon: "wallet" }] }
+    ],
+    // El usuario "Contador(a)" existe solo para el Módulo Contable: no ve
+    // pacientes, órdenes ni resultados clínicos — es la persona que lleva
+    // los libros/estados financieros, nunca necesita nada más (ver
+    // "contador" en ROL_LABEL_POR_PAIS -> catalog.js). No aparece en el
+    // selector de rol de "Usuarios del Laboratorio" mientras el
+    // laboratorio no tenga el módulo autorizado (ver views-admin.js).
+    contador: [
+      { sec: "GENERAL", items: [{ route: "dashboard", label: "Panel Principal", icon: "home" }] },
+      { sec: "CONTABILIDAD", items: [{ route: "contabilidad", label: "Módulo Contable", icon: "wallet" }] }
     ]
   };
 
@@ -119,12 +134,36 @@
   function paisTieneFacturacion(tenant) {
     return !!(tenant && PAISES_CON_FACTURACION.indexOf(tenant.pais) !== -1);
   }
+  // Módulo Contable: disponible hoy solo en los países que ya tienen Plan
+  // de Cuentas (ver contabilidad.js -> PAISES_CON_CONTABILIDAD) Y solo
+  // para el laboratorio que el superadmin autorizó — función premium,
+  // igual criterio que "Página Web" (tenant.paginaWebAutorizada, ver
+  // views-admin.js). "pais ok" y "autorizado" se separan a propósito: el
+  // ítem del menú se muestra IGUAL (con candado) cuando falta la
+  // autorización, para poder ofrecerla — pero se oculta del todo si el
+  // país del laboratorio ni siquiera tiene el módulo construido.
+  function contabilidadPaisOk(tenant) {
+    return !!(tenant && global.BIO_CONTABILIDAD && global.BIO_CONTABILIDAD.paisTieneContabilidad(tenant.pais));
+  }
+  function contabilidadAutorizada(tenant) {
+    return contabilidadPaisOk(tenant) && !!(tenant && tenant.moduloContableAutorizado);
+  }
   // Administrador y Superadmin ya tienen acceso a todo lo que existe en su
   // rol — un permiso extra no les agregaría nada. "aliado" es un acceso
   // externo de solo consulta ligado a un convenio (ver renderConvenioAliado
   // en views-admin.js), un concepto de seguridad aparte: nunca recibe
   // permisos extra operativos del laboratorio.
   var ROLES_SIN_PERMISOS_EXTRA = ["admin", "superadmin", "aliado"];
+  // Un permiso extra "condicionado" (soloCO, requiereModuloContable) solo
+  // se ofrece/otorga cuando su condición se cumple para ESTE laboratorio
+  // — evita que un permiso quede "fantasma" (marcado pero sin ningún
+  // efecto visible) si el país no tiene Facturación o el módulo contable
+  // no está autorizado.
+  function permisoCondicionCumplida(p, tenant) {
+    if (p.soloCO && !paisTieneFacturacion(tenant)) return false;
+    if (p.requiereModuloContable && !contabilidadAutorizada(tenant)) return false;
+    return true;
+  }
   function permisosExtraDeSesion(session, tenant) {
     if (ROLES_SIN_PERMISOS_EXTRA.indexOf(session.rol) !== -1 || !session.permisosExtra || !session.permisosExtra.length) return [];
     var base = ALLOWED_ROUTES[session.rol] || [];
@@ -132,7 +171,7 @@
       // Nunca se ofrece (ni se duplica en el menú) un permiso que ya es
       // parte del acceso base de este rol — ej. Pacientes/Órdenes/
       // Resultados para Recepción/Auxiliar/Asistente.
-      return base.indexOf(p.route) === -1 && session.permisosExtra.indexOf(p.route) !== -1 && (!p.soloCO || paisTieneFacturacion(tenant));
+      return base.indexOf(p.route) === -1 && session.permisosExtra.indexOf(p.route) !== -1 && permisoCondicionCumplida(p, tenant);
     });
   }
   // Qué permisos extra se le PUEDEN ofrecer a un rol dado (para el
@@ -143,7 +182,7 @@
     if (ROLES_SIN_PERMISOS_EXTRA.indexOf(rol) !== -1) return [];
     var base = ALLOWED_ROUTES[rol] || [];
     return BIO_CATALOG.PERMISOS_EXTRA_DISPONIBLES.filter(function (p) {
-      return base.indexOf(p.route) === -1 && (!p.soloCO || paisTieneFacturacion(tenant));
+      return base.indexOf(p.route) === -1 && permisoCondicionCumplida(p, tenant);
     });
   }
   // Lo opuesto a los permisos extra: rutas que SÍ son parte del acceso
@@ -166,7 +205,15 @@
     var restringidas = rutasRestringidasDeSesion(session);
     var base = (ALLOWED_ROUTES[session.rol] || []).filter(function (r) { return restringidas.indexOf(r) === -1; });
     var extra = permisosExtraDeSesion(session, tenant).map(function (p) { return p.route; });
-    return extra.length ? base.concat(extra) : base;
+    var todas = extra.length ? base.concat(extra) : base;
+    // "contabilidad" aparece en el menú con candado aunque no esté
+    // autorizada (para poder ofrecerla) — pero el acceso real a la ruta
+    // SIEMPRE pasa por aquí, así que entrar a mano por la URL (#/contabilidad)
+    // tampoco funciona sin la autorización real del superadmin.
+    if (todas.indexOf("contabilidad") !== -1 && !contabilidadAutorizada(tenant)) {
+      todas = todas.filter(function (r) { return r !== "contabilidad"; });
+    }
+    return todas;
   }
   // Qué permisos base se le PUEDEN quitar a un rol dado (para el checklist
   // en "Usuarios del Laboratorio" → Nuevo/Editar Usuario, ver
@@ -190,6 +237,39 @@
 
   function iniciales(nombre) {
     return (nombre || "?").split(" ").filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join("").toUpperCase();
+  }
+
+  // Promoción del Módulo Contable (función premium, igual criterio que
+  // "Página Web" — ver abrirPromoPaginaWeb en views-admin.js): en vez de
+  // solo bloquear el clic con un mensaje seco, se muestra el valor real de
+  // la función y se manda la conversación directo a WhatsApp con un
+  // mensaje ya redactado, listo para enviar.
+  function abrirPromoModuloContable(tenant) {
+    var msg = "Hola 👋 soy de " + (tenant && tenant.nombre ? tenant.nombre : "mi laboratorio") + " y quiero activar el Módulo Contable. ¿Me cuentan cómo lo contrato?";
+    var feats = [
+      { ic: "📊", t: "Libros completos", d: "Plan de Cuentas, Libro Diario, Libro Mayor, Balance de Comprobación, Estado de Resultados y Balance General." },
+      { ic: "⚡", t: "Ingresos automáticos", d: "Cada pago/cobro real genera solo su asiento — tú solo registras gastos, rápido y sin vueltas." },
+      { ic: "🌎", t: "Según tu país", d: "Plan de Cuentas listo para Colombia o Venezuela, editable a tu gusto." },
+      { ic: "🔐", t: "Usuario Contador(a)", d: "Dale acceso solo a esta parte a quien lleve tus cuentas, sin ver nada clínico." }
+    ];
+    BIO_UI.openModal(
+      '<div style="margin:-26px -26px 16px;padding:28px 24px 22px;border-radius:var(--radius) var(--radius) 0 0;background:linear-gradient(135deg,#0f766e,#0369a1 65%,#7c3aed);color:#fff;text-align:center">' +
+      '<span style="display:inline-block;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:11px;font-weight:800;letter-spacing:.03em;padding:4px 12px;border-radius:999px;margin-bottom:10px">💎 FUNCIÓN PREMIUM</span>' +
+      '<h3 style="margin:0 0 4px;font-size:20px;font-weight:800;color:#fff">Lleva la contabilidad de tu laboratorio aquí mismo</h3>' +
+      '<p style="margin:0;font-size:13px;color:rgba(255,255,255,.9)">Profesional, ordenado y siempre al día</p>' +
+      "</div>" +
+      '<div class="form-grid" style="margin-bottom:16px">' +
+      feats.map(function (f) {
+        return '<div style="background:var(--bg-soft,#f8fafc);border:1px solid #e2e8f0;border-radius:12px;padding:14px">' +
+          '<div style="font-size:22px;margin-bottom:6px">' + f.ic + '</div>' +
+          '<div style="font-weight:700;font-size:13px;margin-bottom:3px">' + f.t + '</div>' +
+          '<div class="text-muted" style="font-size:12px;line-height:1.4">' + f.d + "</div></div>";
+      }).join("") +
+      "</div>" +
+      '<p class="text-muted" style="text-align:center;font-size:12px;margin:0 0 14px">Escríbenos y te contamos el valor y cómo activarlo para ' + BIO_UI.esc((tenant && tenant.nombre) || "tu laboratorio") + '.</p>' +
+      '<div class="flex gap-2 justify-between"><button class="btn btn-ghost" data-modal-close>Ahora no</button>' +
+      '<a class="btn btn-whatsapp" href="' + waLink(msg) + '" target="_blank" rel="noopener">' + BIO_UI.icon("send") + " Quiero activarlo</a></div>"
+    );
   }
 
   function renderShell() {
@@ -247,7 +327,7 @@
     var groups = navGrupos(session, tenant);
     var html = "";
     groups.forEach(function (g) {
-      var items = g.items.filter(function (it) { return !it.soloCO || paisTieneFacturacion(tenant); });
+      var items = g.items.filter(function (it) { return (!it.soloCO || paisTieneFacturacion(tenant)) && (!it.soloContabilidad || contabilidadPaisOk(tenant)); });
       if (!items.length) return;
       html += '<div class="sidebar-section-title">' + g.sec + '</div>';
       items.forEach(function (it) {
@@ -255,12 +335,21 @@
         // ecuatoriano ve la misma pantalla de facturación, pero con un
         // nombre de menú que no le mencione algo que no le aplica.
         var label = (it.route === "facturacion" && tenant && tenant.pais === "EC") ? "Facturación" : it.label;
-        html += '<a class="nav-link" data-route="' + it.route + '">' + BIO_UI.icon(it.icon) + '<span>' + label + '</span></a>';
+        // El Módulo Contable se ve SIEMPRE en el menú de un laboratorio con
+        // su país disponible (para poder ofrecerlo), con un candado 🔒 si
+        // el superadmin todavía no lo autorizó — clic ahí abre la
+        // promoción con WhatsApp en vez de navegar (ver el click handler
+        // de abajo), igual criterio que "Página Web" en Configuración.
+        var bloqueado = it.route === "contabilidad" && !contabilidadAutorizada(tenant);
+        html += '<a class="nav-link' + (bloqueado ? " nav-link-bloqueado" : "") + '" data-route="' + it.route + '"' + (bloqueado ? ' data-bloqueado="1"' : "") + '>' +
+          BIO_UI.icon(it.icon) + '<span>' + label + '</span>' + (bloqueado ? ' <span class="nav-link-candado" title="Función premium — haz clic para activarla">' + BIO_UI.icon("lock") + "</span>" : "") +
+          "</a>";
       });
     });
     navHost.innerHTML = html;
     navHost.querySelectorAll(".nav-link").forEach(function (a) {
       a.addEventListener("click", function () {
+        if (a.dataset.bloqueado) { abrirPromoModuloContable(tenant); return; }
         location.hash = "#/" + a.dataset.route;
         document.getElementById("app-inner").classList.remove("sidebar-open");
       });
@@ -284,7 +373,7 @@
     catalogo: "Valores de Referencia del Catálogo", productividad: "Productividad Mensual", crm: "Clientes (CRM)",
     calidad: "Control de Calidad", cotizador: "Cotizador de Exámenes", marketing: "Marketing Digital", inventario: "Inventario y Reactivos",
     facturacion: "Facturación y RIPS", "landing-imagenes": "Imágenes de la Landing", "anuncio-popup": "Popup del Día", "portal-aliado": "Portal de Resultados",
-    medicos: "Médicos Remitentes"
+    medicos: "Médicos Remitentes", contabilidad: "Módulo Contable"
   };
 
   // Rutas visibles solo para laboratorios en un país con módulo de
@@ -294,11 +383,12 @@
 
   var ALLOWED_ROUTES = {
     superadmin: ["crm", "tenants", "dashboard", "campanas", "landing-imagenes", "anuncio-popup"],
-    admin: ["dashboard", "pacientes", "ordenes", "resultados", "hojas-trabajo", "reportes", "caja", "productividad", "calidad", "cotizador", "marketing", "inventario", "usuarios", "medicos", "config", "auditoria", "catalogo", "facturacion"],
+    admin: ["dashboard", "pacientes", "ordenes", "resultados", "hojas-trabajo", "reportes", "caja", "productividad", "calidad", "cotizador", "marketing", "inventario", "usuarios", "medicos", "config", "auditoria", "catalogo", "facturacion", "contabilidad"],
     bacteriologo: ["dashboard", "resultados", "hojas-trabajo", "calidad"],
     recepcion: ["dashboard", "pacientes", "ordenes", "resultados", "hojas-trabajo", "reportes", "cotizador", "marketing"],
     aliado: ["portal-aliado"],
-    cajero: ["caja"]
+    cajero: ["caja"],
+    contador: ["dashboard", "contabilidad"]
   };
 
   function currentRoute() {

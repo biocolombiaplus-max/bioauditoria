@@ -1755,6 +1755,21 @@
           metodoPago: metodoPago, referencia: referencia, confirmadoPor: session.nombre,
           aplicadoA: aplicadoA, montoNoAplicado: montoNoAplicado
         });
+        // Asiento contable automático: cobro de la Cuenta por Cobrar -
+        // Convenios (el ingreso ya se reconoció al momento de cargar cada
+        // orden al convenio — ver crearAsientoVentaYCobro en
+        // views-orders.js), así que esto solo mueve el dinero de esa
+        // cuenta por cobrar a donde de verdad entró. El excedente sin
+        // aplicar a ninguna orden (montoNoAplicado) no se contabiliza
+        // aquí — queda como saldo a favor pendiente de aplicar a una
+        // orden futura del convenio, fuera del alcance de este cobro.
+        try {
+          S.contabilidad.crearAsientoCobroCuentaPorCobrar(S.getTenant(tenantId), {
+            fecha: fechaPago, concepto: "Pago del convenio " + g.nombre, referencia: g.convenioId || g.nombre,
+            creadoPor: session.nombre, cuentaPorCobrar: "1306",
+            lineasPago: [{ metodoPago: metodoPago, montoBase: montoTotal - montoNoAplicado }]
+          }).catch(function (e) { console.warn("BIOsoft: no se pudo generar el asiento contable automático ->", e); });
+        } catch (e) { console.warn("BIOsoft: no se pudo generar el asiento contable automático ->", e); }
         S.addAudit(session.tenantId, session.nombre, session.rol, "REGISTER_CONVENIO_PAYMENT", "convenio", g.convenioId || g.nombre,
           "Registró un pago de " + fmtMoneda(montoTotal) + " del convenio " + g.nombre + ", aplicado a " + aplicadoA.length + " orden(es)." + (montoNoAplicado > 0 ? " Quedó un excedente de " + fmtMoneda(montoNoAplicado) + " sin aplicar." : ""));
         U.toast("Pago del convenio registrado" + (montoNoAplicado > 0 ? " — quedó un excedente de " + fmtMoneda(montoNoAplicado) + " sin aplicar a ninguna orden." : ".") + ".", "success");
