@@ -1069,16 +1069,32 @@
             return;
           }
 
-          if (personalizados.length) S.cotizador.bulkUpsertExamenesPersonalizados(tenantId, personalizados);
-
           // Si el laboratorio ya activó "mostrar solo mis exámenes" (el
           // interruptor de Catálogo → tenant.catalogoSoloPropios), el
-          // catálogo de fábrica ya está oculto en todo el sistema — no
-          // tiene sentido pedirle que revise/confirme precios de exámenes
-          // que ni siquiera va a ver. Se ignoran esos "matches" sin más.
+          // catálogo de fábrica ya está oculto en TODO el sistema,
+          // incluidas las Órdenes de Laboratorio — así que ya no tiene
+          // sentido guardar estos exámenes como la lista "liviana" de
+          // solo-precio (solo se ve dentro del Cotizador, nunca sirve
+          // para crear una orden real). En ese modo se promueven de una
+          // vez a exámenes REALES de su catálogo propio (ver
+          // promoverACatalogoPropio) para que también queden disponibles
+          // al crear órdenes. Tampoco tiene sentido pedirle que revise/
+          // confirme precios de exámenes del catálogo de fábrica que ni
+          // siquiera va a ver — esos "matches" se ignoran sin más.
+          var resumenPropio = null;
+          if (personalizados.length) {
+            if (tenant.catalogoSoloPropios) resumenPropio = promoverACatalogoPropio(personalizados);
+            else S.cotizador.bulkUpsertExamenesPersonalizados(tenantId, personalizados);
+          }
+
           if (!matches.length || tenant.catalogoSoloPropios) {
+            var mensajePersonalizados = !personalizados.length
+              ? "No se encontraron exámenes nuevos para agregar."
+              : tenant.catalogoSoloPropios
+                ? (resumenPropio.creados + resumenPropio.actualizados) + " examen(es) de tu catálogo propio agregados/actualizados (ya disponibles también en Órdenes de Laboratorio)."
+                : personalizados.length + " examen(es) de tu lista agregados/actualizados.";
             U.toast(
-              (personalizados.length ? personalizados.length + " examen(es) de tu lista agregados/actualizados." : "No se encontraron exámenes nuevos para agregar.") +
+              mensajePersonalizados +
               (matches.length && tenant.catalogoSoloPropios ? " (Se ignoraron " + matches.length + " coincidencia(s) con el catálogo de fábrica, que tienes oculto.)" : ""),
               personalizados.length ? "success" : "error"
             );
@@ -1091,6 +1107,41 @@
         }
       };
       reader.readAsArrayBuffer(file);
+    }
+
+    // Convierte los exámenes "personalizados" livianos de la Lista de
+    // Precios (solo CUPS + nombre + precio, pensados originalmente nada
+    // más que para cotizar) en exámenes REALES de
+    // tenant.examenesPersonalizados — con una sección y un parámetro de
+    // resultado libre ("Resultado", tipo texto) — para que con "Mostrar
+    // solo mis exámenes" activado el laboratorio los pueda seguir usando
+    // también en Órdenes de Laboratorio y Resultados, no solo en el
+    // Cotizador (donde antes vivían solos, bajo "Referencia Externa").
+    // Se agrupan todos en una sola sección "Mi Lista de Precios" — el
+    // archivo no trae esa información, y es 100% reasignable después,
+    // examen por examen, desde Catálogo. Usa el propio CUPS como código
+    // de re-subida (codigoExcel), así que volver a subir el mismo Excel
+    // ACTUALIZA el mismo examen en vez de duplicarlo.
+    function promoverACatalogoPropio(personalizados) {
+      var seccion = (tenant.seccionesPersonalizadas || []).filter(function (s) { return s.nombre === "Mi Lista de Precios"; })[0];
+      if (!seccion) seccion = C.crearSeccionPersonalizada(tenant, "Mi Lista de Precios");
+      var grupos = personalizados.map(function (p) {
+        return {
+          codigoExcel: p.cups, nombre: p.nombre, seccion: seccion.id, cups: p.cups,
+          metodo: "", muestra: "", tubo: "seco", parametros: [C.texto("RESULTADO", "Resultado", "")]
+        };
+      });
+      var resumen = C.bulkUpsertExamenesPersonalizadosCompletos(tenant, grupos);
+      var precioPorCups = {};
+      personalizados.forEach(function (p) { precioPorCups[p.cups] = p.precio; });
+      var pares = tenant.examenesPersonalizados.filter(function (ex) {
+        return ex.seccion === seccion.id && precioPorCups[ex.codigoExcel] != null;
+      }).map(function (ex) {
+        return { examId: ex.id, precio: precioPorCups[ex.codigoExcel] };
+      });
+      if (pares.length) S.cotizador.bulkSetPrecios(tenantId, pares, "excel", sedeListaPreciosId);
+      S.updateTenant(tenantId, { examenesPersonalizados: tenant.examenesPersonalizados, seccionesPersonalizadas: tenant.seccionesPersonalizadas });
+      return resumen;
     }
 
     // Antes de sobrescribir el precio de un examen de TU catálogo (a
@@ -1107,7 +1158,7 @@
         '<p class="text-muted" style="margin-top:0">Un mismo código CUPS a veces corresponde a exámenes distintos entre tu catálogo y el archivo. Revisa especialmente las filas en rojo (el nombre del archivo no se parece al de tu catálogo) antes de aplicar el precio.' +
         (dudosos ? " Encontramos <b>" + dudosos + " caso(s)</b> así, ya vienen sin marcar." : "") + "</p>" +
         '<div style="background:var(--surface-2);border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:12.5px">' +
-        '¿Tu archivo ES tu lista de precios completa y no quieres mezclarla con el catálogo de fábrica de BIOsoft? ' +
+        '¿Tu archivo ES tu lista de precios completa y no quieres mezclarla con el catálogo de fábrica de BIOsoft? Esta opción convierte tu lista en tu propio catálogo real, utilizable también en Órdenes de Laboratorio. ' +
         '<button type="button" class="btn btn-outline btn-sm" id="conf-solo-propios" style="margin-left:6px">🗂️ Usar solo mi lista (ocultar catálogo de fábrica)</button>' +
         '</div>' +
         '<div class="flex gap-2" style="margin-bottom:8px"><button type="button" class="btn btn-ghost btn-sm" id="conf-marcar-todos">Marcar todos</button><button type="button" class="btn btn-ghost btn-sm" id="conf-desmarcar-todos">Desmarcar todos</button></div>' +
@@ -1125,19 +1176,32 @@
       wrap.querySelector("#conf-desmarcar-todos").addEventListener("click", function () {
         wrap.querySelectorAll("[data-conf-match]").forEach(function (c) { c.checked = false; });
       });
-      // "Usar solo mi lista": activa tenant.catalogoSoloPropios (el mismo
+      // "Usar solo mi lista": convierte TODA la lista de precios del
+      // laboratorio (la de este archivo y la de cualquier Excel anterior
+      // — ver promoverACatalogoPropio) en exámenes reales de su catálogo
+      // propio, y recién ahí activa tenant.catalogoSoloPropios (el mismo
       // interruptor de Configuración → Catálogo) para ocultar TODO el
-      // catálogo de fábrica en órdenes/cotizaciones nuevas, y descarta sin
-      // aplicar estas coincidencias dudosas (ya no tiene sentido mirarlas:
-      // el examen de fábrica que mostraban va a quedar oculto de todas
-      // formas). 100% reversible desde el mismo interruptor en Catálogo.
+      // catálogo de fábrica. Así los exámenes del laboratorio quedan
+      // utilizables también en Órdenes de Laboratorio, no solo en el
+      // Cotizador — antes este botón solo ocultaba el catálogo de fábrica
+      // sin promover nada, y el laboratorio se quedaba sin NINGÚN examen
+      // disponible para crear órdenes nuevas (bug real reportado). Las
+      // coincidencias dudosas con el catálogo de fábrica se descartan sin
+      // aplicar (ya no tiene sentido mirarlas: ese examen va a quedar
+      // oculto de todas formas). 100% reversible desde Catálogo.
       wrap.querySelector("#conf-solo-propios").addEventListener("click", function () {
-        if (!confirm('¿Ocultar el catálogo de fábrica de BIOsoft y mostrar en tu laboratorio SOLO tu propia lista de precios? No se va a aplicar ningún precio de estas ' + matches.length + ' coincidencia(s) con el catálogo de fábrica (las vas a dejar de ver). No se borra nada — puedes volver a "Mostrar todo" cuando quieras desde Catálogo.')) return;
+        var propiosStub = S.cotizador.listExamenesPersonalizados(tenantId);
+        if (!propiosStub.length) { U.toast("No hay exámenes en tu lista de precios para convertir — sube tu Excel de precios primero.", "error"); return; }
+        if (!confirm('¿Convertir tu lista de precios (' + propiosStub.length + ' examen(es)) en tu catálogo propio real, utilizable también en Órdenes de Laboratorio (no solo en Cotizaciones), y ocultar el catálogo de fábrica de BIOsoft? Cada examen queda con un campo de resultado libre que puedes refinar después desde Catálogo. No se va a aplicar ningún precio de las ' + matches.length + ' coincidencia(s) dudosas con el catálogo de fábrica. No se borra nada — puedes volver a "Mostrar todo" cuando quieras desde Catálogo.')) return;
+        var precioPorExamId = {};
+        S.cotizador.listPrecios(tenantId).forEach(function (p) { precioPorExamId[p.examId] = p.precio; });
+        var personalizados = propiosStub.map(function (p) { return { cups: p.cups, nombre: p.nombre, precio: precioPorExamId[p.id] || 0 }; });
+        var resumen = promoverACatalogoPropio(personalizados);
         tenant.catalogoSoloPropios = true;
         S.updateTenant(tenantId, { catalogoSoloPropios: true });
         S.addAudit(session.tenantId, session.nombre, session.rol, "CATALOGO_SOLO_PROPIOS_ON", "catalogo", tenantId,
-          "Activó \"mostrar solo mis exámenes\" desde la carga de Excel de Lista de Precios (ocultó el catálogo de fábrica).");
-        U.toast("Catálogo de fábrica oculto — ahora solo se muestra tu propia lista de precios." + (totalPersonalizados ? " " + totalPersonalizados + " examen(es) de tu archivo quedaron agregados." : ""), "success");
+          "Convirtió su lista de precios (" + propiosStub.length + " examen(es)) en catálogo propio real (sección \"Mi Lista de Precios\") y ocultó el catálogo de fábrica.");
+        U.toast((resumen.creados + resumen.actualizados) + " examen(es) de tu lista ahora son parte de tu catálogo real, listos para usarse también en Órdenes de Laboratorio. El catálogo de fábrica quedó oculto.", "success");
         U.closeModal(wrap);
         cargar();
       });

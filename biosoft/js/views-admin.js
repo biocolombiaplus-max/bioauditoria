@@ -708,6 +708,10 @@
       var btnToggleCatalogo = document.getElementById("btn-toggle-catalogo-solo-propios");
       if (btnToggleCatalogo) btnToggleCatalogo.addEventListener("click", function () {
         var activar = !tenant.catalogoSoloPropios;
+        if (activar && !(tenant.examenesPersonalizados || []).length) {
+          U.toast("Todavía no tienes ningún examen propio (creado a mano o subido por Excel) — si activas esto ahora te quedarías sin ningún examen para elegir en órdenes nuevas. Crea o sube al menos uno primero.", "error");
+          return;
+        }
         if (activar && !confirm('¿Mostrar en tu laboratorio SOLO tus exámenes propios (creados a mano o subidos por Excel) y ocultar todo el catálogo de fábrica de BIOsoft en órdenes/cotizaciones nuevas? No se borra nada — puedes volver a "Mostrar todo" cuando quieras, de inmediato.')) return;
         tenant.catalogoSoloPropios = activar;
         S.updateTenant(tenant.id, { catalogoSoloPropios: activar });
