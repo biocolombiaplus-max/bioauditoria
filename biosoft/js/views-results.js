@@ -1268,7 +1268,31 @@
             return v.valor === "";
           }).map(function (v) {
             var p = exCat.parametros.filter(function (pp) { return pp.codigo === v.codigo; })[0];
-            return { codigo: v.codigo, nombre: p ? p.nombre : v.codigo };
+            // Un campo CALCULADO (fórmula, ej. HCM a partir de Hemoglobina y
+            // Recuento de Glóbulos Rojos) que quedó vacío no es que se haya
+            // olvidado diligenciar — es que le falta un dato del que
+            // depende para poder calcularse (ver recalcularCalculados más
+            // arriba). Se marca aparte para poder alertarlo de forma
+            // específica al validar (ver confirmValidation).
+            return { codigo: v.codigo, nombre: p ? p.nombre : v.codigo, calculado: !!(p && p.calculado) };
+          });
+        }
+        // Validar un examen de una sección (ej. Química) mientras otros de
+        // esa MISMA sección en la misma orden siguen sin validar muchas
+        // veces es intencional (cada bacteriólogo(a) valida lo suyo cuando
+        // lo termina), pero también puede ser un descuido que deje un
+        // examen pendiente sin que nadie se dé cuenta — se avisa
+        // explícitamente en la confirmación de validar para que decida con
+        // conocimiento, sin bloquear nada.
+        function examenesPendientesMismaSeccion() {
+          if (!exCat) return [];
+          return (order.examenes || []).filter(function (o) {
+            if (o === ex) return false;
+            var cat = C.examenEfectivo(o.examId, tenant);
+            return cat && cat.seccion === exCat.seccion && o.estado !== "validado" && o.estado !== "remitido";
+          }).map(function (o) {
+            var cat = C.examenEfectivo(o.examId, tenant);
+            return cat ? cat.nombre : o.examId;
           });
         }
         function resaltarFaltantes(faltantes) {
@@ -1324,6 +1348,8 @@
           var vals = collectValues();
           var faltantes = camposFaltantes(vals);
           if (faltantes.length) { resaltarFaltantes(faltantes); U.toast(mensajeFaltantes(faltantes), "warning"); }
+          var faltantesFormula = faltantes.filter(function (f) { return f.calculado; });
+          var pendientesSeccion = examenesPendientesMismaSeccion();
           confirmValidation(function () {
             ex.valores = vals; ex.observaciones = card.querySelector("[data-obs]").value;
             guardarPdfAnexoDesdeForm();
@@ -1343,7 +1369,7 @@
             S.addAudit(session.tenantId, session.nombre, session.rol, "VALIDATE_RESULT", "resultado", order.id + ":" + ex.examId, "Validó y firmó " + exCat.nombre + " (Orden " + order.numeroOrden + ").");
             U.toast("Resultado validado y firmado.", "success");
             card.replaceWith(buildExamCard(ex, idx));
-          });
+          }, faltantesFormula, pendientesSeccion);
         });
       }
 
@@ -1403,15 +1429,30 @@
       return card;
     }
 
-    function confirmValidation(onOk) {
+    function confirmValidation(onOk, faltantesFormula, pendientesSeccion) {
       var me = S.listUsers(session.tenantId).filter(function (u) { return u.id === session.userId; })[0];
       var firmaTemp = me && me.firmaDataUrl ? me.firmaDataUrl : "";
+      // Dos avisos que antes solo se veían como un toast fácil de pasar por
+      // alto (o ni siquiera existían) ahora se muestran DENTRO de la propia
+      // confirmación de validar, donde el bacteriólogo(a) no puede dejar de
+      // verlos antes de decidir: (1) que otros exámenes de esta MISMA
+      // sección en la orden siguen sin validar, y (2) que un resultado con
+      // fórmula no se pudo calcular por faltar un dato del que depende.
+      // Nunca bloquean — es una decisión profesional, no una regla rígida.
+      var avisosHtml = "";
+      if (pendientesSeccion && pendientesSeccion.length) {
+        avisosHtml += '<div class="card" style="background:#fff7ed;border:1px solid #fdba74;box-shadow:none;margin-bottom:10px"><p style="margin:0;font-size:13px;color:#7c2d12"><b>⚠️ Esta sección aún tiene ' + pendientesSeccion.length + ' examen(es) sin validar:</b> ' + U.esc(pendientesSeccion.join(", ")) + '. Puedes validar este de todas formas sin esperar los demás.</p></div>';
+      }
+      if (faltantesFormula && faltantesFormula.length) {
+        avisosHtml += '<div class="card" style="background:#fef2f2;border:1px solid #fecaca;box-shadow:none;margin-bottom:10px"><p style="margin:0;font-size:13px;color:#b91c1c"><b>🧮 No se pudo calcular:</b> ' + U.esc(faltantesFormula.map(function (f) { return f.nombre; }).join(", ")) + " — depende de una fórmula y falta un dato para calcularla. Verifica antes de continuar.</p></div>";
+      }
 
       function render() {
         var card = wrap.querySelector(".modal-card");
         card.innerHTML =
           '<h3 class="modal-title">Confirmar Validación</h3>' +
           '<p class="text-muted">Al validar, usted certifica con su usuario y clave (' + U.esc(session.nombre) + ') que revisó y aprueba estos resultados. Esta acción queda registrada con fecha y hora en la trazabilidad.</p>' +
+          avisosHtml +
           '<div class="card" style="background:var(--surface-2);box-shadow:none;text-align:center">' +
           (firmaTemp
             ? '<p class="text-muted" style="margin:0 0 8px;font-size:12px">Esta firma se imprimirá en el informe</p><img src="' + firmaTemp + '" style="height:70px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:6px"/>' +
