@@ -1140,6 +1140,14 @@
         var exCat = C.examenParaPaciente(ex.examId, tenant, patient, C.categoriasDeValores(ex.valores));
         var metodoTexto = C.examenEfectivo(ex.examId, tenant).metodo || "";
         var filas = [];
+        // Un parámetro puede traer un "grupo" (ej. "1. Examen Macroscópico")
+        // para organizar un examen con muchos campos en subsecciones claras
+        // dentro de su propia tabla — ver el campo "Grupo / Subsección"
+        // opcional al agregar un Campo Personalizado, y la Plantilla
+        // Profesional de Coprológico. Un examen sin ningún parámetro
+        // agrupado (la gran mayoría) se sigue viendo exactamente igual que
+        // siempre, sin ninguna fila de más.
+        var grupoAnteriorPdf = null;
         exCat.parametros.forEach(function (p) {
           // Un parámetro puramente AUXILIAR (ej. el Control o el ISI de un
           // Tiempo de Protrombina, que solo sirven para calcular el I.N.R.
@@ -1158,6 +1166,10 @@
             if (items.length) panelesDeSeccion.push({ exNombre: exCat.nombre, exId: ex.examId, p: p, items: items });
             return;
           }
+          if (p.grupo && p.grupo !== grupoAnteriorPdf) {
+            filas.push({ subgrupo: sanitizarTextoPDF(p.grupo), lineas: 1 });
+          }
+          grupoAnteriorPdf = p.grupo || null;
           var val = (ex.valores.filter(function (v) { return v.codigo === p.codigo; })[0] || {}).valor || "-";
           var flag = C.calcularFlag(p, val);
           // Además de la casilla general que oculta la columna entera (ver
@@ -1434,6 +1446,11 @@
           filaMeta.push({ tipo: "titulo", metodo: g.metodo || "" });
         }
         g.filas.forEach(function (f) {
+          if (f.subgrupo) {
+            body.push([{ content: f.subgrupo, colSpan: numColumnasTabla, styles: { fillColor: [255, 255, 255], textColor: estiloDiscreto ? [0, 0, 0] : [100, 100, 100], fontStyle: "bold", fontSize: tamanoBase - 0.5 } }]);
+            filaMeta.push({ tipo: "subgrupo" });
+            return;
+          }
           var fila = f.fila;
           if (colapsar) {
             var sufijoCalculado = / \(calculado\)$/.test(fila[0]) ? " (calculado)" : "";

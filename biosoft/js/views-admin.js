@@ -1261,6 +1261,7 @@
         ocultos.map(function (o) { return '<span class="chip">' + U.esc(o.nombre) + ' <button type="button" class="btn btn-ghost btn-sm" data-mostrar-campo="' + o.codigo + '" style="padding:2px 6px">Mostrar de nuevo</button></span>'; }).join("") +
         "</div></div>" : "") +
       '<button type="button" class="btn btn-outline btn-sm" id="btn-agregar-campo" style="margin-top:12px">' + U.icon("plus") + " Agregar Campo Personalizado</button>" +
+      (examId === "COP-001" ? ' <button type="button" class="btn btn-outline btn-sm" id="btn-plantilla-coprologico" style="margin-top:12px">✨ Usar Plantilla Profesional de Coprológico</button>' : "") +
       '<div class="flex gap-2 justify-between wrap" style="margin-top:14px">' +
       '<div class="flex gap-2">' +
       '<button class="btn btn-ghost" data-modal-close>Cerrar</button>' +
@@ -1399,6 +1400,15 @@
     });
 
     wrap.querySelector("#btn-agregar-campo").addEventListener("click", function () { abrirAgregarCampo(tenant, examId, exCat, reabrir); });
+    var btnPlantillaCop = wrap.querySelector("#btn-plantilla-coprologico");
+    if (btnPlantillaCop) btnPlantillaCop.addEventListener("click", function () {
+      if (!confirm('Esto va a:\n\n• Agrupar los campos ya existentes en "Examen Macroscópico" y "Examen Microscópico" (sin tocar sus textos de referencia ni nombres).\n• Ocultar el panel actual de "Parásitos y Elementos Parasitarios" (cruces +/++/+++/++++).\n• Agregar dos campos nuevos, mucho más rápidos de diligenciar, con los parásitos más comunes ya cargados: "Protozoarios (Quistes/Trofozoítos)" y "Helmintos (Huevos/Larvas)".\n\nPuedes ampliar esas listas o agregar más campos cuando quieras. ¿Aplicar la plantilla?')) return;
+      C.aplicarPlantillaCoprologico(tenant);
+      S.updateTenant(tenant.id, { refOverrides: tenant.refOverrides, examCustom: tenant.examCustom });
+      S.addAudit(session.tenantId, session.nombre, session.rol, "APLICAR_PLANTILLA_COPROLOGICO", "catalogo", examId, "Aplicó la plantilla profesional de Coprológico.");
+      U.toast("Plantilla aplicada.", "success");
+      reabrir();
+    });
 
     wrap.querySelector("#cat-guardar").addEventListener("click", function () {
       var nuevoNombre = wrap.querySelector("#cat-nombre-examen").value.trim();
@@ -1865,6 +1875,8 @@
         '<option value="descriptivo">🔤 Texto libre (una palabra, una frase o un párrafo)</option>' +
         '<option value="panel_antibiograma">🧫 Panel — Antibiograma (Sensible/Intermedio/Resistente por antibiótico)</option>' +
         '<option value="panel_alergia">🧪 Panel — Alergia (IgE por alérgeno, Clase/Interpretación automática)</option>') +
+      F.inp("grupo", "Grupo / Subsección (opcional)", "") +
+      '<p class="text-muted" style="margin:-10px 0 10px;font-size:12px">Ej: "1. Examen Macroscópico" — organiza este examen en subsecciones cuando tiene muchos campos. Déjalo vacío si no lo necesitas.</p>' +
       '<div id="campo-extra"></div>' +
       '<div class="flex gap-2 justify-between" style="margin-top:6px"><button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button><button type="submit" class="btn btn-primary">' + U.icon("check") + " Agregar Campo</button></div>" +
       "</form>"
@@ -1936,6 +1948,8 @@
       var codigo = base, sufijoCodigo = 2;
       while (codigosExistentes.indexOf(codigo) !== -1) { codigo = base + "_" + sufijoCodigo; sufijoCodigo++; }
       var nuevo = { codigo: codigo, nombre: nombre, tipo: tipo };
+      var grupo = g("grupo");
+      if (grupo) nuevo.grupo = grupo;
       if (tipo === "numerico") {
         var min = parseFloat(g("min")), max = parseFloat(g("max"));
         if (isNaN(min) || isNaN(max)) { U.toast("Ingresa un mínimo y un máximo válidos.", "error"); return; }

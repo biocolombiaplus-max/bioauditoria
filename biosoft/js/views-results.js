@@ -1048,7 +1048,19 @@
 
       function renderCapturaNormal() {
         var parametrosPanel = exCat.parametros.filter(function (p) { return p.tipo === "panel"; });
+        // Un parámetro puede traer un "grupo" (ej. "1. Examen Macroscópico")
+        // para organizar un examen con muchos campos en subsecciones claras
+        // — ver el campo "Grupo / Subsección" opcional al agregar un Campo
+        // Personalizado, y la Plantilla Profesional de Coprológico que lo
+        // usa de ejemplo. Un parámetro sin grupo (la gran mayoría de
+        // exámenes, que no lo necesitan) se sigue viendo exactamente igual
+        // que siempre, sin ninguna fila de encabezado de por medio.
+        var grupoAnteriorCaptura = null;
         var rowsHtml = exCat.parametros.filter(function (p) { return p.tipo !== "panel"; }).map(function (p) {
+          var encabezadoGrupo = (p.grupo && p.grupo !== grupoAnteriorCaptura)
+            ? '<tr><td colspan="5" style="background:#f6f7f9;font-weight:700;font-size:12.5px;padding:8px 10px;color:#334155">' + U.esc(p.grupo) + "</td></tr>"
+            : "";
+          grupoAnteriorCaptura = p.grupo || null;
           var val = valuesMap[p.codigo] || "";
           // Valor Estándar (ver Catálogo → Valores de Referencia → ⭐ Valor
           // Estándar): solo se precarga en un resultado NUEVO (nunca
@@ -1123,7 +1135,7 @@
               }).join("") +
               "</select>"
             : "";
-          return "<tr><td>" + U.esc(p.nombre) + '</td><td class="celda-resultado' + (editable ? "" : " celda-resultado-solo-lectura") + '" style="min-width:160px">' + inputHtml + categoriaHtml + "</td><td>" + (p.unidad || "—") + "</td><td>" + U.esc(p.refText) + '</td><td class="flag-cell" data-flagfor="' + p.codigo + '">' +
+          return encabezadoGrupo + "<tr><td>" + U.esc(p.nombre) + '</td><td class="celda-resultado' + (editable ? "" : " celda-resultado-solo-lectura") + '" style="min-width:160px">' + inputHtml + categoriaHtml + "</td><td>" + (p.unidad || "—") + "</td><td>" + U.esc(p.refText) + '</td><td class="flag-cell" data-flagfor="' + p.codigo + '">' +
             (flag.texto ? '<span class="flag-' + flag.clase + '">' + U.esc(flag.texto) + "</span>" : "") + "</td></tr>";
         }).join("");
 
@@ -1375,10 +1387,15 @@
 
       function renderCapturaNormalReadOnly() {
         var parametrosPanel = exCat.parametros.filter(function (p) { return p.tipo === "panel"; });
+        var grupoAnteriorReadOnly = null;
         var rowsHtml = exCat.parametros.filter(function (p) { return p.tipo !== "panel"; }).map(function (p) {
+          var encabezadoGrupo = (p.grupo && p.grupo !== grupoAnteriorReadOnly)
+            ? '<tr><td colspan="5" style="background:#f6f7f9;font-weight:700;font-size:12.5px;padding:8px 10px;color:#334155">' + U.esc(p.grupo) + "</td></tr>"
+            : "";
+          grupoAnteriorReadOnly = p.grupo || null;
           var val = valuesMap[p.codigo] || "";
           var flag = C.calcularFlag(p, val);
-          return "<tr><td>" + U.esc(p.nombre) + (p.calculado ? ' <span class="text-muted" style="font-size:10px" title="Fórmula: ' + U.esc(p.formula || "") + '">🧮</span>' : "") + "</td><td><b>" + U.esc(val) + "</b></td><td>" + (p.unidad || "—") + "</td><td>" + U.esc(p.refText) + '</td><td>' +
+          return encabezadoGrupo + "<tr><td>" + U.esc(p.nombre) + (p.calculado ? ' <span class="text-muted" style="font-size:10px" title="Fórmula: ' + U.esc(p.formula || "") + '">🧮</span>' : "") + "</td><td><b>" + U.esc(val) + "</b></td><td>" + (p.unidad || "—") + "</td><td>" + U.esc(p.refText) + '</td><td>' +
             (flag.texto ? '<span class="flag-' + flag.clase + '">' + U.esc(flag.texto) + "</span>" : "") + "</td></tr>";
         }).join("");
         card.innerHTML = headerHtml() +

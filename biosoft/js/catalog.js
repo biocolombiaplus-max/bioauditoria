@@ -2405,6 +2405,49 @@
     c.personalizados = c.personalizados || [];
     c.personalizados.push(campo);
   }
+
+  // Un solo clic para dejar el Coprológico (COP-001) organizado y fácil de
+  // diligenciar, como lo trabajan los laboratorios de referencia grandes —
+  // ver el botón "✨ Usar Plantilla Profesional de Coprológico" en
+  // Catálogo → Valores de Referencia de ese examen. Idempotente: aplicarla
+  // dos veces no duplica nada. No toca ningún otro examen ni laboratorio —
+  // solo pasa algo si ESTE laboratorio hace clic en ese botón.
+  //   1. Agrupa los campos de fábrica que ya existían (Color, Consistencia,
+  //      Moco, Sangre, Restos Alimenticios / Leucocitos, Hematíes,
+  //      Levaduras) en "Examen Macroscópico" y "Examen Microscópico" —
+  //      cualquier texto de referencia, nombre u otro ajuste que el
+  //      laboratorio ya les hubiera puesto se respeta tal cual (setOverride
+  //      solo AGREGA el campo "grupo", nunca reemplaza lo demás).
+  //   2. Oculta el panel de cruces "Parásitos y Elementos Parasitarios" (el
+  //      de fábrica, pensado para reportar + / ++ / +++ / ++++ organismo
+  //      por organismo) y lo reemplaza por dos campos de lista desplegable
+  //      mucho más rápidos de diligenciar en el día a día — igual que ya
+  //      puede hacer cualquier laboratorio a mano con "Agregar Campo
+  //      Personalizado", pero con los parásitos más comunes ya cargados:
+  //      Protozoarios (Quistes/Trofozoítos) y Helmintos (Huevos/Larvas).
+  //      "Otro (ver observaciones)" deja escribir cualquier hallazgo que no
+  //      esté en la lista, y el laboratorio puede ampliar esa lista cuando
+  //      quiera con "📋 Editar opciones".
+  function aplicarPlantillaCoprologico(tenant) {
+    var examId = "COP-001";
+    var GRUPO_MACRO = "1. Examen Macroscópico";
+    var GRUPO_MICRO = "2. Examen Microscópico (Solución Salina / Lugol)";
+    var GRUPO_PARASITOS = "3. Parasitología — Examen Directo";
+    ["COLOR", "CONSIST", "MOCO", "SANGREF", "RESTAL"].forEach(function (codigo) { setOverride(tenant, examId, codigo, { grupo: GRUPO_MACRO }); });
+    ["LEUF", "HEMF", "LEVAF"].forEach(function (codigo) { setOverride(tenant, examId, codigo, { grupo: GRUPO_MICRO }); });
+    ocultarCampo(tenant, examId, "PARASITOS");
+    var c = asegurarExamCustom(tenant, examId);
+    c.personalizados = (c.personalizados || []).filter(function (p) { return p.codigo !== "PROTOZOOS" && p.codigo !== "HELMINTOS"; });
+    c.personalizados.push(
+      { codigo: "PROTOZOOS", nombre: "Protozoarios (Quistes / Trofozoítos)", tipo: "cualitativo", grupo: GRUPO_PARASITOS,
+        opciones: ["No se observan", "Entamoeba histolytica/dispar", "Entamoeba coli", "Endolimax nana", "Giardia lamblia", "Blastocystis hominis", "Chilomastix mesnili", "Iodamoeba bütschlii", "Cryptosporidium sp.", "Otro (ver observaciones)"],
+        normal: "No se observan", refText: "No se observan" },
+      { codigo: "HELMINTOS", nombre: "Helmintos (Huevos / Larvas)", tipo: "cualitativo", grupo: GRUPO_PARASITOS,
+        opciones: ["No se observan", "Ascaris lumbricoides", "Trichuris trichiura", "Uncinarias (Ancylostoma/Necator)", "Enterobius vermicularis", "Hymenolepis nana", "Taenia sp.", "Strongyloides stercoralis", "Otro (ver observaciones)"],
+        normal: "No se observan", refText: "No se observan" }
+    );
+    ordenarCampos(tenant, examId, ["COLOR", "CONSIST", "MOCO", "SANGREF", "RESTAL", "LEUF", "HEMF", "LEVAF", "PROTOZOOS", "HELMINTOS"]);
+  }
   function quitarCampoPersonalizado(tenant, examId, codigo) {
     var c = examCustomDe(examId, tenant);
     if (c && c.personalizados) c.personalizados = c.personalizados.filter(function (p) { return p.codigo !== codigo; });
@@ -2866,6 +2909,7 @@
     ocultarCampo: ocultarCampo,
     mostrarCampo: mostrarCampo,
     agregarCampoPersonalizado: agregarCampoPersonalizado,
+    aplicarPlantillaCoprologico: aplicarPlantillaCoprologico,
     quitarCampoPersonalizado: quitarCampoPersonalizado,
     ordenarPorExamen: ordenarPorExamen, ordenarSecciones: ordenarSecciones, moverSeccionOrden: moverSeccionOrden,
     getBandas: getBandas,
