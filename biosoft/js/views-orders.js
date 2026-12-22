@@ -2032,7 +2032,8 @@
           "</div></div>" +
           '<div class="orden-resumen-grid">' +
           seccionBoxHtml("🧑 Paciente y Datos Clínicos",
-            field("Paciente", pac ? U.nombreCompleto(pac) + " (" + pac.tipoDocumento + " " + pac.numeroDocumento + ")" : "—") +
+            field("Paciente", pac ? U.nombreCompleto(pac) : "—") +
+            field("Documento", pac ? pac.tipoDocumento + " " + pac.numeroDocumento : "—") +
             field("Edad / Sexo", (pac ? U.edadTexto(pac) : "—") + " · " + (pac ? pac.sexo : "")) +
             field("Fecha de Nacimiento", pac && pac.fechaNacimiento ? new Date(pac.fechaNacimiento + "T00:00:00").toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }) : "—") +
             (pac && pac.pais === "CO" ? field("EPS / Seguro", pac.eps || "—") : "") +
