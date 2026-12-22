@@ -1586,8 +1586,28 @@
       var validadosSeccion = bySeccion[seccionId].filter(function (ex) { return ex.estado === "validado"; });
       if (validadosSeccion.length && !firmaUnicaAlFinal) {
         var firmantesSeccion = firmantesDe(order, tenant, validadosSeccion);
+        // Cuando una sección tiene MÁS DE UN bioanalista firmando (ej. uno
+        // procesó Hematología Completa y otro el Extendido de Sangre
+        // Periférica), antes se revisaba el espacio disponible UNA FIRMA A
+        // LA VEZ — si la sección ya venía repartida en varias hojas (por
+        // una tabla larga) y quedaba espacio para la primera firma pero no
+        // para la segunda, esa segunda firma quedaba "huérfana": saltaba
+        // SOLA a una hoja nueva (con el membrete completo repetido encima,
+        // si el laboratorio activó "Repetir el encabezado en todas las
+        // hojas"), dejando una hoja que se veía a medio llenar/desordenada
+        // antes de que la siguiente sección retomara el informe (bug real
+        // reportado: hojas con un solo bloque de firma solitario y mucho
+        // espacio en blanco). Ahora se calcula el alto de TODAS las firmas
+        // de esta sección juntas, y si no caben completas aquí pero sí
+        // caben completas en una hoja nueva, se salta UNA sola vez antes de
+        // dibujar la primera — así nunca queda una a mitad de camino.
+        var ALTO_FIRMA = 74;
+        var alturaTotalFirmas = firmantesSeccion.length * ALTO_FIRMA;
+        if (y + alturaTotalFirmas > pageBottom && alturaTotalFirmas <= pageBottom - margin) {
+          y = nuevaPagina();
+        }
         for (var vsi = 0; vsi < firmantesSeccion.length; vsi++) {
-          if (y > pageBottom - 74) { y = nuevaPagina(); }
+          if (y > pageBottom - ALTO_FIRMA) { y = nuevaPagina(); }
           y = await dibujarBloqueFirmaSeccion(firmantesSeccion[vsi], y);
           huboFirmaPorSeccion = true;
         }
