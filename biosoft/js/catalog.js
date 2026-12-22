@@ -2923,10 +2923,45 @@
     return m || [];
   }
 
+  function round2(n) { return Math.round((n || 0) * 100) / 100; }
+  // Separa un abono en sus líneas por moneda/método (ver
+  // abono.detalleMultiMoneda, que guarda la Súper Caja — ui.js) para poder
+  // mostrar "cuánto se recibió en cada moneda/método", no solo el total ya
+  // convertido a la moneda base. Un abono viejo (de antes de la Súper Caja)
+  // no tiene detalle — se trata como una sola línea en la moneda base. Si
+  // el cliente pagó de más y le dieron vuelto (abono.monto, lo que de
+  // verdad quedó aplicado a la orden, es MENOR a lo recibido), cada línea
+  // se escala proporcionalmente para que la suma siga cuadrando exacto con
+  // abono.monto — el vuelto no se registra en qué moneda se devolvió, así
+  // que no hay forma de restarlo de una moneda en particular.
+  // Vivía duplicada en views-caja.js (el cierre de un turno puntual) — se
+  // trajo aquí para que "Reportes Administrativos → Cierre de Caja" (un
+  // rango de fechas libre, de todo el laboratorio) use la MISMA lógica en
+  // vez de su propio cálculo viejo de antes de la Súper Caja, que ignoraba
+  // abono.detalleMultiMoneda y por eso no reflejaba bien un pago dividido
+  // entre varias monedas/métodos (ej. parte en Cashea, parte en USD).
+  function lineasAbono(tenant, abono) {
+    var detalle = (abono.detalleMultiMoneda && abono.detalleMultiMoneda.length)
+      ? abono.detalleMultiMoneda
+      : [{ moneda: monedaBaseLabel(tenant), metodoPago: abono.metodoPago, monto: abono.monto, montoBase: abono.monto }];
+    var recibidoTotalBase = detalle.reduce(function (a, d) { return a + (d.montoBase != null ? d.montoBase : d.monto || 0); }, 0);
+    var factor = (recibidoTotalBase > 0 && (abono.monto || 0) < recibidoTotalBase - 0.009) ? (abono.monto / recibidoTotalBase) : 1;
+    return detalle.map(function (d) {
+      var base = d.montoBase != null ? d.montoBase : (d.monto || 0);
+      return {
+        moneda: d.moneda || monedaBaseLabel(tenant),
+        metodoPago: d.metodoPago || abono.metodoPago,
+        monto: round2((d.monto || 0) * factor),
+        montoBase: round2(base * factor)
+      };
+    }).filter(function (l) { return l.montoBase > 0.009; });
+  }
+
   global.BIO_CATALOG = {
     PAISES: PAISES,
     MONEDAS_PAGO: MONEDAS_PAGO, monedaPagoLabel: monedaPagoLabel,
     monedasCajaEfectivas: monedasCajaEfectivas, monedasPagoEfectivas: monedasPagoEfectivas, convertirBaseAMonedaCaja: convertirBaseAMonedaCaja, convertirMonedaCajaABase: convertirMonedaCajaABase,
+    lineasAbono: lineasAbono,
     evaluarFormula: evaluarFormula, variablesDeFormula: variablesDeFormula,
     rolLabel: rolLabel,
     tituloFirmaProfesional: tituloFirmaProfesional,

@@ -516,9 +516,9 @@
         '<div class="field"><label>Desde</label><input type="date" id="rep-caja-desde" value="' + hoyISO() + '"/></div>' +
         '<div class="field"><label>Hasta</label><input type="date" id="rep-caja-hasta" value="' + hoyISO() + '"/></div>' +
         "</div>" +
-        (tenant.pais === "VE" ?
+        (BIO_CATALOG.monedasPagoEfectivas(tenant).length > 1 ?
           '<div class="field" style="margin:0 0 10px"><label>Moneda (opcional)</label><select id="rep-caja-moneda"><option value="">Todas las monedas</option>' +
-          BIO_CATALOG.MONEDAS_PAGO.map(function (m) { return '<option value="' + m.id + '">' + U.esc(m.nombre) + "</option>"; }).join("") +
+          BIO_CATALOG.monedasPagoEfectivas(tenant).map(function (m) { return '<option value="' + U.esc(m.codigo) + '">' + U.esc(m.codigo) + "</option>"; }).join("") +
           "</select></div>" : "") +
         '<button class="btn btn-primary btn-block" id="btn-rep-caja">' + U.icon("download") + " Generar PDF</button>" +
         "</div>" +
@@ -1152,29 +1152,37 @@
         // en varias partes (ver "Agregar Abono") aparece cada vez en el
         // cierre del día en que realmente se recibió, no todo amontonado
         // en la fecha del primer pago.
+        // Cada abono se explota en sus líneas de moneda/método con
+        // BIO_CATALOG.lineasAbono (la misma lógica que ya usa Caja para su
+        // cierre de turno) — antes este reporte solo miraba o.monedaPago y
+        // abono.monto como un solo bloque, así que un pago dividido entre
+        // varias monedas o métodos (ej. parte en Cashea, parte en USD)
+        // quedaba mal representado: todo se le atribuía a una sola moneda y
+        // un solo método, en vez de aparecer cada parte por separado.
         var filas = [];
         BIO_AUTH.filtrarPorSedeActual(S.listOrders(tenantId)).forEach(function (o) {
           var esCopago = !!(o.pago && o.pago.tieneCopago);
+          var pac = S.getPatient(o.patientId);
           (o.abonos || []).forEach(function (abono) {
             var fechaAbono = (abono.fecha || "").slice(0, 10);
             if (fechaAbono < desde || fechaAbono > hasta) return;
-            var moneda = o.monedaPago ? BIO_CATALOG.monedaPagoLabel(o.monedaPago) : BIO_CATALOG.monedaBaseLabel(tenant);
-            if (monedaFiltroId && o.monedaPago !== monedaFiltroId) return;
-            var pac = S.getPatient(o.patientId);
-            filas.push({
-              numeroOrden: o.numeroOrden,
-              fecha: abono.fecha,
-              paciente: pac ? U.nombreCompleto(pac) : "—",
-              metodoPago: esCopago ? "Copago (" + (BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[abono.metodoPago] || abono.metodoPago) + ")" : (BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[abono.metodoPago] || abono.metodoPago || "—"),
-              moneda: moneda,
-              monto: abono.monto
+            BIO_CATALOG.lineasAbono(tenant, abono).forEach(function (linea) {
+              if (monedaFiltroId && linea.moneda !== monedaFiltroId) return;
+              var etiquetaMetodo = BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[linea.metodoPago] || linea.metodoPago || "—";
+              filas.push({
+                numeroOrden: o.numeroOrden,
+                fecha: abono.fecha,
+                paciente: pac ? U.nombreCompleto(pac) : "—",
+                metodoPago: esCopago ? "Copago (" + etiquetaMetodo + ")" : etiquetaMetodo,
+                moneda: linea.moneda,
+                monto: linea.monto
+              });
             });
           });
         });
         filas.sort(function (a, b) { return a.fecha.localeCompare(b.fecha); });
-        var monedaFiltroLabel = monedaFiltroId ? BIO_CATALOG.monedaPagoLabel(monedaFiltroId) : "";
-        var bytesCaja = BIO_PDF_CIERRE_CAJA.buildCierreCajaPDF(filas, tenant, desde, hasta, monedaFiltroLabel);
-        var sufijoMoneda = monedaFiltroLabel ? "_" + monedaFiltroId : "";
+        var bytesCaja = BIO_PDF_CIERRE_CAJA.buildCierreCajaPDF(filas, tenant, desde, hasta, monedaFiltroId);
+        var sufijoMoneda = monedaFiltroId ? "_" + monedaFiltroId : "";
         U.downloadBytes(bytesCaja, "Cierre_Caja_" + desde + "_a_" + hasta + sufijoMoneda + ".pdf");
         U.toast("Cierre de caja descargado.", "success");
       });

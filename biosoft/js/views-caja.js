@@ -57,32 +57,11 @@
       return C.monedasPagoEfectivas(tenant).filter(function (m) { return m.codigo === codigo; })[0] || null;
     }
 
-    // Separa un abono en sus líneas por moneda/método (ver
-    // abono.detalleMultiMoneda, que guarda la Súper Caja — ui.js) para
-    // poder mostrar "cuánto se recibió en cada moneda", no solo el total
-    // ya convertido. Un abono viejo (de antes de la Súper Caja) no tiene
-    // detalle — se trata como una sola línea en la moneda base.
-    // Si el cliente pagó de más y le dieron vuelto (abono.monto, lo que de
-    // verdad quedó aplicado a la orden, es MENOR a lo recibido), cada línea
-    // se escala proporcionalmente para que la suma siga cuadrando exacto
-    // con abono.monto — el vuelto no se registra en qué moneda se devolvió,
-    // así que no hay forma de restarlo de una moneda en particular.
-    function lineasAbono(abono) {
-      var detalle = (abono.detalleMultiMoneda && abono.detalleMultiMoneda.length)
-        ? abono.detalleMultiMoneda
-        : [{ moneda: C.monedaBaseLabel(tenant), metodoPago: abono.metodoPago, monto: abono.monto, montoBase: abono.monto }];
-      var recibidoTotalBase = detalle.reduce(function (a, d) { return a + (d.montoBase != null ? d.montoBase : d.monto || 0); }, 0);
-      var factor = (recibidoTotalBase > 0 && (abono.monto || 0) < recibidoTotalBase - 0.009) ? (abono.monto / recibidoTotalBase) : 1;
-      return detalle.map(function (d) {
-        var base = d.montoBase != null ? d.montoBase : (d.monto || 0);
-        return {
-          moneda: d.moneda || C.monedaBaseLabel(tenant),
-          metodoPago: d.metodoPago || abono.metodoPago,
-          monto: round2((d.monto || 0) * factor),
-          montoBase: round2(base * factor)
-        };
-      }).filter(function (l) { return l.montoBase > 0.009; });
-    }
+    // Ahora vive en catalog.js (C.lineasAbono) para que "Reportes
+    // Administrativos → Cierre de Caja" (ver views-reports.js) use
+    // exactamente la misma lógica de desglose, en vez de su propio cálculo
+    // viejo que ignoraba abono.detalleMultiMoneda.
+    function lineasAbono(abono) { return C.lineasAbono(tenant, abono); }
 
     // Todos los pagos (abonos) realmente recibidos en órdenes de esta sede
     // entre "desde" y "hasta" (ISO completos) — la MISMA fuente de verdad
