@@ -1117,17 +1117,35 @@
     // solo mis exámenes" activado el laboratorio los pueda seguir usando
     // también en Órdenes de Laboratorio y Resultados, no solo en el
     // Cotizador (donde antes vivían solos, bajo "Referencia Externa").
-    // Se agrupan todos en una sola sección "Mi Lista de Precios" — el
-    // archivo no trae esa información, y es 100% reasignable después,
-    // examen por examen, desde Catálogo. Usa el propio CUPS como código
-    // de re-subida (codigoExcel), así que volver a subir el mismo Excel
-    // ACTUALIZA el mismo examen en vez de duplicarlo.
+    //
+    // La SECCIÓN de cada uno se adivina por su CUPS: si coincide con un
+    // examen del catálogo de fábrica, se usa la MISMA sección de ese
+    // examen (un CUPS de Hematología cae en Hematología, aunque el
+    // nombre sea distinto) — así el catálogo propio queda organizado por
+    // sección "como si fueran los exámenes precargados", en vez de
+    // amontonado todo en una sola lista plana que obliga a buscar cada
+    // examen por nombre. Solo cuando el CUPS no coincide con nada de
+    // fábrica cae en la sección genérica "Mi Lista de Precios" (100%
+    // reasignable después, examen por examen, desde Catálogo). Usa el
+    // propio CUPS como código de re-subida (codigoExcel), así que volver
+    // a subir el mismo Excel ACTUALIZA el mismo examen en vez de
+    // duplicarlo.
     function promoverACatalogoPropio(personalizados) {
-      var seccion = (tenant.seccionesPersonalizadas || []).filter(function (s) { return s.nombre === "Mi Lista de Precios"; })[0];
-      if (!seccion) seccion = C.crearSeccionPersonalizada(tenant, "Mi Lista de Precios");
+      var examenPorCups = {};
+      C.EXAMENES.forEach(function (ex) { examenPorCups[ex.cups] = ex; });
+      var seccionCatchAll = null;
+      function seccionDestino(cups) {
+        var factoryExam = examenPorCups[cups];
+        if (factoryExam) return factoryExam.seccion;
+        if (!seccionCatchAll) {
+          seccionCatchAll = (tenant.seccionesPersonalizadas || []).filter(function (s) { return s.nombre === "Mi Lista de Precios"; })[0];
+          if (!seccionCatchAll) seccionCatchAll = C.crearSeccionPersonalizada(tenant, "Mi Lista de Precios");
+        }
+        return seccionCatchAll.id;
+      }
       var grupos = personalizados.map(function (p) {
         return {
-          codigoExcel: p.cups, nombre: p.nombre, seccion: seccion.id, cups: p.cups,
+          codigoExcel: p.cups, nombre: p.nombre, seccion: seccionDestino(p.cups), cups: p.cups,
           metodo: "", muestra: "", tubo: "seco", parametros: [C.texto("RESULTADO", "Resultado", "")]
         };
       });
@@ -1135,7 +1153,7 @@
       var precioPorCups = {};
       personalizados.forEach(function (p) { precioPorCups[p.cups] = p.precio; });
       var pares = tenant.examenesPersonalizados.filter(function (ex) {
-        return ex.seccion === seccion.id && precioPorCups[ex.codigoExcel] != null;
+        return ex.origen === "excel" && precioPorCups[ex.codigoExcel] != null;
       }).map(function (ex) {
         return { examId: ex.id, precio: precioPorCups[ex.codigoExcel] };
       });

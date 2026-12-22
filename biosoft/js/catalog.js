@@ -2311,6 +2311,33 @@
      ("Examen propio") sin dejar de aparecer junto a ellos y al catálogo
      de fábrica de BIOsoft — nunca lo reemplaza ni lo oculta.
      Devuelve { creados, actualizados }. */
+  /* Reubica, EN SU LUGAR, cada examen propio/Excel (tenant.examenesPersonalizados)
+     cuyo CUPS coincida con uno del catálogo de fábrica, a la MISMA sección
+     que ese examen de fábrica usa (ej. un CUPS de Hematología cae en
+     Hematología, aunque el examen propio tenga otro nombre) — en vez de
+     dejarlos todos amontonados en una sola sección genérica. No toca los
+     que no tienen CUPS o cuyo CUPS no coincide con nada de fábrica (esos
+     se quedan donde estén, para reasignar a mano). Pensado para arreglar
+     de una vez un catálogo propio que quedó mal organizado por haberse
+     creado ANTES de que esta regla existiera (ver promoverACatalogoPropio
+     en views-cotizador.js, que ya aplica esto mismo a los NUEVOS). Devuelve
+     cuántos exámenes se reubicaron. */
+  function reclasificarExamenesPropiosPorCups(tenant) {
+    if (!tenant.examenesPersonalizados || !tenant.examenesPersonalizados.length) return 0;
+    var examenPorCups = {};
+    EXAMENES.forEach(function (ex) { examenPorCups[ex.cups] = ex; });
+    var movidos = 0;
+    tenant.examenesPersonalizados.forEach(function (ex) {
+      if (!ex.cups) return;
+      var factoryExam = examenPorCups[ex.cups];
+      if (factoryExam && factoryExam.seccion && ex.seccion !== factoryExam.seccion) {
+        ex.seccion = factoryExam.seccion;
+        movidos++;
+      }
+    });
+    return movidos;
+  }
+
   function bulkUpsertExamenesPersonalizadosCompletos(tenant, grupos) {
     tenant.examenesPersonalizados = tenant.examenesPersonalizados || [];
     var creados = 0, actualizados = 0;
@@ -2887,6 +2914,7 @@
     actualizarExamenPersonalizado: actualizarExamenPersonalizado,
     eliminarExamenPersonalizado: eliminarExamenPersonalizado, restablecerExamenAFabrica: restablecerExamenAFabrica,
     bulkUpsertExamenesPersonalizadosCompletos: bulkUpsertExamenesPersonalizadosCompletos,
+    reclasificarExamenesPropiosPorCups: reclasificarExamenesPropiosPorCups,
     cambiarMetodoExamen: cambiarMetodoExamen,
     cambiarSeccionExamen: cambiarSeccionExamen,
     cambiarTuboExamen: cambiarTuboExamen,

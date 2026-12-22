@@ -705,6 +705,16 @@
       root.querySelectorAll(".link-duplicado-examen").forEach(function (b) {
         b.addEventListener("click", function () { filtroSeccion = "todas"; busqueda = b.dataset.nombre; build(); });
       });
+      var btnReclasificar = document.getElementById("btn-reclasificar-propios");
+      if (btnReclasificar) btnReclasificar.addEventListener("click", function () {
+        var movidos = C.reclasificarExamenesPropiosPorCups(tenant);
+        if (!movidos) { U.toast("Ningún examen propio tiene un CUPS que coincida con el catálogo de fábrica — no hay nada que reorganizar automáticamente.", "error"); return; }
+        S.updateTenant(tenant.id, { examenesPersonalizados: tenant.examenesPersonalizados });
+        S.addAudit(session.tenantId, session.nombre, session.rol, "RECLASIFICAR_EXAMENES_PROPIOS", "catalogo", tenant.id,
+          "Reorganizó " + movidos + " examen(es) propio(s)/Excel a la sección de fábrica de su mismo CUPS.");
+        U.toast(movidos + " examen(es) se movieron a la sección de fábrica de su mismo CUPS.", "success");
+        build();
+      });
       var btnToggleCatalogo = document.getElementById("btn-toggle-catalogo-solo-propios");
       if (btnToggleCatalogo) btnToggleCatalogo.addEventListener("click", function () {
         var activar = !tenant.catalogoSoloPropios;
@@ -740,9 +750,11 @@
           ? "Mostrando <b>solo tus exámenes propios</b> (creados a mano o subidos por Excel) — el catálogo de fábrica de BIOsoft está oculto."
           : "Mostrando <b>todo</b>: tu catálogo propio/Excel + el catálogo de fábrica de BIOsoft cargado automáticamente.") +
         "</div></div>" +
+        '<div class="flex gap-2">' +
+        (soloPropios ? '<button type="button" class="btn btn-ghost btn-sm" id="btn-reclasificar-propios" title="Mueve cada examen propio/Excel cuyo CUPS coincida con el catálogo de fábrica a esa misma sección, en vez de dejarlo todo amontonado">' + U.icon("layers") + " Reorganizar por sección (CUPS)</button>" : "") +
         '<button type="button" class="btn ' + (soloPropios ? "btn-outline" : "btn-primary") + ' btn-sm" id="btn-toggle-catalogo-solo-propios">' +
         (soloPropios ? U.icon("eye") + " Mostrar también el catálogo de fábrica" : U.icon("eye") + " Mostrar solo mis exámenes (Excel/propios)") +
-        "</button></div>";
+        "</button></div></div>";
     }
 
     // Aviso de exámenes con el MISMO NOMBRE repetidos en el catálogo
