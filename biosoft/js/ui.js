@@ -331,7 +331,8 @@
     { cod: "598", bandera: "🇺🇾", nombre: "Uruguay" },
     { cod: "55", bandera: "🇧🇷", nombre: "Brasil" },
     { cod: "1", bandera: "🇺🇸", nombre: "Estados Unidos / Rep. Dominicana" },
-    { cod: "34", bandera: "🇪🇸", nombre: "España" }
+    { cod: "34", bandera: "🇪🇸", nombre: "España" },
+    { cod: "61", bandera: "🇦🇺", nombre: "Australia" }
   ];
 
   /* Separa un celular ya guardado en {codigo, local} para poder mostrarlo en
