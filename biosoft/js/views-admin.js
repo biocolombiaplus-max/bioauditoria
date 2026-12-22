@@ -544,6 +544,7 @@
       var permiteOrdenar = filtroSeccion !== "todas" && !busqueda;
       if (permiteOrdenar) exams = C.ordenarPorExamen(exams, tenant, function (e) { return e.id; });
       document.getElementById("cat-tabla-wrap").innerHTML =
+        (permiteOrdenar ? '<p class="text-muted" style="margin:0 0 8px;font-size:12px">⠿ Arrastra el ícono para mover un examen varios lugares de una vez — las flechas ▲▼ lo mueven de a un lugar.</p>' : "") +
         '<div class="table-wrap"><table><thead><tr>' + (permiteOrdenar ? "<th></th>" : "") + '<th>Examen</th><th>Sección</th><th># Parámetros</th><th>Estado</th><th></th></tr></thead><tbody>' +
         (exams.length ? exams.map(function (e, i) { return rowHtml(e, i, exams.length, permiteOrdenar); }).join("") : '<tr><td colspan="' + (permiteOrdenar ? 6 : 5) + '" class="text-muted">Sin resultados.</td></tr>') +
         "</tbody></table></div>";
@@ -562,6 +563,47 @@
       root.querySelectorAll("[data-mover]").forEach(function (b) {
         b.addEventListener("click", function () {
           var nuevoOrden = moverExamen(tenant, b.dataset.mover, parseInt(b.dataset.dir, 10));
+          S.updateTenant(tenant.id, { ordenExamenes: nuevoOrden });
+          renderTabla();
+        });
+      });
+      // Arrastrar y soltar para mover un examen VARIOS lugares de una sola
+      // vez (caso real reportado: con las flechas ▲▼ tocaba hacer clic una
+      // vez por cada lugar que se quería mover, muy lento en una sección
+      // larga). Por dentro reutiliza moverExamen() un paso a la vez — nunca
+      // se inventa un reordenamiento nuevo — solo se repite tantas veces
+      // como lugares haya entre la fila soltada y su posición original,
+      // así que el resultado es idéntico a hacer esos mismos clics, solo
+      // que de una sola vez. Las flechas ▲▼ se dejan intactas para quien
+      // prefiera moverlo de a un lugar, o para un dispositivo táctil donde
+      // arrastrar no aplica.
+      var dragExamId = null;
+      root.querySelectorAll("[data-drag-examid]").forEach(function (handle) {
+        handle.addEventListener("dragstart", function (e) {
+          dragExamId = handle.dataset.dragExamid;
+          if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", dragExamId); } catch (err) {} }
+        });
+      });
+      root.querySelectorAll("[data-row-examid]").forEach(function (tr) {
+        tr.addEventListener("dragover", function (e) { if (dragExamId) { e.preventDefault(); tr.style.outline = "2px dashed var(--brand-primary)"; tr.style.outlineOffset = "-2px"; } });
+        tr.addEventListener("dragleave", function () { tr.style.outline = ""; });
+        tr.addEventListener("drop", function (e) {
+          e.preventDefault();
+          tr.style.outline = "";
+          var destId = tr.dataset.rowExamid;
+          var srcId = dragExamId;
+          dragExamId = null;
+          if (!srcId || srcId === destId) return;
+          var idxSrc = exams.findIndex(function (x) { return x.id === srcId; });
+          var idxDest = exams.findIndex(function (x) { return x.id === destId; });
+          if (idxSrc === -1 || idxDest === -1) return;
+          var pasos = idxDest - idxSrc;
+          var direccion = pasos > 0 ? 1 : -1;
+          var nuevoOrden = tenant.ordenExamenes;
+          for (var k = 0, veces = Math.abs(pasos); k < veces; k++) {
+            nuevoOrden = moverExamen(tenant, srcId, direccion);
+            tenant.ordenExamenes = nuevoOrden;
+          }
           S.updateTenant(tenant.id, { ordenExamenes: nuevoOrden });
           renderTabla();
         });
@@ -709,10 +751,11 @@
       var personalizado = C.tieneOverride(e.id, tenant);
       var propio = C.esExamenPropio(e.id, tenant);
       var oculto = !propio && C.examenOculto(tenant, e.id);
-      return "<tr>" +
-        (permiteOrdenar ? "<td><div class='flex gap-2'>" +
-          '<button class="btn btn-ghost btn-sm" data-mover="' + e.id + '" data-dir="-1" ' + (i === 0 ? "disabled" : "") + ' title="Subir">▲</button>' +
-          '<button class="btn btn-ghost btn-sm" data-mover="' + e.id + '" data-dir="1" ' + (i === total - 1 ? "disabled" : "") + ' title="Bajar">▼</button>' +
+      return "<tr" + (permiteOrdenar ? " data-row-examid='" + e.id + "'" : "") + ">" +
+        (permiteOrdenar ? "<td><div class='flex gap-2' style='align-items:center'>" +
+          '<span data-drag-examid="' + e.id + '" draggable="true" title="Arrastra para mover varios lugares a la vez" style="cursor:grab;color:var(--text-muted,#94a3b8);font-size:15px;user-select:none">⠿</span>' +
+          '<button class="btn btn-ghost btn-sm" data-mover="' + e.id + '" data-dir="-1" ' + (i === 0 ? "disabled" : "") + ' title="Subir un lugar">▲</button>' +
+          '<button class="btn btn-ghost btn-sm" data-mover="' + e.id + '" data-dir="1" ' + (i === total - 1 ? "disabled" : "") + ' title="Bajar un lugar">▼</button>' +
           "</div></td>" : "") +
         "<td>" + U.esc(e.nombre) + "<div class='text-muted' style='font-size:11px'>" + (e.cups ? "CUPS " + U.esc(e.cups) : "Sin CUPS") + "</div></td><td>" + C.seccionNombre(e.seccion, tenant) + "</td><td>" + e.parametros.length + "</td>" +
         "<td>" + (oculto ? '<span class="badge badge-suspendido">No ofrecido</span>' : propio ? '<span class="badge badge-validado">Examen propio</span>' : personalizado ? '<span class="badge badge-preliminar">Personalizado</span>' : '<span class="text-muted">Valores de fábrica</span>') +
