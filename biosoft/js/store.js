@@ -2810,8 +2810,14 @@
     var db = loadDB();
     return db.examenesPersonalizados.filter(function (x) { return x.tenantId === tenantId; });
   }
+  // La clave para "ya existe, actualízalo" es CUPS + NOMBRE, nunca solo
+  // el CUPS — en un archivo real es común que un mismo CUPS (o un código
+  // genérico "0"/"sin asignar") se repita en decenas de exámenes
+  // completamente distintos; si se dedujera solo por CUPS, cada fila
+  // nueva pisaría a la anterior y solo quedaría UN examen de los muchos
+  // que traía el archivo (bug real reportado).
   function upsertExamenPersonalizadoEnDB(db, tenantId, cups, nombre) {
-    var reg = db.examenesPersonalizados.filter(function (x) { return x.tenantId === tenantId && x.cups === cups; })[0];
+    var reg = db.examenesPersonalizados.filter(function (x) { return x.tenantId === tenantId && x.cups === cups && x.nombre === nombre; })[0];
     if (reg) { reg.nombre = nombre; }
     else { reg = { id: uid("exp"), tenantId: tenantId, cups: cups, nombre: nombre, creadoEn: nowISO() }; db.examenesPersonalizados.push(reg); }
     return reg;

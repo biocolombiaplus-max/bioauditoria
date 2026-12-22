@@ -1021,7 +1021,7 @@
           var examenPorCups = {};
           C.EXAMENES.forEach(function (ex) { examenPorCups[ex.cups] = ex; });
           var matchesPorExamId = {}; // dedupe: el mismo CUPS puede repetirse en varias hojas
-          var personalizadosPorCups = {};
+          var personalizadosPorClave = {};
           var filasConCupsYPrecio = 0;
           var seEncontroEncabezado = false;
 
@@ -1045,7 +1045,19 @@
               // de exámenes queda completa y con SU propio nombre, sin
               // depender de que el catálogo de BIOsoft use ese mismo nombre
               // para ese código.
-              if (nombreArchivo) personalizadosPorCups[cups] = { cups: cups, nombre: nombreArchivo, precio: precio };
+              //
+              // La clave de "ya lo vi" es CUPS + NOMBRE, NUNCA solo el
+              // CUPS — en archivos reales es común que un mismo CUPS (o un
+              // código genérico "0"/"sin asignar") se repita en decenas de
+              // exámenes COMPLETAMENTE DISTINTOS (bug real reportado: un
+              // archivo con 29 exámenes distintos — ECG, FISH, VIH,
+              // Eritrosedimentación...— todos bajo el código "0" quedaba
+              // con solo 1 de los 29, porque el resto se iba sobrescribiendo
+              // uno a otro al usar el CUPS solo como clave).
+              if (nombreArchivo) {
+                var clave = cups + "::" + nombreArchivo.trim().toUpperCase();
+                personalizadosPorClave[clave] = { cups: cups, nombre: nombreArchivo, precio: precio };
+              }
               // Si el CUPS también coincide con un examen del catálogo
               // global, se ofrece por separado (con revisión) actualizar
               // también el precio de ESE examen del catálogo.
@@ -1059,7 +1071,7 @@
           });
 
           var matches = Object.keys(matchesPorExamId).map(function (k) { return matchesPorExamId[k]; });
-          var personalizados = Object.keys(personalizadosPorCups).map(function (k) { return personalizadosPorCups[k]; });
+          var personalizados = Object.keys(personalizadosPorClave).map(function (k) { return personalizadosPorClave[k]; });
 
           if (!matches.length && !personalizados.length) {
             var msg = !seEncontroEncabezado
@@ -1127,9 +1139,12 @@
     // examen por nombre. Solo cuando el CUPS no coincide con nada de
     // fábrica cae en la sección genérica "Mi Lista de Precios" (100%
     // reasignable después, examen por examen, desde Catálogo). Usa el
-    // propio CUPS como código de re-subida (codigoExcel), así que volver
-    // a subir el mismo Excel ACTUALIZA el mismo examen en vez de
-    // duplicarlo.
+    // Código de re-subida (codigoExcel) = CUPS + nombre, NUNCA solo el
+    // CUPS — mismo motivo que en subirExcelPrecios: un archivo real puede
+    // traer decenas de exámenes distintos bajo un mismo CUPS genérico
+    // ("0", "sin asignar"...), y usar solo el CUPS como clave los
+    // aplastaría a todos en uno solo. Así, volver a subir el mismo Excel
+    // ACTUALIZA cada examen en vez de duplicarlo, sin perder ninguno.
     function promoverACatalogoPropio(personalizados) {
       var examenPorCups = {};
       C.EXAMENES.forEach(function (ex) { examenPorCups[ex.cups] = ex; });
@@ -1143,19 +1158,20 @@
         }
         return seccionCatchAll.id;
       }
+      function clave(p) { return p.cups + "::" + String(p.nombre || "").trim().toUpperCase(); }
       var grupos = personalizados.map(function (p) {
         return {
-          codigoExcel: p.cups, nombre: p.nombre, seccion: seccionDestino(p.cups), cups: p.cups,
+          codigoExcel: clave(p), nombre: p.nombre, seccion: seccionDestino(p.cups), cups: p.cups,
           metodo: "", muestra: "", tubo: "seco", parametros: [C.texto("RESULTADO", "Resultado", "")]
         };
       });
       var resumen = C.bulkUpsertExamenesPersonalizadosCompletos(tenant, grupos);
-      var precioPorCups = {};
-      personalizados.forEach(function (p) { precioPorCups[p.cups] = p.precio; });
+      var precioPorClave = {};
+      personalizados.forEach(function (p) { precioPorClave[clave(p)] = p.precio; });
       var pares = tenant.examenesPersonalizados.filter(function (ex) {
-        return ex.origen === "excel" && precioPorCups[ex.codigoExcel] != null;
+        return ex.origen === "excel" && precioPorClave[ex.codigoExcel] != null;
       }).map(function (ex) {
-        return { examId: ex.id, precio: precioPorCups[ex.codigoExcel] };
+        return { examId: ex.id, precio: precioPorClave[ex.codigoExcel] };
       });
       if (pares.length) S.cotizador.bulkSetPrecios(tenantId, pares, "excel", sedeListaPreciosId);
       S.updateTenant(tenantId, { examenesPersonalizados: tenant.examenesPersonalizados, seccionesPersonalizadas: tenant.seccionesPersonalizadas });
