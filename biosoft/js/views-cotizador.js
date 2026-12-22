@@ -1071,8 +1071,17 @@
 
           if (personalizados.length) S.cotizador.bulkUpsertExamenesPersonalizados(tenantId, personalizados);
 
-          if (!matches.length) {
-            U.toast(personalizados.length + " examen(es) de referencia agregados a tu lista personalizada.", "success");
+          // Si el laboratorio ya activó "mostrar solo mis exámenes" (el
+          // interruptor de Catálogo → tenant.catalogoSoloPropios), el
+          // catálogo de fábrica ya está oculto en todo el sistema — no
+          // tiene sentido pedirle que revise/confirme precios de exámenes
+          // que ni siquiera va a ver. Se ignoran esos "matches" sin más.
+          if (!matches.length || tenant.catalogoSoloPropios) {
+            U.toast(
+              (personalizados.length ? personalizados.length + " examen(es) de tu lista agregados/actualizados." : "No se encontraron exámenes nuevos para agregar.") +
+              (matches.length && tenant.catalogoSoloPropios ? " (Se ignoraron " + matches.length + " coincidencia(s) con el catálogo de fábrica, que tienes oculto.)" : ""),
+              personalizados.length ? "success" : "error"
+            );
             cargar();
             return;
           }
@@ -1097,6 +1106,10 @@
         '<h3 class="modal-title">Confirmar precios de tu catálogo (' + matches.length + ')</h3>' +
         '<p class="text-muted" style="margin-top:0">Un mismo código CUPS a veces corresponde a exámenes distintos entre tu catálogo y el archivo. Revisa especialmente las filas en rojo (el nombre del archivo no se parece al de tu catálogo) antes de aplicar el precio.' +
         (dudosos ? " Encontramos <b>" + dudosos + " caso(s)</b> así, ya vienen sin marcar." : "") + "</p>" +
+        '<div style="background:var(--surface-2);border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:12.5px">' +
+        '¿Tu archivo ES tu lista de precios completa y no quieres mezclarla con el catálogo de fábrica de BIOsoft? ' +
+        '<button type="button" class="btn btn-outline btn-sm" id="conf-solo-propios" style="margin-left:6px">🗂️ Usar solo mi lista (ocultar catálogo de fábrica)</button>' +
+        '</div>' +
         '<div class="flex gap-2" style="margin-bottom:8px"><button type="button" class="btn btn-ghost btn-sm" id="conf-marcar-todos">Marcar todos</button><button type="button" class="btn btn-ghost btn-sm" id="conf-desmarcar-todos">Desmarcar todos</button></div>' +
         '<div class="table-wrap" style="max-height:400px;overflow-y:auto"><table><thead><tr><th></th><th>CUPS</th><th>Tu catálogo</th><th>El archivo dice</th><th>Precio</th></tr></thead><tbody>' +
         matches.map(function (m) {
@@ -1111,6 +1124,22 @@
       });
       wrap.querySelector("#conf-desmarcar-todos").addEventListener("click", function () {
         wrap.querySelectorAll("[data-conf-match]").forEach(function (c) { c.checked = false; });
+      });
+      // "Usar solo mi lista": activa tenant.catalogoSoloPropios (el mismo
+      // interruptor de Configuración → Catálogo) para ocultar TODO el
+      // catálogo de fábrica en órdenes/cotizaciones nuevas, y descarta sin
+      // aplicar estas coincidencias dudosas (ya no tiene sentido mirarlas:
+      // el examen de fábrica que mostraban va a quedar oculto de todas
+      // formas). 100% reversible desde el mismo interruptor en Catálogo.
+      wrap.querySelector("#conf-solo-propios").addEventListener("click", function () {
+        if (!confirm('¿Ocultar el catálogo de fábrica de BIOsoft y mostrar en tu laboratorio SOLO tu propia lista de precios? No se va a aplicar ningún precio de estas ' + matches.length + ' coincidencia(s) con el catálogo de fábrica (las vas a dejar de ver). No se borra nada — puedes volver a "Mostrar todo" cuando quieras desde Catálogo.')) return;
+        tenant.catalogoSoloPropios = true;
+        S.updateTenant(tenantId, { catalogoSoloPropios: true });
+        S.addAudit(session.tenantId, session.nombre, session.rol, "CATALOGO_SOLO_PROPIOS_ON", "catalogo", tenantId,
+          "Activó \"mostrar solo mis exámenes\" desde la carga de Excel de Lista de Precios (ocultó el catálogo de fábrica).");
+        U.toast("Catálogo de fábrica oculto — ahora solo se muestra tu propia lista de precios." + (totalPersonalizados ? " " + totalPersonalizados + " examen(es) de tu archivo quedaron agregados." : ""), "success");
+        U.closeModal(wrap);
+        cargar();
       });
       wrap.querySelector("#conf-aplicar").addEventListener("click", function () {
         var idsMarcados = Array.prototype.slice.call(wrap.querySelectorAll("[data-conf-match]:checked")).map(function (c) { return c.dataset.confMatch; });
