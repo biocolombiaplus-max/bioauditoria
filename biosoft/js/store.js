@@ -3070,15 +3070,79 @@
   // precio de VENTA (lo que este laboratorio le cobra a su paciente), para
   // ver la ganancia de cada remisión de un vistazo.
   // ---------------------------------------------------------------------
-  function listExamenesReferencia(tenantId) {
-    var db = loadDB();
-    return (db.examenesReferencia || []).filter(function (e) { return e.tenantId === tenantId; }).sort(function (a, b) { return (a.nombre || "").localeCompare(b.nombre || ""); });
+  // Un laboratorio puede remitir exámenes a MÁS DE UN laboratorio de
+  // referencia (ej. uno para patología, otro para genética) — antes solo se
+  // podía registrar uno solo (tenant.laboratorioReferenciaNombre, sin id).
+  // listLaboratoriosReferencia hace, la primera vez que se llama para un
+  // tenant que ya tenía ese único nombre guardado a la antigua, una
+  // migración de una sola vez: lo convierte en el primer elemento de
+  // tenant.laboratoriosReferencia (con id) y le estampa ese mismo id a
+  // todas las filas de examenesReferencia que ya tuviera cargadas (que
+  // hasta ahora solo guardaban el NOMBRE, nunca un id) — totalmente
+  // transparente, nadie pierde sus tarifas ya cargadas.
+  function listLaboratoriosReferencia(tenantId) {
+    var tenant = getTenant(tenantId);
+    if (!tenant) return [];
+    var labs = tenant.laboratoriosReferencia;
+    if ((!labs || !labs.length) && tenant.laboratorioReferenciaNombre) {
+      var idMigrado = uid("labref");
+      labs = [{ id: idMigrado, nombre: tenant.laboratorioReferenciaNombre }];
+      updateTenant(tenantId, { laboratoriosReferencia: labs });
+      var db = loadDB();
+      (db.examenesReferencia || []).forEach(function (e) {
+        if (e.tenantId === tenantId && !e.laboratorioReferenciaId) {
+          e.laboratorioReferenciaId = idMigrado;
+          fbWrite("examenesReferencia", e.id, e);
+        }
+      });
+      saveDB(db);
+    }
+    return labs || [];
   }
-  function bulkUpsertExamenesReferencia(tenantId, laboratorioReferencia, filas) {
+  function crearLaboratorioReferencia(tenantId, nombre) {
+    var labs = listLaboratoriosReferencia(tenantId).slice();
+    var nuevo = { id: uid("labref"), nombre: nombre };
+    labs.push(nuevo);
+    updateTenant(tenantId, { laboratoriosReferencia: labs });
+    return nuevo;
+  }
+  function renombrarLaboratorioReferencia(tenantId, labId, nuevoNombre) {
+    var labs = listLaboratoriosReferencia(tenantId).map(function (l) { return l.id === labId ? { id: l.id, nombre: nuevoNombre } : l; });
+    updateTenant(tenantId, { laboratoriosReferencia: labs });
+    // Las filas de tarifas ya cargadas de este laboratorio guardan su
+    // nombre por separado (para mostrarlo en la tabla sin tener que cruzar
+    // con la lista de laboratorios) — se actualiza también ahí para que no
+    // quede desactualizado.
+    var db = loadDB();
+    (db.examenesReferencia || []).forEach(function (e) {
+      if (e.tenantId === tenantId && e.laboratorioReferenciaId === labId) {
+        e.laboratorioReferencia = nuevoNombre;
+        fbWrite("examenesReferencia", e.id, e);
+      }
+    });
+    saveDB(db);
+  }
+  // Se niega si el laboratorio de referencia ya tiene tarifas cargadas, para
+  // no borrar en silencio el trabajo de haber subido ese Excel — hay que
+  // vaciarlo primero (eliminando sus exámenes uno a uno) o simplemente
+  // dejar de usarlo sin eliminarlo.
+  function eliminarLaboratorioReferencia(tenantId, labId) {
+    var db = loadDB();
+    var tieneExamenes = (db.examenesReferencia || []).some(function (e) { return e.tenantId === tenantId && e.laboratorioReferenciaId === labId; });
+    if (tieneExamenes) return { ok: false, error: "Este laboratorio de referencia ya tiene exámenes cargados — elimínalos primero o simplemente deja de usarlo." };
+    var labs = listLaboratoriosReferencia(tenantId).filter(function (l) { return l.id !== labId; });
+    updateTenant(tenantId, { laboratoriosReferencia: labs });
+    return { ok: true };
+  }
+  function listExamenesReferencia(tenantId, labId) {
+    var db = loadDB();
+    return (db.examenesReferencia || []).filter(function (e) { return e.tenantId === tenantId && (!labId || e.laboratorioReferenciaId === labId); }).sort(function (a, b) { return (a.nombre || "").localeCompare(b.nombre || ""); });
+  }
+  function bulkUpsertExamenesReferencia(tenantId, labId, laboratorioReferencia, filas) {
     var db = loadDB();
     db.examenesReferencia = db.examenesReferencia || [];
     var porCodigo = {};
-    db.examenesReferencia.forEach(function (e) { if (e.tenantId === tenantId) porCodigo[e.codigoRef] = e; });
+    db.examenesReferencia.forEach(function (e) { if (e.tenantId === tenantId && e.laboratorioReferenciaId === labId) porCodigo[e.codigoRef] = e; });
     filas.forEach(function (f) {
       var existente = porCodigo[f.codigoRef];
       if (existente) {
@@ -3087,7 +3151,7 @@
         fbWrite("examenesReferencia", existente.id, existente);
       } else {
         var nuevo = {
-          id: uid("exref"), tenantId: tenantId, laboratorioReferencia: laboratorioReferencia,
+          id: uid("exref"), tenantId: tenantId, laboratorioReferenciaId: labId, laboratorioReferencia: laboratorioReferencia,
           codigoRef: f.codigoRef, cups: f.cups || "", nombre: f.nombre, precioCompra: f.precioCompra, precioVenta: 0, actualizadoEn: nowISO()
         };
         db.examenesReferencia.push(nuevo);
@@ -3602,6 +3666,8 @@
       listPaquetes: listPaquetes, createPaquete: createPaquete, updatePaquete: updatePaquete, eliminarPaquete: eliminarPaquete,
       listExamenesReferencia: listExamenesReferencia, bulkUpsertExamenesReferencia: bulkUpsertExamenesReferencia,
       setPrecioVentaReferencia: setPrecioVentaReferencia, eliminarExamenReferencia: eliminarExamenReferencia,
+      listLaboratoriosReferencia: listLaboratoriosReferencia, crearLaboratorioReferencia: crearLaboratorioReferencia,
+      renombrarLaboratorioReferencia: renombrarLaboratorioReferencia, eliminarLaboratorioReferencia: eliminarLaboratorioReferencia,
       crearConvenioPago: crearConvenioPago, listConvenioPagos: listConvenioPagos
     },
     remarketing: {

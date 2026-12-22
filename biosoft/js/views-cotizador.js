@@ -73,6 +73,8 @@
     var convenios = [];
     var convenioPreciosPorConvenio = {}; // convenioId -> { examId -> {modo, valor} }
     var examenesReferencia = []; // catálogo independiente: exámenes remitidos a un laboratorio de referencia (ver "🔬 Lab. Referencia")
+    var laboratoriosReferencia = []; // {id, nombre} — un laboratorio puede remitir a más de uno (patología, genética, etc.)
+    var labRefSeleccionadoId = ""; // cuál de ellos se está viendo/editando ahora mismo
     var refSearchTerm = "";
     var paquetes = []; // paquetes de exámenes con un precio total propio (ver "📦 Paquetes")
     var carteraDesde = "", carteraHasta = ""; // rango de fechas de "📊 Cartera por Convenio"
@@ -180,7 +182,11 @@
         S.cotizador.listConvenioPrecios(tenantId, cv.id).forEach(function (p) { mapa[p.examId] = p; });
         convenioPreciosPorConvenio[cv.id] = mapa;
       });
-      examenesReferencia = S.cotizador.listExamenesReferencia(tenantId);
+      laboratoriosReferencia = S.cotizador.listLaboratoriosReferencia(tenantId);
+      if (!labRefSeleccionadoId || !laboratoriosReferencia.some(function (l) { return l.id === labRefSeleccionadoId; })) {
+        labRefSeleccionadoId = laboratoriosReferencia.length ? laboratoriosReferencia[0].id : "";
+      }
+      examenesReferencia = labRefSeleccionadoId ? S.cotizador.listExamenesReferencia(tenantId, labRefSeleccionadoId) : [];
       build();
     }
 
@@ -2140,21 +2146,39 @@
       var color = g > 0 ? "#16a34a" : g < 0 ? "#dc2626" : "#6b7280";
       return '<b style="color:' + color + '">' + (g >= 0 ? "+" : "") + fmtMoneda(g) + "</b>";
     }
+    // Un laboratorio puede remitir exámenes a MÁS DE UN laboratorio de
+    // referencia (ej. uno de patología, otro de genética) — cada uno con su
+    // propio nombre y su propia tabla de tarifas, elegible con el selector
+    // de arriba. Antes solo se podía registrar uno solo.
     function buildLabReferenciaHtml() {
-      var nombreLab = (tenant.laboratorioReferenciaNombre || "").trim();
+      if (!laboratoriosReferencia.length) {
+        return '<p class="text-muted" style="margin-top:14px">Registra aquí cada laboratorio de referencia al que remites exámenes — puedes agregar varios (ej. uno de patología, otro de genética), cada uno con su propia tabla de tarifas. Precio de compra al laboratorio de referencia y precio de venta a tu paciente, para ver tu ganancia en cada uno de un vistazo.</p>' +
+          '<div class="form-grid" style="align-items:end;max-width:460px">' +
+          '<div class="field"><label>Nombre del Laboratorio de Referencia</label><input id="ref-nombre-nuevo" placeholder="Ej. IDIME"/></div>' +
+          '<button type="button" class="btn btn-primary btn-sm" id="btn-crear-lab-ref" style="height:38px">' + U.icon("plus") + " Crear Laboratorio</button>" +
+          "</div>";
+      }
+      var labActual = laboratoriosReferencia.filter(function (l) { return l.id === labRefSeleccionadoId; })[0];
+      var nombreActual = labActual ? labActual.nombre : "";
       return '<p class="text-muted" style="margin-top:14px">Precio de compra al laboratorio de referencia y precio de venta a tu paciente de cada examen que remites — para ver tu ganancia en cada uno, de un vistazo. Sube el listado de tarifas de compra por Excel (código, examen y tarifa) y define aquí a cuánto lo vendes tú.</p>' +
         '<div class="form-grid" style="align-items:end;margin-bottom:10px">' +
-        '<div class="field"><label>Nombre del Laboratorio de Referencia</label><input id="ref-nombre-lab" value="' + U.esc(nombreLab) + '" placeholder="Ej. IDIME"/></div>' +
-        '<button type="button" class="btn btn-outline btn-sm" id="btn-guardar-nombre-lab" style="height:38px">' + U.icon("check") + " Guardar Nombre</button>" +
+        '<div class="field"><label>Laboratorio de Referencia</label><select id="ref-lab-select">' +
+        laboratoriosReferencia.map(function (l) { return '<option value="' + l.id + '" ' + (l.id === labRefSeleccionadoId ? "selected" : "") + ">" + U.esc(l.nombre) + "</option>"; }).join("") +
+        "</select></div>" +
+        '<div class="flex gap-2">' +
+        '<button type="button" class="btn btn-outline btn-sm" id="btn-nuevo-lab-ref" style="height:38px">' + U.icon("plus") + " Nuevo</button>" +
+        '<button type="button" class="btn btn-ghost btn-sm" id="btn-renombrar-lab-ref" style="height:38px" title="Renombrar ' + U.esc(nombreActual) + '">' + U.icon("edit") + "</button>" +
+        '<button type="button" class="btn btn-ghost btn-sm" id="btn-eliminar-lab-ref" style="height:38px" title="Eliminar ' + U.esc(nombreActual) + '">' + U.icon("trash") + "</button>" +
+        "</div>" +
         "</div>" +
         '<div class="flex gap-2 wrap" style="margin-bottom:12px">' +
         '<button type="button" class="btn btn-outline btn-sm" id="btn-descargar-plantilla-ref">' + U.icon("download") + " Descargar Plantilla Excel</button>" +
         '<label class="btn btn-outline btn-sm" style="cursor:pointer">' + U.icon("plus") + ' Subir Excel de Tarifas de Compra<input type="file" id="input-excel-ref" accept=".xlsx,.xls,.csv" style="display:none"/></label>' +
         "</div>" +
         (examenesReferencia.length
-          ? '<div class="field" style="margin-bottom:12px"><input id="ref-search" placeholder="Buscar por nombre, código o CUPS entre ' + examenesReferencia.length + ' exámenes…" value="' + U.esc(refSearchTerm) + '"/></div>' +
+          ? '<div class="field" style="margin-bottom:12px"><input id="ref-search" placeholder="Buscar por nombre, código o CUPS entre ' + examenesReferencia.length + ' exámenes de ' + U.esc(nombreActual) + '…" value="' + U.esc(refSearchTerm) + '"/></div>' +
             '<div class="table-wrap" style="max-height:520px;overflow-y:auto"><table><thead><tr><th>Examen</th><th>Código</th><th>Compra</th><th style="min-width:130px">Venta</th><th>Ganancia</th></tr></thead><tbody id="ref-tbody"></tbody></table></div>'
-          : '<p class="text-muted">Aún no has cargado tarifas de tu laboratorio de referencia. Descarga la plantilla, complétala con el código, el examen y la tarifa de compra, y súbela aquí para empezar a ver tu margen en cada examen que remites.</p>')
+          : '<p class="text-muted">Aún no has cargado tarifas de ' + U.esc(nombreActual) + '. Descarga la plantilla, complétala con el código, el examen y la tarifa de compra, y súbela aquí para empezar a ver tu margen en cada examen que remites.</p>')
         ;
     }
     function renderTablaLabReferencia() {
@@ -2216,13 +2240,60 @@
         cargar();
       });
     }
+    // Modal compartido para "Crear Laboratorio" (sin labExistente) y
+    // "Renombrar" (con labExistente) — mismo formulario, un solo nombre.
+    function abrirFormLaboratorioReferencia(labExistente) {
+      var wrap = U.openModal(
+        '<h3 class="modal-title">' + (labExistente ? "Renombrar " + U.esc(labExistente.nombre) : "Nuevo Laboratorio de Referencia") + '</h3>' +
+        '<div class="field"><label>Nombre del Laboratorio</label><input id="lr-nombre" value="' + U.esc(labExistente ? labExistente.nombre : "") + '" placeholder="Ej. IDIME"/></div>' +
+        '<div class="flex gap-2 justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button type="button" class="btn btn-primary" id="lr-guardar">' + U.icon("check") + (labExistente ? " Guardar" : " Crear Laboratorio") + "</button></div>"
+      );
+      wrap.querySelector("#lr-guardar").addEventListener("click", function () {
+        var nombre = wrap.querySelector("#lr-nombre").value.trim();
+        if (!nombre) { U.toast("Escribe el nombre del laboratorio.", "error"); return; }
+        if (labExistente) {
+          S.cotizador.renombrarLaboratorioReferencia(tenantId, labExistente.id, nombre);
+        } else {
+          var nuevo = S.cotizador.crearLaboratorioReferencia(tenantId, nombre);
+          labRefSeleccionadoId = nuevo.id;
+        }
+        U.closeModal(wrap);
+        U.toast(labExistente ? "Laboratorio renombrado." : "Laboratorio creado.", "success");
+        cargar();
+      });
+    }
     function wireLabReferencia() {
-      var btnGuardarNombre = document.getElementById("btn-guardar-nombre-lab");
-      if (btnGuardarNombre) btnGuardarNombre.addEventListener("click", function () {
-        var nombre = document.getElementById("ref-nombre-lab").value.trim();
-        tenant.laboratorioReferenciaNombre = nombre;
-        S.updateTenant(tenantId, { laboratorioReferenciaNombre: nombre });
-        U.toast("Nombre guardado.", "success");
+      var btnCrearInicial = document.getElementById("btn-crear-lab-ref");
+      if (btnCrearInicial) btnCrearInicial.addEventListener("click", function () {
+        var nombre = document.getElementById("ref-nombre-nuevo").value.trim();
+        if (!nombre) { U.toast("Escribe el nombre del laboratorio.", "error"); return; }
+        var nuevo = S.cotizador.crearLaboratorioReferencia(tenantId, nombre);
+        labRefSeleccionadoId = nuevo.id;
+        cargar();
+      });
+      var selLab = document.getElementById("ref-lab-select");
+      if (selLab) selLab.addEventListener("change", function () {
+        labRefSeleccionadoId = selLab.value;
+        refSearchTerm = "";
+        cargar();
+      });
+      var btnNuevoLab = document.getElementById("btn-nuevo-lab-ref");
+      if (btnNuevoLab) btnNuevoLab.addEventListener("click", function () { abrirFormLaboratorioReferencia(null); });
+      var btnRenombrarLab = document.getElementById("btn-renombrar-lab-ref");
+      if (btnRenombrarLab) btnRenombrarLab.addEventListener("click", function () {
+        var labActual = laboratoriosReferencia.filter(function (l) { return l.id === labRefSeleccionadoId; })[0];
+        if (labActual) abrirFormLaboratorioReferencia(labActual);
+      });
+      var btnEliminarLab = document.getElementById("btn-eliminar-lab-ref");
+      if (btnEliminarLab) btnEliminarLab.addEventListener("click", function () {
+        var labActual = laboratoriosReferencia.filter(function (l) { return l.id === labRefSeleccionadoId; })[0];
+        if (!labActual) return;
+        if (!confirm('¿Eliminar el laboratorio de referencia "' + labActual.nombre + '"? Solo se puede si todavía no tiene tarifas cargadas.')) return;
+        var res = S.cotizador.eliminarLaboratorioReferencia(tenantId, labActual.id);
+        if (!res.ok) { U.toast(res.error, "error"); return; }
+        labRefSeleccionadoId = "";
+        U.toast("Laboratorio eliminado.", "success");
+        cargar();
       });
       var btnPlantilla = document.getElementById("btn-descargar-plantilla-ref");
       if (btnPlantilla) btnPlantilla.addEventListener("click", function () {
@@ -2257,8 +2328,9 @@
     function subirExcelReferencia(e) {
       var file = e.target.files[0];
       if (!file) return;
-      var nombreLab = (tenant.laboratorioReferenciaNombre || "").trim();
-      if (!nombreLab) { U.toast('Primero escribe y guarda el "Nombre del Laboratorio de Referencia" arriba.', "error"); e.target.value = ""; return; }
+      var labActual = laboratoriosReferencia.filter(function (l) { return l.id === labRefSeleccionadoId; })[0];
+      if (!labActual) { U.toast('Primero crea o elige un laboratorio de referencia arriba.', "error"); e.target.value = ""; return; }
+      var nombreLab = labActual.nombre;
       var reader = new FileReader();
       reader.onload = function (ev) {
         try {
@@ -2283,7 +2355,7 @@
             U.toast('No encontramos columnas de Código, Examen y Tarifa en el archivo. Descarga la plantilla para ver el formato esperado.', "error");
             return;
           }
-          S.cotizador.bulkUpsertExamenesReferencia(tenantId, nombreLab, filasValidas);
+          S.cotizador.bulkUpsertExamenesReferencia(tenantId, labActual.id, nombreLab, filasValidas);
           U.toast(filasValidas.length + " examen(es) de " + nombreLab + " cargados/actualizados.", "success");
           cargar();
         } catch (err) {
