@@ -2030,6 +2030,7 @@
           '<button class="btn btn-primary btn-sm" id="btn-agregar-examenes">' + U.icon("plus") + " Agregar Exámenes</button>" +
           '<button class="btn btn-outline btn-sm" id="btn-mas-acciones-orden">' + U.icon("more") + " Más acciones</button>" +
           "</div></div>" +
+          '<div class="orden-secciones-grid">' +
           seccionBoxHtml("🧑 Paciente",
             field("Paciente", pac ? U.nombreCompleto(pac) + " (" + pac.tipoDocumento + " " + pac.numeroDocumento + ")" : "—") +
             field("Edad / Sexo", (pac ? U.edadTexto(pac) : "—") + " · " + (pac ? pac.sexo : "")) +
@@ -2065,6 +2066,7 @@
             (puedeReciboOrden(tenant) && Object.keys(recibidoPorMonedaOrden(tenant, order)).length > 1
               ? field("💱 Recibido por Moneda", fmtPorMonedaTexto(recibidoPorMonedaOrden(tenant, order))) : "")
           ) +
+          "</div>" +
           (order.correccionesPago && order.correccionesPago.length ? '<p class="text-muted" style="font-size:12px;margin-top:10px">' + U.icon("history") + " Este pago tiene " + order.correccionesPago.length + " corrección(es) de monto registrada(s) en la trazabilidad." : "") +
           "</div>" +
 
@@ -2729,10 +2731,10 @@
   }
 
   function field(label, value) {
-    return '<div class="field"><label>' + label + "</label><div style='padding:9px 0;font-weight:600'>" + U.esc(value) + "</div></div>";
+    return '<div class="field"><label>' + label + "</label><div style='padding:3px 0;font-weight:600'>" + U.esc(value) + "</div></div>";
   }
   function fieldHtml(label, html) {
-    return '<div class="field"><label>' + label + "</label><div style='padding:9px 0;font-weight:600'>" + html + "</div></div>";
+    return '<div class="field"><label>' + label + "</label><div style='padding:3px 0;font-weight:600'>" + html + "</div></div>";
   }
 
   // Se expone para que views-results.js (la Bandeja de Resultados, donde
