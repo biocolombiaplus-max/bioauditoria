@@ -989,14 +989,16 @@
     // ya no ve el selector libre de Porcentaje/Valor fijo + el campo para
     // escribir cualquier número — en su lugar ve un <select> con solo los
     // descuentos que el Administrador ya creó (Configuración → Operación
-    // → "Descuentos Preestablecidos"). Por dentro sigue usando los mismos
-    // #f_descuentoTipo/#f_descuentoValor de siempre (aquí ocultos), así
-    // calcularDescuentoSeleccion() no tiene que cambiar nada. Un
-    // Administrador nunca queda restringido, sin importar lo que tenga
-    // marcado su propio usuario.
+    // → "Descuentos Preestablecidos"), o ningún descuento en absoluto si
+    // el Administrador todavía no programó ninguno. Por dentro sigue
+    // usando los mismos #f_descuentoTipo/#f_descuentoValor de siempre
+    // (aquí ocultos), así calcularDescuentoSeleccion() no tiene que
+    // cambiar nada. Solo el Administrador puede aplicar un descuento
+    // libre, cualquiera — esta es una regla general, no algo que se
+    // configure por usuario.
     function campoDescuentoHtml() {
       var presets = tenant.descuentosPreestablecidos || [];
-      var restringido = session.rol !== "admin" && session.descuentoSoloPreestablecidos;
+      var restringido = session.rol !== "admin";
       if (!restringido) {
         return '<div class="field"><label>Descuento (opcional)</label>' +
           '<div class="flex gap-2">' +

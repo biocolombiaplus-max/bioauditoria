@@ -56,11 +56,15 @@
   window.BIO_VIEWS.cotizador = function (root) {
     var session = BIO_AUTH.getSession();
     var tenantId = session.tenantId;
-    // Cajero/recepción con "No permitir que este usuario edite la Lista de
-    // Precios" activado (ver "Usuarios del Laboratorio" → Editar) solo
-    // puede CONSULTAR esta pantalla — un Administrador nunca queda
-    // restringido, sin importar lo que tenga marcado su propio usuario.
-    var preciosRestringidos = session.rol !== "admin" && session.restringirPrecios;
+    // Editar precios (Lista de Precios, Convenios, Paquetes, Laboratorio de
+    // Referencia) es EXCLUSIVO del Administrador — cualquier otro rol
+    // (Bacteriólogo(a), Recepción/Auxiliar, Cajero(a), Aliado) con acceso a
+    // esta pantalla puede consultar los precios en todos lados, pero nunca
+    // editarlos. Reemplaza el permiso puntual "No permitir que este
+    // usuario edite la Lista de Precios" que antes se activaba uno por
+    // uno por usuario (ver historial) — ahora es una sola regla general,
+    // sin excepciones ni que configurar.
+    var preciosRestringidos = session.rol !== "admin";
     var tenant;
     var vista = "nueva";
     var precios = {}; // examId -> precio EFECTIVO (de la sede elegida, o general si no hay sede/override)
@@ -1182,8 +1186,8 @@
           (c.autorretenedor ? '<span class="badge" style="font-size:10.5px">Autorretenedor</span>' : "") +
           "</p>" : '<div style="margin-bottom:12px"></div>') +
         '<div class="flex gap-2 wrap">' +
-        '<button type="button" class="btn btn-outline btn-sm" data-precios-especiales="' + c.id + '">💲 Precios Especiales</button>' +
-        '<label class="btn btn-outline btn-sm" style="cursor:pointer">📥 Excel de Precios<input type="file" data-excel-convenio="' + c.id + '" accept=".xlsx,.xls,.csv" style="display:none"/></label>' +
+        (preciosRestringidos ? "" : '<button type="button" class="btn btn-outline btn-sm" data-precios-especiales="' + c.id + '">💲 Precios Especiales</button>' +
+        '<label class="btn btn-outline btn-sm" style="cursor:pointer">📥 Excel de Precios<input type="file" data-excel-convenio="' + c.id + '" accept=".xlsx,.xls,.csv" style="display:none"/></label>') +
         '<button type="button" class="btn btn-outline btn-sm" data-hoja-trabajo-convenio="' + c.id + '">📋 Hoja de Trabajo</button>' +
         '<button type="button" class="btn btn-outline btn-sm" data-crear-aliado="' + c.id + '">🔑 Acceso de Aliado</button>' +
         '<button type="button" class="btn btn-ghost btn-sm" data-editar-convenio="' + c.id + '">' + U.icon("edit") + " Editar</button>" +
@@ -1605,7 +1609,7 @@
     // ---------------------------------------------------------------------
     function buildPaquetesHtml() {
       return '<p class="text-muted" style="margin-top:14px">Agrupa varios exámenes en un paquete con un solo precio total (ej. "Perfil Lipídico", "Perfil 20") — aparece como una sola opción, con su propio precio, en el selector de exámenes de Nueva Cotización y Recibo Directo. No se cobra examen por examen: se cobra el paquete completo.</p>' +
-        '<button type="button" class="btn btn-primary btn-sm" id="btn-nuevo-paquete">' + U.icon("plus") + " Nuevo Paquete</button>" +
+        (preciosRestringidos ? "" : '<button type="button" class="btn btn-primary btn-sm" id="btn-nuevo-paquete">' + U.icon("plus") + " Nuevo Paquete</button>") +
         '<div id="paquetes-grid" class="flex wrap gap-2" style="margin-top:14px;align-items:stretch">' +
         (paquetes.length ? paquetes.map(paqueteCardHtml).join("") : '<p class="text-muted">Aún no has creado ningún paquete.</p>') +
         "</div>";
@@ -1624,14 +1628,15 @@
         '<p class="text-muted" style="margin:8px 0 4px;font-size:12px">' + U.esc(incluidos.join(", ")) + "</p>" +
         '<p style="margin:10px 0 2px;font-size:20px;font-weight:800;color:var(--brand-primary)">' + fmtMoneda(p.precio) + "</p>" +
         (ahorro > 0 ? '<p class="text-muted" style="margin:0 0 12px;font-size:12px">Suma individual: ' + fmtMoneda(sumaIndividual) + " — ahorro de " + fmtMoneda(ahorro) + "</p>" : '<div style="margin-bottom:12px"></div>') +
-        '<div class="flex gap-2 wrap">' +
+        (preciosRestringidos ? "" : '<div class="flex gap-2 wrap">' +
         '<button type="button" class="btn btn-ghost btn-sm" data-editar-paquete="' + p.id + '">' + U.icon("edit") + " Editar</button>" +
         '<button type="button" class="btn btn-ghost btn-sm" data-eliminar-paquete="' + p.id + '">' + U.icon("trash") + " Eliminar</button>" +
-        "</div></div>";
+        "</div>") + "</div>";
     }
 
     function wirePaquetes() {
-      document.getElementById("btn-nuevo-paquete").addEventListener("click", function () { abrirFormPaquete(null); });
+      var btnNuevoPaquete = document.getElementById("btn-nuevo-paquete");
+      if (btnNuevoPaquete) btnNuevoPaquete.addEventListener("click", function () { abrirFormPaquete(null); });
       document.querySelectorAll("[data-editar-paquete]").forEach(function (b) {
         b.addEventListener("click", function () { abrirFormPaquete(paquetes.filter(function (p) { return p.id === b.dataset.editarPaquete; })[0]); });
       });
@@ -1749,9 +1754,10 @@
         TIPOS_CONVENIO.map(function (t) { return '<option ' + (t === convenio.tipo ? "selected" : "") + ">" + t + "</option>"; }).join("") +
         "</select></div>" +
         '<div class="field"><label>Ajuste General</label><div class="flex gap-2">' +
-        '<select id="f_cnv_tipoajuste" style="max-width:130px"><option value="descuento" ' + (convenio.tipoAjuste !== "recargo" ? "selected" : "") + '>Descuento</option><option value="recargo" ' + (convenio.tipoAjuste === "recargo" ? "selected" : "") + ">Recargo</option></select>" +
-        '<input type="number" step="any" min="0" max="100" id="f_cnv_descuento" value="' + (convenio.descuentoGeneral || 0) + '" style="max-width:90px"/><span style="align-self:center">%</span>' +
+        '<select id="f_cnv_tipoajuste" style="max-width:130px" ' + (preciosRestringidos ? "disabled" : "") + '><option value="descuento" ' + (convenio.tipoAjuste !== "recargo" ? "selected" : "") + '>Descuento</option><option value="recargo" ' + (convenio.tipoAjuste === "recargo" ? "selected" : "") + ">Recargo</option></select>" +
+        '<input type="number" step="any" min="0" max="100" id="f_cnv_descuento" value="' + (convenio.descuentoGeneral || 0) + '" style="max-width:90px" ' + (preciosRestringidos ? "disabled" : "") + '/><span style="align-self:center">%</span>' +
         "</div></div>" +
+        (preciosRestringidos ? '<p class="text-muted" style="margin:-10px 0 10px;font-size:12px">Solo el Administrador puede cambiar el ajuste de precio de un convenio.</p>' : "") +
         '<div class="field"><label>Estado</label><select id="f_cnv_activo"><option value="1" ' + (convenio.activo ? "selected" : "") + '>Activo</option><option value="0" ' + (!convenio.activo ? "selected" : "") + ">Inactivo</option></select></div>" +
         "</div>" +
         '<p class="text-muted" style="font-size:12.5px;margin:0 0 6px">El % elegido (descuento o recargo) se aplica a TODOS los exámenes de este convenio/tarifa, salvo que definas un precio especial puntual para alguno — a mano (desde "💲 Precios Especiales") o cargando un Excel completo (desde "📥 Excel de Precios"), ambos disponibles después de guardar.</p>' +
@@ -2218,7 +2224,7 @@
         return "<tr data-ref-row='" + e.id + "' style='cursor:pointer'><td>" + U.esc(e.nombre) + '<div class="text-muted" style="font-size:11px">' + U.esc(e.codigoRef || "") + (e.cups ? " · CUPS " + U.esc(e.cups) : "") + "</div></td>" +
           "<td>" + U.esc(e.codigoRef || "—") + "</td>" +
           "<td>" + fmtMoneda(e.precioCompra) + "</td>" +
-          "<td><input type='number' step='any' min='0' data-ref-venta='" + e.id + "' value='" + (e.precioVenta || "") + "' placeholder='0' onclick='event.stopPropagation()'/></td>" +
+          "<td><input type='number' step='any' min='0' data-ref-venta='" + e.id + "' value='" + (e.precioVenta || "") + "' placeholder='0' onclick='event.stopPropagation()' " + (preciosRestringidos ? "disabled" : "") + "/></td>" +
           "<td data-ref-ganancia='" + e.id + "'>" + fmtGanancia(e.precioCompra, e.precioVenta) + "</td></tr>";
       }).join("") : '<tr><td colspan="5" class="text-muted">' + (term ? "Sin resultados para tu búsqueda." : "Aún no le has puesto precio de venta a ningún examen — búscalo arriba para empezar.") + "</td></tr>";
 
@@ -2247,22 +2253,24 @@
         '<p class="text-muted" style="margin-top:0">' + U.esc(examen.laboratorioReferencia || "Laboratorio de referencia") + " · Código " + U.esc(examen.codigoRef || "—") + (examen.cups ? " · CUPS " + U.esc(examen.cups) : "") + "</p>" +
         '<div class="form-grid">' +
         '<div class="field"><label>Precio de Compra (' + U.esc(examen.laboratorioReferencia || "laboratorio de referencia") + ')</label><input value="' + fmtMoneda(examen.precioCompra) + '" disabled/></div>' +
-        '<div class="field"><label>Precio de Venta (a tu paciente)</label><input type="text" inputmode="decimal" id="rd-venta" value="' + (examen.precioVenta || "") + '" placeholder="0"/></div>' +
+        '<div class="field"><label>Precio de Venta (a tu paciente)</label><input type="text" inputmode="decimal" id="rd-venta" value="' + (examen.precioVenta || "") + '" placeholder="0" ' + (preciosRestringidos ? "disabled" : "") + '/></div>' +
         "</div>" +
         '<p style="margin:10px 0 0;font-size:14px">Ganancia: <span id="rd-ganancia">' + fmtGanancia(examen.precioCompra, examen.precioVenta) + "</span></p>" +
-        '<div class="flex gap-2 justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cerrar</button><button type="button" class="btn btn-primary" id="rd-guardar">' + U.icon("check") + " Guardar Precio de Venta</button></div>"
+        '<div class="flex gap-2 justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cerrar</button>' + (preciosRestringidos ? "" : '<button type="button" class="btn btn-primary" id="rd-guardar">' + U.icon("check") + " Guardar Precio de Venta</button>") + "</div>"
       );
-      wrap.querySelector("#rd-venta").addEventListener("input", function (e) {
-        wrap.querySelector("#rd-ganancia").innerHTML = fmtGanancia(examen.precioCompra, U.parseMonto(e.target.value));
-      });
-      wrap.querySelector("#rd-guardar").addEventListener("click", function () {
-        var venta = U.parseMonto(wrap.querySelector("#rd-venta").value);
-        S.cotizador.setPrecioVentaReferencia(tenantId, examen.id, venta);
-        examen.precioVenta = venta;
-        U.toast("Precio de venta guardado.", "success");
-        U.closeModal(wrap);
-        cargar();
-      });
+      if (!preciosRestringidos) {
+        wrap.querySelector("#rd-venta").addEventListener("input", function (e) {
+          wrap.querySelector("#rd-ganancia").innerHTML = fmtGanancia(examen.precioCompra, U.parseMonto(e.target.value));
+        });
+        wrap.querySelector("#rd-guardar").addEventListener("click", function () {
+          var venta = U.parseMonto(wrap.querySelector("#rd-venta").value);
+          S.cotizador.setPrecioVentaReferencia(tenantId, examen.id, venta);
+          examen.precioVenta = venta;
+          U.toast("Precio de venta guardado.", "success");
+          U.closeModal(wrap);
+          cargar();
+        });
+      }
     }
     // Modal compartido para "Crear Laboratorio" (sin labExistente) y
     // "Renombrar" (con labExistente) — mismo formulario, un solo nombre.
