@@ -903,15 +903,23 @@
   // TODAS las órdenes de un día se quedaban "no enviadas" con solo una
   // verificación).
   function verificarPublicadoConReintentos(codUpper, intentosRestantes) {
+    // Espera creciente entre reintentos (3s, 5s, 8s, 12s, 15s) — le da más
+    // tiempo de recuperarse a una conexión lenta/intermitente en vez de
+    // insistir cada 2.5s siempre igual. Esto corre en segundo plano (el
+    // resultado YA se guardó, nunca bloquea al usuario), así que no hay
+    // costo real en esperar más antes de darse por vencido — caso real
+    // reportado: un laboratorio con internet crónicamente débil seguía
+    // fallando incluso con los 3 reintentos originales.
+    var esperas = [3000, 5000, 8000, 12000, 15000];
     return conLimiteDeTiempo(function () {
       return resultadosPublicosColl().doc(codUpper).get({ source: "server" });
     }, 15000).then(function (snap) {
       var pendiente = snap && snap.metadata && snap.metadata.hasPendingWrites;
       if (snap && snap.exists && !pendiente) return snap;
-      if (intentosRestantes > 0) return esperar(2500).then(function () { return verificarPublicadoConReintentos(codUpper, intentosRestantes - 1); });
+      if (intentosRestantes > 0) return esperar(esperas[esperas.length - intentosRestantes] || 15000).then(function () { return verificarPublicadoConReintentos(codUpper, intentosRestantes - 1); });
       throw new Error("La publicación no llegó al servidor (conexión inestable) — vuelve a intentarlo.");
     }, function (err) {
-      if (intentosRestantes > 0) return esperar(2500).then(function () { return verificarPublicadoConReintentos(codUpper, intentosRestantes - 1); });
+      if (intentosRestantes > 0) return esperar(esperas[esperas.length - intentosRestantes] || 15000).then(function () { return verificarPublicadoConReintentos(codUpper, intentosRestantes - 1); });
       throw err;
     });
   }
@@ -931,10 +939,10 @@
       // justo en el momento de escribir, el .set() puede "resolver" desde
       // el caché local del teléfono ANTES de que el dato realmente llegue
       // al servidor — caso real confirmado (la app avisó éxito, pero el
-      // código nunca apareció en Firestore). Se verifica con hasta 3
-      // reintentos (ver verificarPublicadoConReintentos) antes de dar esto
-      // por hecho.
-      return verificarPublicadoConReintentos(codUpper, 3);
+      // código nunca apareció en Firestore). Se verifica con hasta 5
+      // reintentos, con espera creciente (ver verificarPublicadoConReintentos)
+      // antes de dar esto por hecho.
+      return verificarPublicadoConReintentos(codUpper, 5);
     }).then(function () {
       return doc;
     });

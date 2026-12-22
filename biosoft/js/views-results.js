@@ -644,7 +644,7 @@
             }
           }).catch(function (err) {
             console.warn("BIOsoft: no se pudo publicar automáticamente el resultado en la Página Web ->", err);
-            U.toast("El resultado se guardó bien, pero no se pudo publicar en la Página Web: " + (err && (err.message || err.code) || "error desconocido") + ". Avisa a soporte con este mensaje.", "error");
+            U.toast("El resultado se guardó bien, pero no se pudo publicar en la Página Web: " + (err && (err.message || err.code) || "error desconocido") + ". Entra al detalle de esta orden y usa el botón \"Republicar resultado\" cuando la conexión mejore — no hace falta volver a validar.", "error");
           });
           S.addAudit(session.tenantId, session.nombre, session.rol, "MARK_REFERRED_EXAM", "resultado", order.id + ":" + ex.examId, "Registró remisión de " + exCat.nombre + " al laboratorio " + lab + " (Orden " + order.numeroOrden + ").");
           U.toast("Remisión registrada.", "success");
@@ -1376,7 +1376,7 @@
               }
             }).catch(function (err) {
             console.warn("BIOsoft: no se pudo publicar automáticamente el resultado en la Página Web ->", err);
-            U.toast("El resultado se guardó bien, pero no se pudo publicar en la Página Web: " + (err && (err.message || err.code) || "error desconocido") + ". Avisa a soporte con este mensaje.", "error");
+            U.toast("El resultado se guardó bien, pero no se pudo publicar en la Página Web: " + (err && (err.message || err.code) || "error desconocido") + ". Entra al detalle de esta orden y usa el botón \"Republicar resultado\" cuando la conexión mejore — no hace falta volver a validar.", "error");
           });
             S.addAudit(session.tenantId, session.nombre, session.rol, "VALIDATE_RESULT", "resultado", order.id + ":" + ex.examId, "Validó y firmó " + exCat.nombre + " (Orden " + order.numeroOrden + ").");
             U.toast("Resultado validado y firmado.", "success");
@@ -1575,7 +1575,7 @@
         }
       }).catch(function (err) {
         console.warn("BIOsoft: no se pudo publicar automáticamente el resultado en la Página Web ->", err);
-        U.toast("El resultado se guardó bien, pero no se pudo publicar en la Página Web: " + (err && (err.message || err.code) || "error desconocido") + ". Avisa a soporte con este mensaje.", "error");
+        U.toast("El resultado se guardó bien, pero no se pudo publicar en la Página Web: " + (err && (err.message || err.code) || "error desconocido") + ". Entra al detalle de esta orden y usa el botón \"Republicar resultado\" cuando la conexión mejore — no hace falta volver a validar.", "error");
       });
       S.addAudit(order.tenantId, session.nombre, session.rol, "CORRECT_REFERRED_EXAM", "resultado", order.id + ":" + ex.examId,
         "Reemplazó el PDF remitido de " + exCat.nombre + " (Orden " + order.numeroOrden + "). Motivo: " + motivo);
@@ -1644,7 +1644,7 @@
         }
       }).catch(function (err) {
         console.warn("BIOsoft: no se pudo publicar automáticamente el resultado en la Página Web ->", err);
-        U.toast("El resultado se guardó bien, pero no se pudo publicar en la Página Web: " + (err && (err.message || err.code) || "error desconocido") + ". Avisa a soporte con este mensaje.", "error");
+        U.toast("El resultado se guardó bien, pero no se pudo publicar en la Página Web: " + (err && (err.message || err.code) || "error desconocido") + ". Entra al detalle de esta orden y usa el botón \"Republicar resultado\" cuando la conexión mejore — no hace falta volver a validar.", "error");
       });
       S.addAudit(order.tenantId, session.nombre, session.rol, "CORRECT_VALIDATED_RESULT", "resultado", order.id + ":" + ex.examId,
         "Corrigió resultado validado de " + exCat.nombre + " (Orden " + order.numeroOrden + "). Motivo: " + motivo,
