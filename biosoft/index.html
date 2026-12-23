@@ -222,6 +222,15 @@ fbq('track', 'PageView');
     content: ""; position: absolute; inset: 0;
     background: linear-gradient(180deg, rgba(11,7,26,.42) 0%, rgba(11,7,26,.22) 42%, rgba(11,7,26,.78) 100%);
   }
+  /* El espacio de imagen del CTA final va sobre un fondo degradado de color
+     (no oscuro liso como el héroe), así que en vez de ocupar todo el ancho
+     como un rectángulo suelto, se trata como una foto enmarcada: tarjeta
+     blanca centrada, proporción fija (evita recortes raros según el tamaño
+     real de la foto que suba el superadmin) y el encuadre priorizando la
+     parte de arriba, donde normalmente están los rostros en una foto de
+     personas de pie. */
+  .lp-final .lp-img-slot { max-width: 420px; margin: 4px auto 30px; background: #fff; padding: 10px 10px 14px; border-radius: 22px; box-shadow: 0 24px 55px -16px rgba(0,0,0,.4); }
+  .lp-final .lp-img-slot img { aspect-ratio: 4 / 3; max-height: none; object-position: center 20%; border-radius: 15px; border: 0; box-shadow: none; }
   .lp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px,1fr)); gap: 20px; }
   .lp-feature { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow-sm); transition: transform .2s ease, box-shadow .2s ease; }
   .lp-feature:hover { transform: translateY(-4px); box-shadow: 0 16px 32px -12px rgba(15,23,42,.16); }
@@ -604,6 +613,7 @@ fbq('track', 'PageView');
     .lp-img-slot img { max-height: 200px; }
     .lp-hero .lp-img-slot { margin: 18px auto 0; }
     .lp-hero .lp-img-slot img { border-radius: 14px; }
+    .lp-final .lp-img-slot { max-width: 260px; }
     .lp-section { padding: 40px 16px; }
     .lp-section h2 { font-size: 27px; }
     .lp-final { margin: 0 12px 40px; padding: 40px 16px; }
