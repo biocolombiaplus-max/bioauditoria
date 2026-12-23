@@ -22,6 +22,38 @@
     return btoa(binario);
   }
 
+  // Normaliza un número de documento para COMPARARLO (nunca para guardarlo
+  // ni mostrarlo): sin espacios/guiones/puntos, en mayúsculas, y sin el
+  // prefijo de un solo caracter que usan varios países (V/E/P/J/G) cuando
+  // va pegado al número — así "V-18.234.567", "v18234567" y "18234567" se
+  // reconocen como el MISMO documento. Usado solo para encontrar el
+  // historial de resultados de un mismo paciente (ver
+  // historialDelMismoDocumento más abajo), igual que ya hace el portal
+  // público del paciente (sameDoc en yamdan/assets/js/biosoft.js).
+  function docNormalizado(v) {
+    var s = String(v || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    return s.replace(/^[VEPJG](?=\d)/, "");
+  }
+
+  // Historial de resultados anteriores del paciente, buscando por NÚMERO DE
+  // DOCUMENTO (no solo por patientId) — para que el paciente vea TODO su
+  // historial en el portal público, como hacen los laboratorios grandes,
+  // incluso si quedó con más de un registro de paciente duplicado en
+  // BIOsoft (ej. la recepción no buscó si ya existía y creó uno nuevo con
+  // la misma cédula — caso real y común). Antes solo se enlazaban órdenes
+  // del MISMO registro de paciente (mismo patientId): un duplicado por
+  // cédula repetida dejaba al paciente viendo solo una parte de su
+  // historial real, sin ningún aviso de que faltaba algo.
+  function historialDelMismoDocumento(tenantId, pac) {
+    var docPac = pac ? docNormalizado(pac.numeroDocumento) : "";
+    if (!docPac) return {};
+    var idsPacientesCoinciden = {};
+    S.listPatients(tenantId).forEach(function (p) {
+      if (docNormalizado(p.numeroDocumento) === docPac) idsPacientesCoinciden[p.id] = true;
+    });
+    return idsPacientesCoinciden;
+  }
+
   // Publica (o actualiza) el PDF de esta orden en la colección pública
   // resultadosPublicos/{codigo} para que el paciente lo consulte desde la
   // Página Web real del laboratorio (ver sitio-web.js) — solo si la Página
@@ -115,16 +147,27 @@
     }
 
     // Historial de resultados anteriores del MISMO paciente, ya publicados
-    // con su propio código — nunca se arma buscando por número de documento
-    // (eso permitiría enumerar resultados de otro paciente con la llave de
-    // API, que no es secreta), solo con órdenes que YA tiene este
-    // laboratorio en memoria. Son referencias livianas ({codigo,
-    // numeroOrden, fechaOrden}, sin el PDF) para que sitio-web.js muestre el
-    // más reciente resaltado y el resto en orden cronológico, y descargue
-    // cada PDF puntual solo cuando el paciente pida verlo.
+    // con su propio código. Se arma AQUÍ, dentro de la sesión autenticada
+    // del laboratorio (con sus propios pacientes y órdenes, ya cargados en
+    // memoria) — nunca desde el portal público del paciente, que sigue sin
+    // poder buscar por número de documento con la llave de API (eso sí
+    // permitiría enumerar resultados de otros, ver yamdan/assets/js/biosoft.js).
+    // Se compara por NÚMERO DE DOCUMENTO normalizado (ver docNormalizado),
+    // no solo por patientId: así, si el mismo paciente quedó con más de un
+    // registro duplicado en BIOsoft (recepción no buscó si ya existía y
+    // creó uno nuevo con la misma cédula — caso real y común), el portal
+    // igual le muestra TODO su historial, como hacen los laboratorios
+    // grandes, en vez de solo una parte sin ningún aviso de que faltaba
+    // algo. Son referencias livianas ({codigo, numeroOrden, fechaOrden},
+    // sin el PDF) para que el portal muestre el más reciente resaltado y el
+    // resto en orden cronológico (del más reciente al más antiguo — ver
+    // showBiosoft en yamdan/assets/js/app.js), descargando cada PDF puntual
+    // solo cuando el paciente pida verlo.
     function continuarPublicacion(pdf, sinAnexoEquipo) {
+      var idsPacientesCoinciden = historialDelMismoDocumento(order.tenantId, pac);
       var otrasOrdenesPaciente = S.listOrders(order.tenantId).filter(function (o) {
-        return o.patientId === order.patientId && o.id !== order.id && o.codigoConsulta && o.enviado;
+        if (o.id === order.id || !o.codigoConsulta || !o.enviado) return false;
+        return o.patientId === order.patientId || !!idsPacientesCoinciden[o.patientId];
       });
       var historialParaEsta = otrasOrdenesPaciente.map(function (o) {
         return { codigo: o.codigoConsulta, numeroOrden: o.numeroOrden, fechaOrden: o.fechaOrden };
