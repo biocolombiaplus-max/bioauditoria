@@ -388,6 +388,56 @@
       });
     }
 
+    // Barra de salto rápido entre los exámenes de esta orden — para no
+    // tener que desplazarse buscando un examen puntual cuando la orden
+    // trae varios (ej. un perfil con 6-8 exámenes). Solo aparece con más
+    // de uno (con un solo examen no aporta nada). El punto de color usa
+    // el mismo código que el borde de cada tarjeta (ver buildExamCard)
+    // para reconocer el estado de cada examen de un vistazo, sin tener
+    // que leer el badge uno por uno.
+    function renderIndiceExamenes() {
+      var cont = document.getElementById("examenes-indice");
+      if (!cont) return;
+      // Se recalcula desde order.examenes (no se recibe por parámetro) a
+      // propósito: así se puede llamar de nuevo después de guardar UN
+      // examen puntual (ver "preliminar"/"validar" más abajo) sin tener
+      // que repintar toda la orden, y siempre con el mismo orden e índices
+      // que buildExamCard (misma función, mismos datos de entrada).
+      var examenesOrdenados = C.ordenarPorExamen(order.examenes, tenant, function (ex) { return (ex && ex.examId) || ""; });
+      if (examenesOrdenados.length < 2) { cont.innerHTML = ""; return; }
+      cont.innerHTML = '<div class="examenes-indice">' +
+        examenesOrdenados.map(function (ex, idx) {
+          var cat = C.examenEfectivo(ex.examId, tenant);
+          var nombre = cat ? cat.nombre : ex.examId;
+          var colorKey = ex.estado === "en_proceso" ? "pendiente" : ex.estado;
+          return '<div class="examenes-indice-item" data-ir="' + idx + '"><span class="examenes-indice-dot examenes-indice-dot-' + colorKey + '"></span>' + U.esc(nombre) + "</div>";
+        }).join("") + "</div>";
+      cont.querySelectorAll("[data-ir]").forEach(function (item) {
+        item.addEventListener("click", function () {
+          var destino = document.getElementById("examen-card-" + item.dataset.ir);
+          if (destino) destino.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      });
+      // Resalta en la barra cuál tarjeta está a la vista mientras se
+      // desplaza la pantalla, para ubicarse sin leer el encabezado de
+      // cada una — un detalle que no es crítico si falla (navegador muy
+      // viejo sin IntersectionObserver), por eso queda fuera del flujo
+      // principal de guardar/validar resultados.
+      if (window.IntersectionObserver) {
+        var obs = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            var idx = entry.target.id.replace("examen-card-", "");
+            var item = cont.querySelector('[data-ir="' + idx + '"]');
+            if (item) item.classList.toggle("activo", entry.isIntersecting);
+          });
+        }, { rootMargin: "-10% 0px -70% 0px" });
+        examenesOrdenados.forEach(function (ex, idx) {
+          var el = document.getElementById("examen-card-" + idx);
+          if (el) obs.observe(el);
+        });
+      }
+    }
+
     function build() {
       var puedeRemision = window.BIO_REMISION && window.BIO_REMISION.puedeGestionar(session);
       root.innerHTML =
@@ -403,6 +453,7 @@
             (order.observacionesClinicas ? "<p><b>Observaciones:</b> " + U.esc(order.observacionesClinicas).replace(/\n/g, "<br/>") + "</p>" : "") +
           "</div>" : "") +
         "</div>" +
+        '<div id="examenes-indice"></div>' +
         '<div id="exam-cards" style="margin-top:16px"></div>';
       document.getElementById("btn-back").addEventListener("click", function () { location.hash = "#/resultados"; });
       var btnRemision = document.getElementById("btn-remision");
@@ -446,6 +497,7 @@
             host.appendChild(aviso);
           }
         });
+        renderIndiceExamenes();
         // Recalcula de una vez los parámetros calculados (ej. LDL,
         // Globulinas) con los valores ya guardados de esta orden — así se
         // ve el valor correcto al abrir la orden, sin esperar a que se
@@ -477,8 +529,14 @@
       }
       actualizarExCat();
       var card = document.createElement("div");
-      card.className = "card";
-      card.style.marginBottom = "14px";
+      card.id = "examen-card-" + idx;
+      // Tarjeta compacta de examen: además de apretar espacios, el borde
+      // izquierdo toma el color del estado (igual código de color que los
+      // puntos de la barra de salto rápido de más arriba) para que, con
+      // varios exámenes en la misma orden, se distinga cuál falta sin leer
+      // cada badge uno por uno.
+      var estadoColorKey = ex.estado === "en_proceso" ? "pendiente" : ex.estado;
+      card.className = "card card-examen card-examen-" + estadoColorKey;
       // Un examen de la orden puede quedar apuntando a un código que ya no
       // existe en el catálogo del laboratorio (se eliminó o se renombró
       // desde Configuración → Catálogo, después de que esta orden ya se
@@ -539,7 +597,7 @@
 
       function headerHtml() {
         return '<div class="card-header"><div><h3 class="card-title">' + U.esc(exCat.nombre) + '</h3>' +
-          '<span class="text-muted" style="font-size:12px">' + C.seccionNombre(ex.seccion, tenant) + (exCat.cups ? " · CUPS " + U.esc(exCat.cups) : "") + (exCat.muestra ? " · Muestra: " + U.esc(exCat.muestra) : "") + (exCat.metodo ? " · Método: " + U.esc(exCat.metodo) : "") + "</span>" +
+          '<p class="card-meta">' + C.seccionNombre(ex.seccion, tenant) + (exCat.cups ? " · CUPS " + U.esc(exCat.cups) : "") + (exCat.muestra ? " · Muestra: " + U.esc(exCat.muestra) : "") + (exCat.metodo ? " · Método: " + U.esc(exCat.metodo) : "") + "</p>" +
           '<div style="margin-top:6px">' + tuboChip(exCat.tubo) +
           (ex.recibidoDeEquipo ? ' <span class="chip" style="background:#eef2ff;color:#4338ca">🔌 Recibido de ' + U.esc(ex.equipoOrigen || "equipo") + (ex.estado !== "validado" ? " — revisa antes de validar" : "") + "</span>" : "") +
           "</div></div>" +
@@ -584,7 +642,7 @@
         var recorteActual = ex.pdfRemitidoRecorteMm || 0;
         card.innerHTML = headerHtml() +
           '<p class="text-muted">Marca este examen como remitido cuando se envía a procesar en un laboratorio externo más especializado. El PDF que subas aquí queda como respaldo interno; en el informe que recibe el paciente, esa primera página se muestra con TU membrete y diseño en vez del logo y los datos del laboratorio de referencia, conforme a la Resolución 3100.</p>' +
-          (editable ? '<div class="checkbox-row" style="margin-bottom:12px"><input type="checkbox" id="chk-remitido" checked/><label style="margin:0" for="chk-remitido">Este examen se remite a un laboratorio externo</label></div>' : "") +
+          (editable ? '<div class="checkbox-row"><input type="checkbox" id="chk-remitido" checked/><label style="margin:0" for="chk-remitido">Este examen se remite a un laboratorio externo</label></div>' : "") +
           '<div class="form-grid">' +
           '<div class="field"><label>Laboratorio de Referencia *</label><input id="f-labref" value="' + U.esc(ex.laboratorioRemision || "") + '" placeholder="Ej: Laboratorio Especializado XYZ"/></div>' +
           '<div class="field"><label>PDF del Informe Remitido *</label><input type="file" id="f-pdfref" accept="application/pdf"/></div>' +
@@ -593,7 +651,7 @@
           "</div>" +
           '<div id="pdfref-preview" class="text-muted" style="font-size:12.5px">' + (ex.pdfRemitidoNombre ? "Archivo actual: " + U.esc(ex.pdfRemitidoNombre) : "Sin archivo cargado") + "</div>" +
           '<div class="flex gap-2 wrap" style="margin-top:8px" id="pdfref-verbtn-wrap"></div>' +
-          '<div class="flex gap-2 wrap" style="margin-top:12px">' +
+          '<div class="flex gap-2 wrap acciones-examen">' +
           '<button class="btn btn-primary btn-sm" data-action="guardar-remision">' + U.icon("check") + " Guardar Remisión</button>" +
           "</div>";
 
@@ -649,6 +707,7 @@
           S.addAudit(session.tenantId, session.nombre, session.rol, "MARK_REFERRED_EXAM", "resultado", order.id + ":" + ex.examId, "Registró remisión de " + exCat.nombre + " al laboratorio " + lab + " (Orden " + order.numeroOrden + ").");
           U.toast("Remisión registrada.", "success");
           card.replaceWith(buildExamCard(ex, idx));
+          renderIndiceExamenes();
         });
       }
 
@@ -1144,10 +1203,10 @@
         card.innerHTML = headerHtml() +
           (!editable ? '<p class="text-muted">Esta sección no está asignada a tu usuario. Solo lectura.</p>' : "") +
           (editable && !puedeFirmar ? '<p class="text-muted" style="font-size:12.5px">✍️ Puedes guardar el resultado como borrador o preliminar — la validación y firma final le corresponde a un Bacteriólogo(a)/Bioanalista.</p>' : "") +
-          (editable ? '<div class="checkbox-row" style="margin-bottom:12px"><input type="checkbox" id="chk-remitido"/><label style="margin:0" for="chk-remitido">Este examen se remite a un laboratorio externo (no se procesa en este laboratorio)</label></div>' : "") +
+          (editable ? '<div class="checkbox-row"><input type="checkbox" id="chk-remitido"/><label style="margin:0" for="chk-remitido">Este examen se remite a un laboratorio externo (no se procesa en este laboratorio)</label></div>' : "") +
           (rowsHtml ? '<div class="table-wrap"><table><thead><tr><th>Parámetro</th><th class="th-resultado">✏️ Resultado</th><th>Unidad</th><th>Valor de referencia</th><th>Interpretación</th></tr></thead><tbody>' + rowsHtml + "</tbody></table></div>" : "") +
           parametrosPanel.map(panelBoxHtml).join("") +
-          '<div class="field" style="margin-top:12px"><label>Observaciones del examen</label><textarea data-obs ' + (!editable ? "disabled" : "") + ">" + U.esc(ex.observaciones || "") + "</textarea></div>" +
+          '<div class="field field-obs"><label>Observaciones del examen</label><textarea data-obs ' + (!editable ? "disabled" : "") + ">" + U.esc(ex.observaciones || "") + "</textarea></div>" +
           // Para un laboratorio que SÍ procesa este examen con su propio
           // equipo, pero ese equipo ya genera su propio PDF (cultivo/
           // antibiograma, prueba molecular, etc.) — se anexa como respaldo
@@ -1164,7 +1223,7 @@
           '<div id="pdfanexo-preview" class="text-muted" style="font-size:12px;margin-top:4px">' + (ex.pdfAnexoNombre ? "Archivo actual: " + U.esc(ex.pdfAnexoNombre) : "Sin archivo adjunto") + "</div>" +
           (editable ? '<div class="field" style="margin:6px 0 0;max-width:280px"><label style="font-size:12px">Recortar encabezado del PDF (mm desde arriba, opcional)</label><input type="number" id="f-pdfanexo-recorte" min="0" step="1" value="' + (ex.pdfAnexoRecorteMm || 0) + '"/></div>' : "") +
           '<div class="flex gap-2 wrap" style="margin-top:6px" id="pdfanexo-verbtn-wrap"></div></div>' : "") +
-          '<div class="flex gap-2 wrap" style="margin-top:10px">' +
+          '<div class="flex gap-2 wrap acciones-examen">' +
           (editable ? '<button class="btn btn-outline btn-sm" data-action="borrador">Guardar borrador</button>' : "") +
           (editable ? '<button class="btn btn-outline btn-sm" data-action="preliminar">Guardar como preliminar</button>' : "") +
           (editable && puedeFirmar ? '<button class="btn btn-primary btn-sm" data-action="validar">' + U.icon("check") + " Validar y Firmar</button>" : "") +
@@ -1353,6 +1412,7 @@
           S.addAudit(session.tenantId, session.nombre, session.rol, "SAVE_PRELIMINARY", "resultado", order.id + ":" + ex.examId, "Marcó como preliminar " + exCat.nombre + " (Orden " + order.numeroOrden + ").");
           U.toast("Guardado como resultado preliminar. Puede enviarse desde Reportes.", "success");
           card.replaceWith(buildExamCard(ex, idx));
+          renderIndiceExamenes();
         });
 
         var btnValidar = card.querySelector('[data-action="validar"]');
@@ -1381,6 +1441,7 @@
             S.addAudit(session.tenantId, session.nombre, session.rol, "VALIDATE_RESULT", "resultado", order.id + ":" + ex.examId, "Validó y firmó " + exCat.nombre + " (Orden " + order.numeroOrden + ").");
             U.toast("Resultado validado y firmado.", "success");
             card.replaceWith(buildExamCard(ex, idx));
+            renderIndiceExamenes();
           }, faltantesFormula, pendientesSeccion);
         });
       }
@@ -1408,7 +1469,7 @@
           (ex.observaciones ? '<p style="margin-top:10px"><b>Observaciones:</b> ' + U.esc(ex.observaciones) + "</p>" : "") +
           '<p class="text-muted" style="font-size:12px;margin-top:8px">Validado por ' + U.esc(ex.validadoPor || "—") + " el " + (ex.fechaValidacion ? U.fmtFecha(ex.fechaValidacion) : "—") + "</p>" +
           (ex.correcciones && ex.correcciones.length ? '<p class="text-muted" style="font-size:12px">' + U.icon("history") + " Este resultado tiene " + ex.correcciones.length + " corrección(es) registrada(s) en la trazabilidad." : "") +
-          '<div class="flex gap-2 wrap" style="margin-top:10px">' +
+          '<div class="flex gap-2 wrap acciones-examen">' +
           (editable ? '<button class="btn btn-danger btn-sm" data-action="corregir">' + U.icon("lock") + " Corregir (requiere clave admin)</button>" : "") +
           "</div>";
         var bc = card.querySelector('[data-action="corregir"]');
