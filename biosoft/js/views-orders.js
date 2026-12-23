@@ -2102,7 +2102,32 @@
         var numeroPacienteWA = pac ? (pac.celular || pac.telefono || "") : "";
         if (!numeroPacienteWA) { U.toast("Este paciente no tiene un número de WhatsApp registrado — edítalo desde Pacientes.", "error"); return; }
         var parrafo = "Aquí tienes de nuevo el acceso a tus resultados de *" + (tenant.nombre || "nuestro laboratorio") + "* (Orden *" + order.numeroOrden + "*):";
+        // El mensaje se manda YA MISMO, sin esperar ninguna confirmación
+        // primero: retrasarlo arriesgaría que el navegador bloquee la
+        // ventana de WhatsApp por no abrirse ya dentro del propio clic (el
+        // mismo motivo por el que la descarga de PDF en el portal del
+        // paciente abre su ventana de forma síncrona). Pero si todavía no
+        // hay confirmación de que este resultado quedó publicado de verdad
+        // en la Página Web (la publicación puede tardar unos segundos:
+        // generar el PDF, subirlo y verificarlo contra el servidor), se
+        // dispara esa publicación en paralelo y, si de verdad falla, se
+        // avisa con un error que no se puede pasar por alto — para que el
+        // laboratorio lo sepa de inmediato y pueda usar "Actualizar en la
+        // Página Web" o llamar al paciente, en vez de enterarse solo
+        // cuando el paciente reclame que no le aparece nada (caso real
+        // reportado).
         enviarCodigoConsultaWhatsApp(order, pac, tenant, numeroPacienteWA, parrafo);
+        var yaPublicado = (order.canalesEnvio || []).some(function (c) { return c.canal === "Página Web"; });
+        if (!yaPublicado && window.BIO_REPORTS) {
+          window.BIO_REPORTS.publicarAutomaticamenteSiCorresponde(order).then(function (r) {
+            if (!(r && r.publicado) && tenant && tenant.paginaWeb && tenant.paginaWeb.activo) {
+              U.toast("⚠ Le acabas de enviar el enlace al paciente, pero el resultado AÚN NO quedó publicado en la Página Web" + (r && r.razon ? " (" + r.razon + ")" : "") + ". Usa \"Actualizar en la Página Web\" antes de que el paciente intente consultarlo.", "error");
+            }
+          }).catch(function (err) {
+            console.warn("BIOsoft: no se pudo confirmar la publicación justo después de enviar el código por WhatsApp ->", err);
+            U.toast("⚠ Le acabas de enviar el enlace al paciente, pero no se pudo confirmar que el resultado ya esté disponible en la Página Web. Usa \"Actualizar en la Página Web\" para asegurarte.", "error");
+          });
+        }
       });
       var btnImprimirCodigo = document.getElementById("btn-imprimir-codigo");
       if (btnImprimirCodigo) btnImprimirCodigo.addEventListener("click", function () { imprimirCodigoConsulta(order, pac, tenant); });

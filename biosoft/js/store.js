@@ -945,6 +945,30 @@
       throw err;
     });
   }
+  // Escritura PRELIMINAR, ANTES de subir el PDF — ver publicarResultadoPublico
+  // en views-reports.js, que la llama justo antes de empezar la subida a
+  // Storage (lo que de verdad puede tardar varios segundos con internet
+  // lento). Guarda ya mismo el estado del resultado (qué exámenes están
+  // listos, estado general) con "merge" para no borrar un pdfUrl/historial
+  // que ya existiera de una publicación anterior de este mismo código. Sin
+  // límite de reintentos ni verificación contra el servidor (eso lo sigue
+  // haciendo la publicación de verdad, resultadoPublicoSet, más abajo) —
+  // esto es solo un adelanto best-effort: si falla, no importa, la
+  // publicación real sigue su curso exactamente igual. Antes el paciente no
+  // podía ver NADA de su resultado (ni el estado "completo"/"parcial" ni qué
+  // exámenes ya estaban listos) hasta que el PDF completo terminara de
+  // subirse, aunque el resultado en sí ya estuviera validado — con señal
+  // débil, un paciente que consultaba justo en esos primeros segundos veía
+  // "no encontramos un resultado con esos datos", como si se hubiera
+  // equivocado de documento o código, cuando en realidad solo faltaba que
+  // terminara de subirse el PDF (caso real reportado).
+  function resultadoPublicoSetPreliminar(codigo, datos) {
+    if (!firebaseDisponible()) return Promise.resolve();
+    var codUpper = (codigo || "").toUpperCase();
+    return conLimiteDeTiempo(function () {
+      return resultadosPublicosColl().doc(codUpper).set(Object.assign({}, datos, { actualizadoEn: nowISO() }), { merge: true });
+    }, 8000);
+  }
   function resultadoPublicoSet(codigo, datos) {
     if (!firebaseDisponible()) return Promise.reject(errorFirebaseNoDisponible());
     var doc = Object.assign({}, datos, { actualizadoEn: nowISO() });
@@ -3883,7 +3907,7 @@
     landingClientes: { list: landingClientesList, create: landingClientesCreate, update: landingClientesUpdate, remove: landingClientesDelete },
     anuncioPopup: { get: anuncioPopupGet, set: anuncioPopupSet, remove: anuncioPopupDelete },
     demoSitioWeb: { get: demoSitioWebGet, set: demoSitioWebSet },
-    resultadosPublicos: { get: resultadoPublicoGet, set: resultadoPublicoSet, agregarHistorial: resultadoPublicoAgregarHistorial, subirPdf: resultadoPublicoSubirPdf },
+    resultadosPublicos: { get: resultadoPublicoGet, set: resultadoPublicoSet, setPreliminar: resultadoPublicoSetPreliminar, agregarHistorial: resultadoPublicoAgregarHistorial, subirPdf: resultadoPublicoSubirPdf },
     fbWriteConfirmado: fbWriteConfirmado,
     reservarCodigoConsulta: reservarCodigoConsulta,
     qc: {

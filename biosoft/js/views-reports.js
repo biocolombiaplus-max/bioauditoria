@@ -43,6 +43,28 @@
     if (!(tenant.paginaWeb && tenant.paginaWeb.activo)) return Promise.resolve({ publicado: false, razon: "La Página Web no está activada en Configuración." });
     if (!order.codigoConsulta) return Promise.resolve({ publicado: false, razon: "Esta orden no tiene código de consulta generado." });
 
+    // Adelanto PRELIMINAR (ver resultadoPublicoSetPreliminar en store.js):
+    // deja ya mismo disponible el estado del resultado (qué exámenes están
+    // listos, completo/parcial) SIN esperar a que el PDF termine de subirse
+    // a Storage, que es el paso que de verdad puede tardar varios segundos
+    // con internet lento — "fire and forget" a propósito, nunca bloquea ni
+    // se le avisa nada a quien llamó esta función si falla: la publicación
+    // de verdad (más abajo, con el PDF) sigue su curso normal igual. Antes
+    // el paciente no podía ver nada de su resultado hasta que el PDF
+    // completo ya estuviera subido, y si consultaba justo en esos primeros
+    // segundos veía "no encontramos un resultado con esos datos" — como si
+    // el documento o el código estuvieran mal — cuando en realidad solo
+    // faltaba que terminara de subirse el PDF (caso real reportado: "se
+    // demora en aparecer después de validado").
+    S.resultadosPublicos.setPreliminar(order.codigoConsulta, {
+      tenantId: order.tenantId, numeroDocumento: pac ? pac.numeroDocumento : "",
+      nombrePaciente: pac ? U.nombreCompleto(pac) : "", numeroOrden: order.numeroOrden, fechaOrden: order.fechaOrden,
+      estadoGeneral: order.estadoGeneral,
+      examenes: order.examenes.map(function (ex) {
+        return { nombre: BIO_CATALOG.examenEfectivo(ex.examId, tenant).nombre, listo: ex.estado === "validado" || ex.estado === "remitido" };
+      })
+    }).catch(function (e) { console.warn("BIOsoft: la publicación preliminar (antes del PDF) no se pudo escribir ->", e); });
+
     // El PDF se sube como ARCHIVO REAL a Firebase Storage — sin el límite
     // de 1 MiB por documento que tiene Firestore. Antes el PDF completo se
     // guardaba como texto base64 DENTRO del documento de Firestore, y una
