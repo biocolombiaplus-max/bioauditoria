@@ -614,7 +614,7 @@
           '<div class="exam-picker-sections" id="sec-list"></div>' +
           '<div class="exam-picker-list" id="exam-list"></div>' +
         "</div>" +
-        '<p class="text-muted" style="font-size:11.5px;margin:10px 0 0">' + U.esc(C.CATALOG_DISCLAIMER) + "</p>" +
+        '<p class="text-muted" style="font-size:11.5px;margin:10px 0 0">' + U.esc(C.catalogoDisclaimer(tenant.pais)) + "</p>" +
         '<div class="flex wrap gap-2" id="chips" style="margin-top:14px"></div>' +
       "</div>" +
 

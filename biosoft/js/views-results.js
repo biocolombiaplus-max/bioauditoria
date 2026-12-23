@@ -654,7 +654,7 @@
         // original" y decidir el recorte a propósito.
         var recorteActual = ex.pdfRemitidoRecorteMm || 0;
         card.innerHTML = headerHtml() +
-          '<p class="text-muted">Marca este examen como remitido cuando se envía a procesar en un laboratorio externo más especializado. El PDF que subas aquí queda como respaldo interno; en el informe que recibe el paciente, esa primera página se muestra con TU membrete y diseño en vez del logo y los datos del laboratorio de referencia, conforme a la Resolución 3100.</p>' +
+          '<p class="text-muted">Marca este examen como remitido cuando se envía a procesar en un laboratorio externo más especializado. El PDF que subas aquí queda como respaldo interno; en el informe que recibe el paciente, esa primera página se muestra con TU membrete y diseño en vez del logo y los datos del laboratorio de referencia' + (tenant.pais === "CO" ? ", conforme a la Resolución 3100" : "") + ".</p>" +
           (editable ? '<div class="checkbox-row"><input type="checkbox" id="chk-remitido" checked/><label style="margin:0" for="chk-remitido">Este examen se remite a un laboratorio externo</label></div>' : "") +
           '<div class="form-grid">' +
           '<div class="field"><label>Laboratorio de Referencia *</label><input id="f-labref" value="' + U.esc(ex.laboratorioRemision || "") + '" placeholder="Ej: Laboratorio Especializado XYZ"/></div>' +

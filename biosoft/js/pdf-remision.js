@@ -61,7 +61,7 @@
     doc.text(tenant.nombre || "Laboratorio", margin + (tenant.logoDataUrl ? 56 : 0), y + 8);
     doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(90, 90, 90);
     var metaLines = [
-      C.documentoTributarioLabel(tenant.pais) + " " + (tenant.nit || "—") + (tenant.codigoREPS ? " · Código REPS " + tenant.codigoREPS : ""),
+      C.documentoTributarioLabel(tenant.pais) + " " + (tenant.nit || "—") + (tenant.codigoREPS && tenant.pais === "CO" ? " · Código REPS " + tenant.codigoREPS : ""),
       (tenant.direccion || "") + (tenant.telefonos ? " · " + tenant.telefonos : ""),
       tenant.resolucionHabilitacion || ""
     ];
@@ -197,7 +197,7 @@
 
     doc.setFont("helvetica", "normal"); doc.setFontSize(6.8); doc.setTextColor(140, 140, 140);
     doc.text(
-      "Documento de remisión de muestra/examen a laboratorio de referencia, elaborado conforme a los lineamientos de trazabilidad exigidos por la normativa de habilitación de laboratorios clínicos vigente (en Colombia, Resolución 3100 de 2019). Generado electrónicamente por BIOsoft el " + new Date().toLocaleString("es-CO") + ".",
+      "Documento de remisión de muestra/examen a laboratorio de referencia, elaborado conforme a los lineamientos de trazabilidad exigidos por la normativa de habilitación de laboratorios clínicos vigente" + (tenant.pais === "CO" ? " (en Colombia, Resolución 3100 de 2019)" : "") + ". Generado electrónicamente por BIOsoft el " + new Date().toLocaleString("es-CO") + ".",
       margin, 775, { maxWidth: pageW - margin * 2 }
     );
 

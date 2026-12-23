@@ -805,7 +805,14 @@
   var PROCEDENCIAS = ["Ambulatorio", "Hospitalizado", "Urgencias", "Consulta Externa", "Domiciliario"];
   var PRIORIDADES = ["Rutina", "Urgente"];
 
-  var CATALOG_DISCLAIMER = "Catálogo de referencia: los códigos CUPS mostrados son una guía general. Verifícalos y actualízalos según la Resolución 3100 de 2019 (y sus actualizaciones) y tu manual tarifario antes de facturar.";
+  // La Resolución 3100 de 2019 (códigos CUPS) es una norma exclusivamente
+  // colombiana — mencionarla en el catálogo de un laboratorio de
+  // Venezuela/Ecuador no aporta nada y puede confundir. Por eso esto ahora
+  // es una función que recibe el país, no un texto fijo.
+  function catalogoDisclaimer(pais) {
+    if (pais === "CO") return "Catálogo de referencia: los códigos CUPS mostrados son una guía general. Verifícalos y actualízalos según la Resolución 3100 de 2019 (y sus actualizaciones) y tu manual tarifario antes de facturar.";
+    return "Catálogo de referencia: los códigos y valores mostrados son una guía general. Verifícalos y actualízalos según tu manual tarifario antes de facturar.";
+  }
 
   // -------------------------------------------------------------------
   // RIPS (Registro Individual de Prestación de Servicios de Salud) — SOLO
@@ -2984,7 +2991,7 @@
     EPS_COLOMBIA: EPS_COLOMBIA,
     PROCEDENCIAS: PROCEDENCIAS,
     PRIORIDADES: PRIORIDADES,
-    CATALOG_DISCLAIMER: CATALOG_DISCLAIMER,
+    catalogoDisclaimer: catalogoDisclaimer,
     seccionNombre: seccionNombre,
     seccionesEfectivas: seccionesEfectivas,
     crearSeccionPersonalizada: crearSeccionPersonalizada,

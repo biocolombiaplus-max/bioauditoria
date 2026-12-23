@@ -58,7 +58,7 @@
     doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.setTextColor(rgb[0], rgb[1], rgb[2]);
     doc.text(c.tenantNombre || "", textX, y + 9);
     doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(100, 100, 100);
-    doc.text(docTributarioLabel(c.tenantPais) + " " + (c.tenantNit || "—") + (c.tenantCodigoREPS ? " · Código REPS " + c.tenantCodigoREPS : ""), textX, y + 22);
+    doc.text(docTributarioLabel(c.tenantPais) + " " + (c.tenantNit || "—") + (c.tenantCodigoREPS && c.tenantPais === "CO" ? " · Código REPS " + c.tenantCodigoREPS : ""), textX, y + 22);
     doc.text((c.tenantDireccion || "") + (c.tenantTelefonos ? " · " + c.tenantTelefonos : ""), textX, y + 33);
     doc.setDrawColor(rgb[0], rgb[1], rgb[2]); doc.setLineWidth(1.8);
     y += 48; doc.line(margin, y, pageW - margin, y); y += 18;
