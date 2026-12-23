@@ -282,6 +282,26 @@ fbq('track', 'PageView');
   .lp-phone-frame .lp-phone-screen img { width:100%; display:block; }
   .lp-phone-caption { text-align:center; font-size:12px; color: var(--text-muted); margin-top:10px; }
 
+  /* Maqueta animada "Agente de WhatsApp" (ver js/landing-demo-whatsapp.js)
+     — mismo espíritu que el mockup de Consulta de Resultados: se anima
+     sola en bucle, solo arranca cuando entra en pantalla, deja el último
+     intercambio fijo si el visitante pidió "reducir movimiento". */
+  .lp-wa-header { background:#075e54; padding:10px 12px; display:flex; align-items:center; gap:8px; }
+  .lp-wa-avatar { width:30px; height:30px; border-radius:50%; background:rgba(255,255,255,.2); display:flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0; }
+  .lp-wa-header-name { color:#fff; font-weight:700; font-size:12.5px; }
+  .lp-wa-header-status { color:rgba(255,255,255,.7); font-size:10px; }
+  .lp-wa-chat { background:#e5ddd5; padding:14px 10px; display:flex; flex-direction:column; gap:8px; min-height:280px; }
+  .lp-wa-bubble { max-width:85%; padding:8px 11px; font-size:12px; line-height:1.4; box-shadow:0 1px 1px rgba(0,0,0,.1); opacity:0; transform:translateY(6px); animation: lpWaIn .25s ease forwards; }
+  .lp-wa-bubble-in { align-self:flex-start; background:#fff; border-radius:9px 9px 9px 2px; }
+  .lp-wa-bubble-out { align-self:flex-end; background:#dcf8c6; border-radius:9px 9px 2px 9px; }
+  @keyframes lpWaIn { to { opacity:1; transform:translateY(0); } }
+  .lp-wa-time { align-self:flex-end; font-size:9.5px; color:#667781; opacity:0; animation: lpWaIn .25s ease forwards; }
+  .lp-wa-typing { align-self:flex-end; background:#dcf8c6; border-radius:9px 9px 2px 9px; padding:10px 13px; display:flex; gap:4px; opacity:0; animation: lpWaIn .2s ease forwards; }
+  .lp-wa-typing i { width:6px; height:6px; border-radius:50%; background:#667781; display:block; animation: lpWaBounce 1s ease-in-out infinite; }
+  .lp-wa-typing i:nth-child(2) { animation-delay:.15s; }
+  .lp-wa-typing i:nth-child(3) { animation-delay:.3s; }
+  @keyframes lpWaBounce { 0%, 60%, 100% { transform:translateY(0); opacity:.5; } 30% { transform:translateY(-4px); opacity:1; } }
+
   /* Mockup "Creador de Imágenes": ya que el ejemplo real no puede traer un
      fondo fotográfico de laboratorio, se construye una vista previa con
      CSS/SVG (nunca presentada como una foto real) con ese fondo tipo
@@ -683,7 +703,10 @@ fbq('track', 'PageView');
     box-shadow: 0 24px 54px -10px rgba(15,23,42,.18), 0 10px 24px -8px rgba(0,0,0,.12); max-width: 420px; margin: 0 auto;
   }
   .lp-demo-bar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
-  .lp-demo-bar i { width: 9px; height: 9px; border-radius: 50%; background: #cbd5e1; display: block; }
+  .lp-demo-bar i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+  .lp-demo-bar i:nth-child(1) { background: #f87171; }
+  .lp-demo-bar i:nth-child(2) { background: #fbbf24; }
+  .lp-demo-bar i:nth-child(3) { background: #34d399; }
   .lp-demo-bar-url { margin-left: 8px; font-size: 10.5px; color: var(--text-muted); background: #fff; border: 1px solid var(--border); padding: 3px 12px; border-radius: 8px; flex: 1; display: flex; align-items: center; gap: 5px; }
   .lp-demo-screen { position: relative; padding: 26px 22px 30px; background: linear-gradient(170deg, #fff 0%, #fff7ed 100%); min-height: 330px; }
   .lp-demo-card, .lp-demo-success { transition: opacity .4s ease, transform .4s ease; }
@@ -698,8 +721,18 @@ fbq('track', 'PageView');
     width: 100%; margin-top: 16px; background: linear-gradient(135deg, var(--brand-primary), var(--brand-primary-dark)); color: #fff; border: none;
     border-radius: 10px; padding: 12px; font-weight: 800; font-size: 13.5px; font-family: inherit; cursor: default;
     transition: transform .15s ease, box-shadow .15s ease; box-shadow: 0 8px 18px -6px color-mix(in srgb, var(--brand-primary) 50%, transparent);
+    position: relative; overflow: hidden;
   }
   .lp-demo-btn.lp-demo-press { transform: scale(.96); box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--brand-primary) 50%, transparent); }
+  /* Ondas de "tap" al presionar el botón de la maqueta — refuerza la
+     sensación de que alguien de verdad está tocando la pantalla, no solo
+     un botón que cambia de color solo. */
+  .lp-demo-btn::after {
+    content: ""; position: absolute; top: 50%; left: 50%; width: 0; height: 0; border-radius: 50%;
+    background: rgba(255,255,255,.55); transform: translate(-50%,-50%); pointer-events: none;
+  }
+  .lp-demo-btn.lp-demo-press::after { animation: lpDemoRipple .55s ease-out; }
+  @keyframes lpDemoRipple { from { width: 0; height: 0; opacity: .6; } to { width: 240px; height: 240px; opacity: 0; } }
   .lp-demo-btn-dark { background: var(--brand-secondary); margin-top: 14px; }
   .lp-demo-success {
     position: absolute; inset: 20px 22px; display: flex; flex-direction: column; align-items: center; text-align: center; justify-content: center;
@@ -932,15 +965,11 @@ fbq('track', 'PageView');
         <div class="lp-phone-frame" style="width:260px;max-width:260px">
           <div class="lp-phone-notch"></div>
           <div class="lp-phone-screen">
-            <div style="background:#075e54;padding:10px 12px;display:flex;align-items:center;gap:8px">
-              <div style="width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:15px">🤖</div>
-              <div><div style="color:#fff;font-weight:700;font-size:12.5px">Tu Laboratorio</div><div style="color:rgba(255,255,255,.7);font-size:10px">en línea</div></div>
+            <div class="lp-wa-header">
+              <div class="lp-wa-avatar">🤖</div>
+              <div><div class="lp-wa-header-name">Tu Laboratorio</div><div class="lp-wa-header-status" id="lp-wa-status">en línea</div></div>
             </div>
-            <div style="background:#e5ddd5;padding:14px 10px;display:flex;flex-direction:column;gap:8px;min-height:280px">
-              <div style="align-self:flex-start;background:#fff;border-radius:9px 9px 9px 2px;padding:8px 11px;font-size:12px;max-width:85%;box-shadow:0 1px 1px rgba(0,0,0,.1)">Hola, ¿cuánto cuesta un perfil lipídico?</div>
-              <div style="align-self:flex-end;background:#dcf8c6;border-radius:9px 9px 2px 9px;padding:8px 11px;font-size:12px;max-width:85%;box-shadow:0 1px 1px rgba(0,0,0,.1)">¡Hola! 😊 El Perfil Lipídico cuesta $65.000. ¿Quieres agendar tu cita hoy mismo?</div>
-              <span style="align-self:flex-end;font-size:9.5px;color:#667781">⚡ Respondido en 2 segundos</span>
-            </div>
+            <div class="lp-wa-chat" id="lp-wa-chat"></div>
           </div>
         </div>
         <p class="text-muted" style="font-size:11px;text-align:center;margin-top:10px">Simulación — así conversa tu agente con tus pacientes, en tu propio WhatsApp.</p>
@@ -1461,6 +1490,7 @@ fbq('track', 'PageView');
   <script src="js/landing-clientes.js?v=1"></script>
   <script src="js/landing-tracker.js?v=1"></script>
   <script src="js/landing-demo-resultados.js?v=1"></script>
+  <script src="js/landing-demo-whatsapp.js?v=1"></script>
   <script src="js/demo-whatsapp-capture.js?v=2"></script>
   <script>
     document.getElementById("sections-list").innerHTML = BIO_CATALOG.SECCIONES.map(function (s) {
