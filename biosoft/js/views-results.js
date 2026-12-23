@@ -747,31 +747,43 @@
         var disponibles = catalogo.filter(function (c) { return !agregados[c.codigo]; });
 
         var nombreItem = p.panelTipo === "alergia" ? "alérgeno" : p.panelTipo === "parasito" ? "parásito" : "antibiótico";
+        var iconoPanel = p.panelTipo === "alergia" ? "🤧" : p.panelTipo === "parasito" ? "🪱" : "🧫";
         // Parasitología: un botón aparte, bien visible, para decir
         // explícitamente "sí se revisó y no se encontró nada" — en vez de
         // dejar el panel vacío, que se vería como una captura sin terminar.
         var negativoHtml = (p.panelTipo === "parasito" && editable) ?
           '<button type="button" class="btn btn-outline btn-sm" data-panel-negativo="' + p.codigo + '" style="border-color:#15803d;color:#15803d;margin-bottom:8px">' + U.icon("check") + " Marcar como Negativo (no se observan parásitos)</button>" : "";
+        // Los accesos rápidos (lo que más se usa) quedan siempre a la
+        // vista; buscar en el resto del catálogo o agregar uno nuevo queda
+        // plegado en "Buscar otro…" — para que la zona de "agregar" no
+        // compita visualmente con la tabla de resultados, que es lo que el
+        // bacteriólogo(a) necesita ver y diligenciar más rápido.
         var controlesHtml = !editable ? "" :
+          '<div class="panel-agregar">' +
+          '<p class="panel-agregar-label">➕ Agregar ' + nombreItem + "s</p>" +
           negativoHtml +
-          (frecuentes.length ? '<div class="flex gap-2 wrap" style="margin-bottom:8px">' +
-            frecuentes.map(function (c) { return '<button type="button" class="btn btn-outline btn-sm" data-panel-quick="' + p.codigo + ':' + c.codigo + '">+ ' + U.esc(c.nombre) + "</button>"; }).join("") +
+          (frecuentes.length ? '<div class="flex gap-2 wrap">' +
+            frecuentes.map(function (c) { return '<button type="button" class="btn btn-sm panel-chip-quick" data-panel-quick="' + p.codigo + ':' + c.codigo + '">+ ' + U.esc(c.nombre) + "</button>"; }).join("") +
             "</div>" : "") +
-          '<div class="flex gap-2 wrap" style="margin-bottom:8px">' +
-          '<select data-panel-sel="' + p.codigo + '" style="flex:1;min-width:200px"><option value="">Buscar y agregar ' + nombreItem + "…</option>" +
+          '<details class="panel-agregar-mas"><summary>Buscar otro ' + nombreItem + " / agregar uno nuevo</summary>" +
+          '<div class="flex gap-2 wrap" style="margin-top:8px">' +
+          '<select data-panel-sel="' + p.codigo + '" style="flex:1;min-width:180px"><option value="">Buscar y agregar ' + nombreItem + "…</option>" +
           disponibles.map(function (c) { return '<option value="' + U.esc(c.codigo) + '">' + U.esc(c.nombre) + "</option>"; }).join("") +
           "</select>" +
           '<button type="button" class="btn btn-outline btn-sm" data-panel-addsel="' + p.codigo + '">Agregar</button>' +
           "</div>" +
-          '<div class="flex gap-2 wrap" style="margin-bottom:8px">' +
-          '<input type="text" data-panel-nuevo="' + p.codigo + '" placeholder="¿No está en la lista? Escribe el nombre y agrégalo…" style="flex:1;min-width:200px"/>' +
-          '<button type="button" class="btn btn-ghost btn-sm" data-panel-addnuevo="' + p.codigo + '">' + U.icon("plus") + " Agregar nuevo</button>" +
+          '<div class="flex gap-2 wrap" style="margin-top:8px">' +
+          '<input type="text" data-panel-nuevo="' + p.codigo + '" placeholder="¿No está en la lista? Escríbelo y agrégalo…" style="flex:1;min-width:180px"/>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-panel-addnuevo="' + p.codigo + '">' + U.icon("plus") + " Nuevo</button>" +
           "</div>" +
-          '<div style="margin-bottom:12px"><button type="button" class="btn btn-ghost btn-sm" data-panel-catalogo="' + p.codigo + '">' + U.icon("settings") + " Editar catálogo de " + nombreItem + "s del laboratorio</button></div>";
+          '<div style="margin-top:8px"><button type="button" class="btn btn-ghost btn-sm" data-panel-catalogo="' + p.codigo + '">' + U.icon("settings") + " Editar catálogo de " + nombreItem + "s del laboratorio</button></div>" +
+          "</details>" +
+          "</div>";
 
-        return '<div class="card" style="background:var(--surface-2);box-shadow:none;margin-top:14px">' +
-          "<h4 style='margin:0 0 2px'>" + U.esc(p.nombre) + "</h4>" +
-          (p.refText ? '<p class="text-muted" style="font-size:12px;margin:0 0 10px">' + U.esc(p.refText) + "</p>" : "") +
+        return '<div class="card panel-box">' +
+          '<div class="panel-box-header"><h4>' + iconoPanel + " " + U.esc(p.nombre) + "</h4>" +
+          (p.refText ? "<p>" + U.esc(p.refText) + "</p>" : "") +
+          "</div>" +
           controlesHtml +
           '<div data-panel-tabla="' + p.codigo + '">' + panelTablaHtml(p) + "</div>" +
           "</div>";
@@ -780,7 +792,7 @@
       function panelTablaHtml(p, soloLectura) {
         var interactivo = editable && !soloLectura;
         var items = panelState[p.codigo] || [];
-        if (!items.length) return '<p class="text-muted" style="font-size:12.5px;margin:0">Aún no se ha agregado ningún ' + (p.panelTipo === "alergia" ? "alérgeno" : p.panelTipo === "parasito" ? "parásito" : "antibiótico") + ".</p>";
+        if (!items.length) return '<p class="panel-vacio">Aún no se ha agregado ningún ' + (p.panelTipo === "alergia" ? "alérgeno" : p.panelTipo === "parasito" ? "parásito" : "antibiótico") + (interactivo ? " — toca uno de arriba para empezar." : ".") + "</p>";
         if (p.panelTipo === "parasito") {
           return '<div class="table-wrap"><table><thead><tr><th>Parásito / Elemento Parasitario</th><th>Hallazgo</th>' + (interactivo ? "<th></th>" : "") + "</tr></thead><tbody>" +
             items.map(function (it) {
@@ -808,10 +820,22 @@
         // trabajan solo con disco-difusión (Sensible/Intermedio/
         // Resistente) y no necesitan digitar ningún número aparte.
         var conCIM = !!tenant.reportarCIM;
-        return '<div class="table-wrap"><table><thead><tr><th>Antibiótico</th><th>Resultado</th>' + (conCIM ? "<th>CIM (µg/mL)</th>" : "") + (interactivo ? "<th></th>" : "") + "</tr></thead><tbody>" +
+        // Botones S/I/R de un clic en vez de un <select>: se ve de un
+        // vistazo cuál antibiótico aún falta por resultar (los 3 botones
+        // en gris) y cuál ya quedó resuelto (botón de color encendido) —
+        // más rápido de diligenciar y más difícil dejar uno sin marcar sin
+        // darse cuenta, igual que en los grandes laboratorios de
+        // referencia.
+        var SIR_CLASE = { Sensible: "sir-s", Intermedio: "sir-i", Resistente: "sir-r" };
+        var SIR_LETRA = { Sensible: "S", Intermedio: "I", Resistente: "R" };
+        return '<div class="panel-tabla-wrap table-wrap"><table><thead><tr><th>Antibiótico</th><th style="text-align:center">S&nbsp;&nbsp;I&nbsp;&nbsp;R</th>' + (conCIM ? "<th>CIM (µg/mL)</th>" : "") + (interactivo ? "<th></th>" : "") + "</tr></thead><tbody>" +
           items.map(function (it) {
-            return "<tr><td>" + U.esc(it.nombre) + "</td><td style='min-width:160px'><select data-panel-res='" + p.codigo + ":" + it.codigo + "' " + (!interactivo ? "disabled" : "") + "><option value=''>— Seleccionar —</option>" +
-              C.RESULTADOS_ANTIBIOGRAMA.map(function (o) { return "<option " + (o === it.resultado ? "selected" : "") + ">" + o + "</option>"; }).join("") + "</select></td>" +
+            return "<tr><td class='panel-ab-nombre'>" + U.esc(it.nombre) + "</td><td>" +
+              '<div class="sir-group">' +
+              C.RESULTADOS_ANTIBIOGRAMA.map(function (o) {
+                return '<button type="button" class="sir-btn ' + SIR_CLASE[o] + (it.resultado === o ? " activo" : "") + '" data-panel-sir="' + p.codigo + ":" + it.codigo + '" data-valor="' + o + '" ' + (!interactivo ? "disabled" : "") + ">" + SIR_LETRA[o] + "</button>";
+              }).join("") +
+              "</div></td>" +
               (conCIM ? "<td style='min-width:90px'><input data-panel-cim='" + p.codigo + ":" + it.codigo + "' value='" + U.esc(it.cim || "") + "' placeholder='Ej: ≤0.5' " + (!interactivo ? "disabled" : "") + "/></td>" : "") +
               (interactivo ? "<td><button type='button' class='btn btn-ghost btn-sm' data-panel-quitar='" + p.codigo + ":" + it.codigo + "'>✕</button></td>" : "") + "</tr>";
           }).join("") + "</tbody></table></div>";
@@ -880,6 +904,21 @@
             var codItem = sel.dataset.panelRes.split(":")[1];
             var it = (panelState[p.codigo] || []).filter(function (x) { return x.codigo === codItem; })[0];
             if (it) it.resultado = sel.value;
+          });
+        });
+        // Botones S/I/R del antibiograma (ver panelTablaHtml): actualiza el
+        // estado y resalta el botón elegido sin reconstruir toda la caja,
+        // igual que el <select> de arriba — así un clic se siente
+        // instantáneo aunque el panel tenga muchos antibióticos.
+        cajaWrap.querySelectorAll("[data-panel-sir]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var codItem = btn.dataset.panelSir.split(":")[1];
+            var it = (panelState[p.codigo] || []).filter(function (x) { return x.codigo === codItem; })[0];
+            if (!it) return;
+            it.resultado = btn.dataset.valor;
+            var grupo = btn.closest(".sir-group");
+            grupo.querySelectorAll(".sir-btn").forEach(function (b) { b.classList.remove("activo"); });
+            btn.classList.add("activo");
           });
         });
         cajaWrap.querySelectorAll("input[data-panel-cim]").forEach(function (inp) {

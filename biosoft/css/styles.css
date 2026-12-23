@@ -450,6 +450,37 @@ tbody tr:hover { background: var(--surface-2); }
   .orden-header-acciones .btn { flex: 1; justify-content: center; }
 }
 
+/* Panel de antibiograma/alergia/parasitología (ver panelBoxHtml en
+   views-results.js) — acento de color propio para distinguirlo del resto
+   de la tarjeta del examen, y una zona "Agregar" separada de la tabla de
+   resultados para que no compitan por la atención. */
+.panel-box { background: var(--surface-2); box-shadow: none; margin-top: 14px; border-left: 4px solid var(--brand-accent); padding: 16px 18px; }
+.panel-box-header { margin: 0 0 10px; }
+.panel-box-header h4 { margin: 0; font-size: 15px; font-weight: 800; }
+.panel-box-header p { margin: 2px 0 0; font-size: 12px; color: var(--text-muted); }
+.panel-agregar { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.panel-agregar-label { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); margin: 0 0 8px; }
+.panel-chip-quick { border: 1.5px dashed color-mix(in srgb, var(--brand-accent) 50%, var(--border)); background: #fff; color: var(--brand-accent); font-weight: 700; }
+.panel-agregar-mas { margin-top: 8px; }
+.panel-agregar-mas summary { font-size: 12px; font-weight: 700; color: var(--text-muted); cursor: pointer; list-style: none; }
+.panel-agregar-mas summary::-webkit-details-marker { display: none; }
+.panel-agregar-mas summary::before { content: "▸"; display: inline-block; margin-right: 5px; transition: transform .15s ease; }
+.panel-agregar-mas[open] summary::before { transform: rotate(90deg); }
+.panel-tabla-wrap table { font-size: 13.5px; }
+.panel-ab-nombre { font-weight: 700; }
+.panel-vacio { text-align: center; padding: 18px 10px; color: var(--text-muted); font-size: 12.5px; background: #fff; border: 1.5px dashed var(--border); border-radius: 10px; margin: 0; }
+/* Botones S/I/R de un clic (antibiograma): gris = sin resultar, de color
+   = ya resultado — el color coincide con el semáforo clínico estándar
+   (Sensible=verde, Intermedio=ámbar, Resistente=rojo). */
+.sir-group { display: inline-flex; border: 1.5px solid var(--border); border-radius: 10px; overflow: hidden; background: #fff; }
+.sir-btn { border: none; background: #fff; padding: 7px 0; width: 38px; font-size: 13px; font-weight: 800; cursor: pointer; color: var(--text-muted); border-right: 1px solid var(--border); transition: background-color .15s ease, color .15s ease; }
+.sir-btn:last-child { border-right: none; }
+.sir-btn:hover:not(:disabled):not(.activo) { background: var(--surface-2); }
+.sir-btn:disabled { cursor: not-allowed; opacity: .55; }
+.sir-btn.activo.sir-s { background: #059669; color: #fff; }
+.sir-btn.activo.sir-i { background: #d97706; color: #fff; }
+.sir-btn.activo.sir-r { background: #dc2626; color: #fff; }
+
 /* ---------------- Login ---------------- */
 .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 20% 20%, #4c1d95, #150826 60%); padding: 20px; }
 .login-card { width: 100%; max-width: 960px; display: grid; grid-template-columns: 1.1fr 1fr; background: #fff; border-radius: 22px; overflow: hidden; box-shadow: var(--shadow-lg); }
