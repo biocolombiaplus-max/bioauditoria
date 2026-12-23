@@ -430,6 +430,26 @@ tbody tr:hover { background: var(--surface-2); }
 .examenes-indice-dot-validado { background: #059669; }
 .examenes-indice-dot-remitido { background: #64748b; }
 
+/* Encabezado de la orden en Resultados: el nombre del paciente es lo
+   primero que un bacteriólogo(a) necesita confirmar, así que va como
+   título grande; el número de orden y el estado general quedan arriba
+   como pastillas pequeñas (igual de visibles, sin competir por la
+   atención); la edad/sexo/EPS/médico, antes una sola frase larga que se
+   partía a la mitad en celular, son ahora chips independientes. */
+.orden-header-card { padding: 18px 20px; }
+.orden-header-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.orden-chip-numero { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--text-muted); background: var(--surface-2); border: 1px solid var(--border); padding: 4px 10px; border-radius: 20px; white-space: nowrap; }
+.orden-header-acciones { margin-left: auto; }
+.orden-header-paciente { margin: 0 0 8px; font-size: 19px; font-weight: 800; line-height: 1.3; color: var(--heading-color, var(--text)); }
+.orden-header-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.meta-chip { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; color: var(--text-muted); background: var(--surface-2); border: 1px solid var(--border); padding: 4px 10px; border-radius: 20px; white-space: nowrap; }
+@media (max-width: 640px) {
+  .orden-header-card { padding: 14px 16px; }
+  .orden-header-paciente { font-size: 16.5px; }
+  .orden-header-acciones { margin-left: 0; width: 100%; }
+  .orden-header-acciones .btn { flex: 1; justify-content: center; }
+}
+
 /* ---------------- Login ---------------- */
 .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 20% 20%, #4c1d95, #150826 60%); padding: 20px; }
 .login-card { width: 100%; max-width: 960px; display: grid; grid-template-columns: 1.1fr 1fr; background: #fff; border-radius: 22px; overflow: hidden; box-shadow: var(--shadow-lg); }

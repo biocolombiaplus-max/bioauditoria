@@ -440,12 +440,25 @@
 
     function build() {
       var puedeRemision = window.BIO_REMISION && window.BIO_REMISION.puedeGestionar(session);
+      // El nombre del paciente es lo primero que un bacteriólogo(a) necesita
+      // confirmar al abrir una orden — por eso va como título grande,
+      // destacado, y el número de orden/estado general quedan arriba como
+      // pastillas pequeñas (igual de visibles, pero sin competir por la
+      // atención). La edad/sexo/EPS/médico, antes una sola frase larga que
+      // se partía a la mitad en celular, ahora son chips independientes:
+      // cada uno se acomoda solo sin cortar palabras.
       root.innerHTML =
-        '<div class="card"><div class="card-header"><h3 class="card-title">Orden ' + order.numeroOrden + " · " + (pac ? U.esc(U.nombreCompleto(pac)) : "") + '</h3>' +
-        '<div class="flex gap-2 wrap"><a class="btn btn-ghost btn-sm" id="btn-back">Volver a la bandeja</a>' +
+        '<div class="card orden-header-card"><div class="orden-header-top">' +
+        '<span class="orden-chip-numero">Orden ' + order.numeroOrden + "</span>" +
+        window.BIO_badgeEstado(order.estadoGeneral || "pendiente") +
+        '<div class="flex gap-2 wrap orden-header-acciones"><a class="btn btn-ghost btn-sm" id="btn-back">Volver a la bandeja</a>' +
         (puedeRemision ? '<button class="btn btn-outline btn-sm" id="btn-remision">' + U.icon("send") + " Hoja de Remisión</button>" : "") +
         "</div></div>" +
-        '<p class="text-muted" style="margin:0">' + (pac ? U.edadTexto(pac) + " · " + pac.sexo + " · " + (pac.eps || "Particular") : "") + " · Médico remitente: " + U.esc(order.medicoRemitente || "—") + "</p>" +
+        '<h3 class="orden-header-paciente">' + (pac ? U.esc(U.nombreCompleto(pac)) : "—") + "</h3>" +
+        '<div class="orden-header-meta">' +
+        (pac ? '<span class="meta-chip">' + U.esc(U.edadTexto(pac)) + "</span><span class=\"meta-chip\">" + U.esc(pac.sexo) + "</span><span class=\"meta-chip\">" + U.esc(pac.eps || "Particular") + "</span>" : "") +
+        '<span class="meta-chip">🩺 Médico: ' + U.esc(order.medicoRemitente || "—") + "</span>" +
+        "</div>" +
         ((order.diagnostico || order.observacionesClinicas) ?
           '<div class="callout-clinico">' +
             '<div class="callout-clinico-label">' + U.icon("activity") + " Datos clínicos aportados al crear la orden</div>" +
