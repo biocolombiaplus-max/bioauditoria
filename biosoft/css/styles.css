@@ -904,6 +904,21 @@ tbody tr:hover { background: var(--surface-2); }
 .selector-sede-select { background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.45); color: #fff; border-radius: 10px; padding: 9px 12px; font-weight: 700; font-size: 13px; cursor: pointer; }
 .selector-sede-select option { color: #0f172a; }
 
+/* ---------------- Pestañas (Módulo Contable) ----------------
+   .tabs nunca tuvo estilo propio: los botones de "Resumen / Libro Diario /
+   Plan de Cuentas / ..." se veían con la apariencia por defecto del
+   navegador (sin bordes redondeados, sin resaltar cuál está activa) —
+   cosmético, nunca rompía el clic ni el cambio de pestaña, por eso no lo
+   había atrapado ninguna prueba funcional. */
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tabs button {
+  font-family: inherit; padding: 9px 16px; border-radius: 20px; border: 1.5px solid var(--border);
+  background: #fff; font-size: 13px; font-weight: 700; color: var(--text-muted); cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+}
+.tabs button:hover { border-color: var(--brand-primary); color: var(--text); }
+.tabs button.active { background: var(--brand-primary); color: #fff; border-color: var(--brand-primary); }
+
 /* ---------------- Impresión ---------------- */
 @media print {
   .no-print, .sidebar, .topbar, .demo-banner, .offline-banner, .toast-stack { display: none !important; }
