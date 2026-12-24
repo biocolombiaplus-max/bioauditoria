@@ -806,22 +806,19 @@ fbq('track', 'PageView');
     <div class="lp-ai-badge">🤖 <span>Con Inteligencia Artificial</span></div>
     <h1>El software de laboratorio clínico con <span>Inteligencia Artificial</span></h1>
     <p>Pacientes, resultados, facturación electrónica, tesorería e inventario — todo en un solo sistema, 100% personalizado a tu laboratorio y hecho para Latinoamérica.</p>
-    <!-- Un solo botón suave en el héroe (antes había 2, uno de ellos de
-         compra directa) — en celular, dos botones apilados a pantalla
-         completa + la barra de confianza llenaban toda la pantalla y
-         nadie veía nada del resto de la página sin hacer scroll primero
-         (queja real: "la gente que llega se queda ahí"). El botón de
-         "Comprar por WhatsApp" reaparece más abajo (ver #confianza),
-         después de que el visitante ya vio contenido real que genera
-         confianza, no como lo primero que ve. -->
-    <div class="lp-cta-row">
-      <a class="btn btn-primary btn-glow-brand" href="app.html">🚀 Ver Demo Gratis Ahora</a>
-    </div>
+    <!-- Sin botones en el héroe (antes tenía 2, luego 1) — el visitante
+         primero ve la información real de la página (capturas, confianza,
+         comparación) y solo después se le ofrece probar la demo o comprar,
+         ya informado — no como lo primero que ve al llegar (queja real:
+         "la gente que llega se queda ahí"). "Ver Demo Gratis" reaparece
+         justo después de las capturas reales del sistema (ver
+         #demo-preview) y "Comprar por WhatsApp" después de la sección de
+         confianza (ver #confianza). -->
     <div class="lp-trust-bar">
       <span class="lp-trust-chip">🇨🇴🇻🇪🇪🇨 Disponible hoy</span>
       <span class="lp-trust-chip">🤖 Con IA</span>
       <span class="lp-trust-chip">🔒 Datos cifrados</span>
-      <span class="lp-trust-chip">⚡ Listo en 7 días</span>
+      <span class="lp-trust-chip">✅ Activación inmediata al pagar</span>
       <span class="lp-trust-chip">💬 Soporte directo</span>
     </div>
     <div class="lp-img-slot" data-slot="hero" style="display:none"><img alt=""/></div>
@@ -882,6 +879,15 @@ fbq('track', 'PageView');
             <img src="assets/screenshots/productividad.jpg" alt="Reporte de productividad mensual del laboratorio: exámenes procesados, tiempo promedio de entrega y desempeño por bacteriólogo" loading="lazy"/>
           </div>
           <p class="lp-shot-caption"><b>6. Productividad Mensual</b> — exámenes procesados, tiempos de entrega y desempeño por bacteriólogo, listo para gerencia</p>
+        </div>
+      </div>
+      <!-- "Ver Demo Gratis" reaparece aquí, justo después de ver el
+           sistema real funcionando — no antes, cuando el visitante
+           todavía no sabe qué está probando (ver nota en .lp-hero). -->
+      <div class="lp-mid-cta">
+        <p>¿Quieres probarlo tú mismo con datos de ejemplo?</p>
+        <div class="lp-cta-row">
+          <a class="btn btn-primary btn-glow-brand" href="app.html">🚀 Ver Demo Gratis</a>
         </div>
       </div>
     </div>
