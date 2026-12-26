@@ -3040,6 +3040,18 @@
     return candidato;
   }
 
+  // Tamaño de hoja para la Factura/Recibo "sin membrete" (papel pre-impreso
+  // de fábrica, ver tenant.facturaConMembrete en Configuración → Operación):
+  // cada laboratorio puede tener un papel distinto al estándar carta (ej. un
+  // talonario a media carta) — [ancho, alto] en puntos, SIEMPRE en el mismo
+  // orden (el más angosto primero); jsPDF se encarga de voltearlo según la
+  // orientación elegida (ver formatoPapelFactura).
+  var TAMANOS_PAPEL_FACTURA = { carta: [612, 792], oficio: [612, 936], media_carta: [396, 612] };
+  function formatoPapelFactura(tenant) {
+    var dims = TAMANOS_PAPEL_FACTURA[tenant && tenant.facturaPapelTamano] || TAMANOS_PAPEL_FACTURA.carta;
+    return { format: dims, orientation: (tenant && tenant.facturaPapelOrientacion === "horizontal") ? "l" : "p" };
+  }
+
   global.BIO_CATALOG = {
     PAISES: PAISES,
     MONEDAS_PAGO: MONEDAS_PAGO, monedaPagoLabel: monedaPagoLabel,
@@ -3052,6 +3064,7 @@
     normalizarDocumentoTributario: normalizarDocumentoTributario,
     esTenantBiomol: esTenantBiomol, documentoVisible: documentoVisible,
     metodosPagoEfectivos: metodosPagoEfectivos, labelMetodoPago: labelMetodoPago, slugMetodoPago: slugMetodoPago,
+    formatoPapelFactura: formatoPapelFactura,
     SECCIONES: SECCIONES,
     PERMISOS_EXTRA_DISPONIBLES: PERMISOS_EXTRA_DISPONIBLES,
     PERMISOS_BASE_RESTRINGIBLES: PERMISOS_BASE_RESTRINGIBLES,

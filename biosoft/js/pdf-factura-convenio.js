@@ -45,8 +45,14 @@
      documento confundiría cuánto se le cobró al convenio con cuánto ya
      pagó. */
   function buildFacturaConvenioPDF(tenant, factura) {
+    var conMembrete = tenant.facturaConMembrete !== false;
+    // Con membrete siempre carta vertical (el de siempre); sin membrete, el
+    // laboratorio puede haber configurado otro tamaño/orientación para que
+    // coincida con su papel pre-impreso (ver "Tamaño de la hoja pre-impresa"
+    // en Configuración → Operación — ej. un talonario a media carta).
+    var papelFactura = conMembrete ? { format: "letter", orientation: "p" } : C.formatoPapelFactura(tenant);
     var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
-    var doc = new jsPDFCtor({ unit: "pt", format: "letter" });
+    var doc = new jsPDFCtor({ unit: "pt", format: papelFactura.format, orientation: papelFactura.orientation });
     var pageW = doc.internal.pageSize.getWidth();
     var pageH = doc.internal.pageSize.getHeight();
     var margin = 40;
@@ -57,7 +63,6 @@
     // nombre, RIF/NIT, N° de Factura) — ver esa misma nota ahí sobre
     // "Incluir el membrete en la Factura/Recibo" y el papel pre-numerado. --
     var y = margin;
-    var conMembrete = tenant.facturaConMembrete !== false;
     if (conMembrete) {
       var colIzqW = pageW - margin * 2 - 190;
       if (tenant.logoDataUrl) {

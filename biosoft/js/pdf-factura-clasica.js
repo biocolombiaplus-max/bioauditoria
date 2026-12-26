@@ -62,8 +62,14 @@
      factura (ver abrirEditorFacturaClasica en views-orders.js) — este
      archivo solo calcula importe = precio*cantidad y los totales. */
   function buildFacturaClasicaPDF(order, pac, tenant, factura) {
+    var conMembrete = tenant.facturaConMembrete !== false;
+    // Con membrete siempre carta vertical (el de siempre); sin membrete, el
+    // laboratorio puede haber configurado otro tamaño/orientación para que
+    // coincida con su papel pre-impreso (ver "Tamaño de la hoja pre-impresa"
+    // en Configuración → Operación — ej. un talonario a media carta).
+    var papelFactura = conMembrete ? { format: "letter", orientation: "p" } : C.formatoPapelFactura(tenant);
     var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
-    var doc = new jsPDFCtor({ unit: "pt", format: "letter" });
+    var doc = new jsPDFCtor({ unit: "pt", format: papelFactura.format, orientation: papelFactura.orientation });
     var pageW = doc.internal.pageSize.getWidth();
     var pageH = doc.internal.pageSize.getHeight();
     var margin = 40;
@@ -85,7 +91,6 @@
     // datos del cliente y de la orden, en el espacio en blanco que el
     // laboratorio configuró para que coincida con su papel. ------------
     var y = margin;
-    var conMembrete = tenant.facturaConMembrete !== false;
     if (conMembrete) {
       var colIzqW = pageW - margin * 2 - 190;
       if (tenant.logoDataUrl) {

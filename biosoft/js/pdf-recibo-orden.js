@@ -76,14 +76,19 @@
   async function buildReciboOrdenPDF(order, pac, tenant, pago, preciosPorId) {
     pago = pago || {};
     preciosPorId = preciosPorId || {};
+    var conMembrete = tenant.facturaConMembrete !== false;
+    // Con membrete siempre carta vertical (el de siempre); sin membrete, el
+    // laboratorio puede haber configurado otro tamaño/orientación para que
+    // coincida con su papel pre-impreso (ver "Tamaño de la hoja pre-impresa"
+    // en Configuración → Operación — ej. un talonario a media carta).
+    var papelFactura = conMembrete ? { format: "letter", orientation: "p" } : C.formatoPapelFactura(tenant);
     var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
-    var doc = new jsPDFCtor({ unit: "pt", format: "letter" });
+    var doc = new jsPDFCtor({ unit: "pt", format: papelFactura.format, orientation: papelFactura.orientation });
     var pageW = doc.internal.pageSize.getWidth();
     var pageH = doc.internal.pageSize.getHeight();
     var margin = 48;
     var rgb = hexToRgb(tenant.colorPrimario);
 
-    var conMembrete = tenant.facturaConMembrete !== false;
     // Igual que el espacio superior: sin membrete (papel pre-impreso), el
     // laboratorio puede reservar también un espacio en blanco ABAJO para no
     // pisar un pie de página ya impreso de fábrica (términos, firma, etc.)
