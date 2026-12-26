@@ -2906,13 +2906,18 @@
         '<option value="carta"' + ((!tenant.facturaPapelTamano || tenant.facturaPapelTamano === "carta") ? " selected" : "") + '>Carta (21,6 x 27,9 cm)</option>' +
         '<option value="oficio"' + (tenant.facturaPapelTamano === "oficio" ? " selected" : "") + '>Oficio (21,6 x 33 cm)</option>' +
         '<option value="media_carta"' + (tenant.facturaPapelTamano === "media_carta" ? " selected" : "") + '>Media Carta (14 x 21,6 cm)</option>' +
+        '<option value="personalizado"' + (tenant.facturaPapelTamano === "personalizado" ? " selected" : "") + '>Personalizado (otra medida)</option>' +
         "</select></div>" +
         '<div class="field"><label>Orientación de impresión</label><select id="f_facturaPapelOrientacion">' +
         '<option value="vertical"' + (tenant.facturaPapelOrientacion !== "horizontal" ? " selected" : "") + '>Vertical</option>' +
         '<option value="horizontal"' + (tenant.facturaPapelOrientacion === "horizontal" ? " selected" : "") + '>Horizontal</option>' +
         "</select></div>" +
         "</div>" +
-        '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Elige el tamaño y la orientación EXACTOS de tu hoja pre-impresa — ej. un laboratorio que factura en media carta, alimentada vertical. BIOsoft genera el documento ya ajustado a esa medida, para que coincida con tu papel. No afecta al Informe de Resultados ni a la Cotización, que siempre salen en tamaño carta.</p>' +
+        '<div class="form-grid' + (tenant.facturaPapelTamano === "personalizado" ? "" : " hidden") + '" id="factura-papel-custom-box">' +
+        '<div class="field"><label>Ancho (cm)</label><input type="number" id="f_facturaPapelAnchoCm" min="5" step="0.1" value="' + (tenant.facturaPapelAnchoCm || "") + '"/></div>' +
+        '<div class="field"><label>Alto (cm)</label><input type="number" id="f_facturaPapelAltoCm" min="5" step="0.1" value="' + (tenant.facturaPapelAltoCm || "") + '"/></div>' +
+        "</div>" +
+        '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Elige el tamaño y la orientación EXACTOS de tu hoja pre-impresa — ej. un laboratorio que factura en media carta, alimentada vertical. Si tu papel no coincide con ninguna de las medidas de la lista, elige "Personalizado" y mide tú mismo el ancho y el alto de tu hoja (siempre en vertical, sin importar la orientación que vayas a usar — para eso está el campo de Orientación). BIOsoft genera el documento ya ajustado a esa medida, para que coincida con tu papel. No afecta al Informe de Resultados ni a la Cotización, que siempre salen en tamaño carta.</p>' +
         '<div class="field" style="max-width:320px"><label>Espacio en blanco arriba de la hoja (cm)</label><input type="number" id="f_facturaEspacioSuperior" min="0" max="15" step="0.5" value="' + (tenant.facturaMembreteEspacioSuperior != null ? tenant.facturaMembreteEspacioSuperior : 4.5) + '"/></div>' +
         '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Mide desde el borde superior de tu hoja pre-impresa hasta donde termina el encabezado (logo, RIF, N° de Factura…) y pon esa medida aquí — el contenido que genera BIOsoft (datos del cliente, exámenes, totales) empezará justo ahí debajo, para no pisar lo que ya está impreso. Imprime una hoja de prueba y ajusta el número si no queda exacto.</p>' +
         '<div class="field" style="max-width:320px"><label>Espacio en blanco abajo de la hoja (cm)</label><input type="number" id="f_facturaEspacioInferior" min="0" max="15" step="0.5" value="' + (tenant.facturaMembreteEspacioInferior != null ? tenant.facturaMembreteEspacioInferior : 0) + '"/></div>' +
@@ -3135,6 +3140,9 @@
     document.getElementById("f_facturaConMembrete").addEventListener("change", function () {
       document.getElementById("factura-sin-membrete-opciones").classList.toggle("hidden", this.checked);
     });
+    document.getElementById("f_facturaPapelTamano").addEventListener("change", function () {
+      document.getElementById("factura-papel-custom-box").classList.toggle("hidden", this.value !== "personalizado");
+    });
     document.getElementById("f_cobraIva").addEventListener("change", function () {
       document.getElementById("iva-porcentaje-row").classList.toggle("hidden", !this.checked);
     });
@@ -3324,6 +3332,10 @@
       tenant.facturaMembreteEspacioInferior = isNaN(valEspacioInferior) ? 0 : valEspacioInferior;
       tenant.facturaPapelTamano = document.getElementById("f_facturaPapelTamano").value;
       tenant.facturaPapelOrientacion = document.getElementById("f_facturaPapelOrientacion").value;
+      if (tenant.facturaPapelTamano === "personalizado") {
+        tenant.facturaPapelAnchoCm = parseFloat(document.getElementById("f_facturaPapelAnchoCm").value) || 21.6;
+        tenant.facturaPapelAltoCm = parseFloat(document.getElementById("f_facturaPapelAltoCm").value) || 27.9;
+      }
       tenant.formatoNumeroOrden = document.getElementById("f_formatoNumeroOrden").value;
       tenant.cobraIva = document.getElementById("f_cobraIva").checked;
       tenant.porcentajeIva = tenant.cobraIva ? (parseFloat(document.getElementById("f_porcentajeIva").value) || 0) : 0;
@@ -3424,7 +3436,7 @@
           resolucionHabilitacion: tenant.resolucionHabilitacion, codigoREPS: tenant.codigoREPS, nivel: tenant.nivel,
           bacteriologoResponsable: tenant.bacteriologoResponsable, ingresoNombrePaciente: tenant.ingresoNombrePaciente, mostrarPrecioOrden: tenant.mostrarPrecioOrden, reportarCIM: tenant.reportarCIM,
           calcularIndicesHematimetricos: tenant.calcularIndicesHematimetricos,
-          reciboConvenioComoCredito: tenant.reciboConvenioComoCredito, pdfAnexoHabilitado: tenant.pdfAnexoHabilitado, formatoFactura: tenant.formatoFactura, facturaAgrupacion: tenant.facturaAgrupacion, facturaConMembrete: tenant.facturaConMembrete, facturaMembreteEspacioSuperior: tenant.facturaMembreteEspacioSuperior, facturaMembreteEspacioInferior: tenant.facturaMembreteEspacioInferior, facturaPapelTamano: tenant.facturaPapelTamano, facturaPapelOrientacion: tenant.facturaPapelOrientacion, formatoNumeroOrden: tenant.formatoNumeroOrden,
+          reciboConvenioComoCredito: tenant.reciboConvenioComoCredito, pdfAnexoHabilitado: tenant.pdfAnexoHabilitado, formatoFactura: tenant.formatoFactura, facturaAgrupacion: tenant.facturaAgrupacion, facturaConMembrete: tenant.facturaConMembrete, facturaMembreteEspacioSuperior: tenant.facturaMembreteEspacioSuperior, facturaMembreteEspacioInferior: tenant.facturaMembreteEspacioInferior, facturaPapelTamano: tenant.facturaPapelTamano, facturaPapelOrientacion: tenant.facturaPapelOrientacion, facturaPapelAnchoCm: tenant.facturaPapelAnchoCm, facturaPapelAltoCm: tenant.facturaPapelAltoCm, formatoNumeroOrden: tenant.formatoNumeroOrden,
           cobraIva: tenant.cobraIva, porcentajeIva: tenant.porcentajeIva, nombreImpuesto: tenant.nombreImpuesto,
           cuotaAdministrativaValor: tenant.cuotaAdministrativaValor, casheaRecargoPorcentaje: tenant.casheaRecargoPorcentaje,
           logoGrandeReporte: tenant.logoGrandeReporte, logoAnchoCompleto: tenant.logoAnchoCompleto, logoAnchoPorcentaje: tenant.logoAnchoPorcentaje, ocultarNombreEncabezado: tenant.ocultarNombreEncabezado,

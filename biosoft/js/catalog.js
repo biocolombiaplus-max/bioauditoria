@@ -3048,7 +3048,12 @@
   // orientación elegida (ver formatoPapelFactura).
   var TAMANOS_PAPEL_FACTURA = { carta: [612, 792], oficio: [612, 936], media_carta: [396, 612] };
   function formatoPapelFactura(tenant) {
-    var dims = TAMANOS_PAPEL_FACTURA[tenant && tenant.facturaPapelTamano] || TAMANOS_PAPEL_FACTURA.carta;
+    var dims;
+    if (tenant && tenant.facturaPapelTamano === "personalizado" && tenant.facturaPapelAnchoCm && tenant.facturaPapelAltoCm) {
+      dims = [tenant.facturaPapelAnchoCm * 28.3465, tenant.facturaPapelAltoCm * 28.3465];
+    } else {
+      dims = TAMANOS_PAPEL_FACTURA[tenant && tenant.facturaPapelTamano] || TAMANOS_PAPEL_FACTURA.carta;
+    }
     return { format: dims, orientation: (tenant && tenant.facturaPapelOrientacion === "horizontal") ? "l" : "p" };
   }
 
