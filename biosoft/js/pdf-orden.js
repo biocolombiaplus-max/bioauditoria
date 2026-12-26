@@ -83,7 +83,7 @@
     var pac = patient || {};
     var left = [
       ["Paciente:", U.nombreCompleto(pac) || "—"],
-      ["Documento:", (pac.tipoDocumento || "") + " " + (pac.numeroDocumento || "")],
+      ["Documento:", C.documentoVisible(tenant, pac)],
       ["Edad / Sexo:", (U.edadTexto(pac) || "—") + " / " + (pac.sexo || "—")],
       ["Teléfono:", pac.celular || pac.telefono || "—"]
     ];

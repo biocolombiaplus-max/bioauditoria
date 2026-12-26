@@ -129,7 +129,7 @@
     var col1 = margin, col2 = pageW / 2 + 12;
     var left = [
       ["Paciente:", nombrePaciente(pac)],
-      ["Documento:", pac ? (pac.tipoDocumento + " " + pac.numeroDocumento) : "—"],
+      ["Documento:", pac ? C.documentoVisible(tenant, pac) : "—"],
       ["Orden N°:", String(order.numeroOrden)]
     ];
     if (tenant.reciboConvenioComoCredito && order.convenioNombre) left.unshift(["Convenio:", order.convenioNombre]);

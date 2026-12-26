@@ -104,33 +104,46 @@
       });
       var efectivoOrdenes = porMetodo[etqEfectivo] || 0;
       var ingresosManual = 0, egresosManual = 0;
-      (turno.movimientos || []).forEach(function (m) { if (m.tipo === "ingreso") ingresosManual += m.monto; else egresosManual += m.monto; });
+      // Por moneda: un ingreso/egreso manual puede haber salido en
+      // cualquiera de las monedas programadas en la Súper Caja, no solo en
+      // la moneda base (ver abrirModalMovimiento) — se usa el monto
+      // ORIGINAL de esa moneda (m.montoOriginal) para que el arqueo de ESA
+      // moneda cuadre con lo que de verdad entró/salió físicamente en ella;
+      // m.monto (el equivalente ya convertido a la moneda base) sigue
+      // siendo lo único que se usa para el total general en la moneda base.
+      var ingresosManualPorMoneda = {}, egresosManualPorMoneda = {};
+      (turno.movimientos || []).forEach(function (m) {
+        if (m.tipo === "ingreso") ingresosManual += m.monto; else egresosManual += m.monto;
+        var cod = m.moneda || C.monedaBaseLabel(tenant);
+        var montoEnEsaMoneda = m.moneda ? (m.montoOriginal || 0) : m.monto;
+        if (m.tipo === "ingreso") ingresosManualPorMoneda[cod] = (ingresosManualPorMoneda[cod] || 0) + montoEnEsaMoneda;
+        else egresosManualPorMoneda[cod] = (egresosManualPorMoneda[cod] || 0) + montoEnEsaMoneda;
+      });
       var esperado = (turno.baseInicial || 0) + efectivoOrdenes + ingresosManual - egresosManual;
       // Monedas en las que puede haber quedado efectivo físico en la caja:
       // siempre la moneda base del laboratorio, más cualquier otra moneda
-      // en la que se recibió efectivo este turno O en la que se dejó parte
-      // de la base inicial al abrir (ver turno.baseInicialPorMoneda y
-      // abrirModalApertura) — típico en Venezuela, donde el cajero puede
-      // empezar el turno con cambio en varias monedas a la vez. Los
-      // movimientos manuales (ingresos/egresos de caja menor) siguen
-      // siendo siempre en la moneda base, así que solo entran en SU
-      // "esperado". Un turno abierto antes de que existiera el desglose
-      // por moneda (baseInicialPorMoneda vacío) se sigue tratando como
-      // "toda la base inicial estaba en la moneda base", exactamente como
-      // funcionaba siempre.
+      // en la que se recibió efectivo este turno, se dejó parte de la base
+      // inicial al abrir (ver turno.baseInicialPorMoneda y
+      // abrirModalApertura), o se registró un ingreso/egreso manual —
+      // típico en Venezuela, donde el cajero puede empezar el turno con
+      // cambio en varias monedas a la vez y pagar un domicilio en
+      // cualquiera de ellas. Un turno abierto antes de que existiera el
+      // desglose por moneda (baseInicialPorMoneda vacío) se sigue tratando
+      // como "toda la base inicial estaba en la moneda base", exactamente
+      // como funcionaba siempre.
       var monedaBase = C.monedaBaseLabel(tenant);
       var baseInicialPorMoneda = turno.baseInicialPorMoneda || {};
       var monedasEfectivo = [monedaBase].concat(
-        Object.keys(efectivoPorMoneda).concat(Object.keys(baseInicialPorMoneda)).filter(function (m, i, arr) {
-          return m !== monedaBase && arr.indexOf(m) === i;
-        })
+        Object.keys(efectivoPorMoneda).concat(Object.keys(baseInicialPorMoneda))
+          .concat(Object.keys(ingresosManualPorMoneda)).concat(Object.keys(egresosManualPorMoneda))
+          .filter(function (m, i, arr) { return m !== monedaBase && arr.indexOf(m) === i; })
       );
       var esperadoPorMoneda = {};
       monedasEfectivo.forEach(function (m) {
         var baseDeEstaMoneda = (m === monedaBase)
           ? (baseInicialPorMoneda[monedaBase] != null ? baseInicialPorMoneda[monedaBase] : (turno.baseInicial || 0))
           : (baseInicialPorMoneda[m] || 0);
-        esperadoPorMoneda[m] = baseDeEstaMoneda + (efectivoPorMoneda[m] || 0) + (m === monedaBase ? ingresosManual - egresosManual : 0);
+        esperadoPorMoneda[m] = baseDeEstaMoneda + (efectivoPorMoneda[m] || 0) + (ingresosManualPorMoneda[m] || 0) - (egresosManualPorMoneda[m] || 0);
       });
       return {
         filas: filas, porMetodo: porMetodo, porMoneda: porMoneda, efectivoPorMoneda: efectivoPorMoneda,
@@ -207,7 +220,7 @@
           ? turno.movimientos.slice().reverse().map(function (m) {
               return "<tr><td>" + new Date(m.fecha).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" }) + "</td>" +
                 "<td>" + (m.tipo === "ingreso" ? '<span class="badge badge-validado">Ingreso</span>' : '<span class="badge badge-pendiente">Egreso</span>') + "</td>" +
-                "<td>" + U.esc(m.concepto || "—") + "</td><td>" + fmtMoneda(m.monto) + "</td><td>" + U.esc(m.usuario || "—") + "</td></tr>";
+                "<td>" + U.esc(m.concepto || "—") + "</td><td>" + (m.moneda ? fmtEnMoneda(m.moneda, m.montoOriginal) + ' <span class="text-muted" style="font-size:11px">(' + fmtMoneda(m.monto) + ")</span>" : fmtMoneda(m.monto)) + "</td><td>" + U.esc(m.usuario || "—") + "</td></tr>";
             }).join("")
           : '<tr><td colspan="5" class="text-muted">Sin movimientos manuales todavía.</td></tr>') +
         "</tbody></table></div>";
@@ -429,21 +442,51 @@
 
     function abrirModalMovimiento(turno, tipo) {
       var titulo = tipo === "ingreso" ? "Ingreso Manual de Caja" : "Egreso Manual de Caja (Caja Menor)";
+      var monedasPago = C.monedasPagoEfectivas(tenant);
+      var monedaBase = C.monedaBaseLabel(tenant);
+      // Selector de moneda solo si el laboratorio programó más de una en
+      // la Súper Caja (ver "Monedas para la Súper Caja" en Cotizador ->
+      // Precios) — un ingreso/egreso manual (ej. un domicilio pagado en
+      // efectivo) puede salir en cualquiera de esas monedas, no solo en la
+      // moneda base (caso real reportado: "solo deja dólares" cuando el
+      // laboratorio sí programó varias monedas para su caja).
+      var selectorMonedaHtml = monedasPago.length > 1
+        ? '<div class="field"><label>Moneda</label><select id="mv-moneda">' +
+          monedasPago.map(function (m) { return '<option value="' + U.esc(m.codigo) + '" ' + (m.codigo === monedaBase ? "selected" : "") + ">" + U.esc(m.codigo) + "</option>"; }).join("") +
+          "</select></div>"
+        : "";
       var wrap = U.openModal(
         '<h3 class="modal-title">' + titulo + "</h3>" +
         '<p class="text-muted" style="margin-top:0">' + (tipo === "ingreso" ? "Dinero que entró a caja y que NO viene del pago de una orden (ej. venta de un producto suelto)." : "Dinero que salió de caja en efectivo (ej. un domicilio, papelería, un gasto menor).") + "</p>" +
         '<div class="field"><label>Concepto</label><input type="text" id="mv-concepto" placeholder="Ej. Domicilio de papelería"/></div>' +
+        '<div class="form-grid">' +
         '<div class="field"><label>Monto</label><input type="text" inputmode="decimal" id="mv-monto" value="0"/></div>' +
+        selectorMonedaHtml +
+        "</div>" +
         '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="mv-confirmar">Registrar</button></div>'
       );
       wrap.querySelector("#mv-confirmar").addEventListener("click", function () {
         var concepto = wrap.querySelector("#mv-concepto").value.trim();
-        var monto = U.parseMonto(wrap.querySelector("#mv-monto").value) || 0;
+        var montoOriginal = U.parseMonto(wrap.querySelector("#mv-monto").value) || 0;
         if (!concepto) { U.toast("Escribe el concepto del movimiento.", "error"); return; }
-        if (monto <= 0) { U.toast("El monto debe ser mayor a cero.", "error"); return; }
-        S.caja.agregarMovimiento(turno.id, { tipo: tipo, concepto: concepto, monto: monto, usuario: session.nombre });
+        if (montoOriginal <= 0) { U.toast("El monto debe ser mayor a cero.", "error"); return; }
+        var selMoneda = wrap.querySelector("#mv-moneda");
+        var codigoMoneda = selMoneda ? selMoneda.value : monedaBase;
+        var esBase = codigoMoneda === monedaBase;
+        var montoBase = montoOriginal;
+        if (!esBase) {
+          var mo = monedaObj(codigoMoneda);
+          var convertido = mo ? C.convertirMonedaCajaABase(tenant, mo, montoOriginal) : null;
+          if (convertido === null || isNaN(convertido)) { U.toast("Esa moneda no tiene tasa configurada — revisa la Súper Caja en Precios.", "error"); return; }
+          montoBase = round2(convertido);
+        }
+        S.caja.agregarMovimiento(turno.id, {
+          tipo: tipo, concepto: concepto, monto: montoBase, usuario: session.nombre,
+          moneda: esBase ? "" : codigoMoneda, montoOriginal: esBase ? 0 : montoOriginal
+        });
         S.addAudit(session.tenantId, session.nombre, session.rol, tipo === "ingreso" ? "CAJA_INGRESO_MANUAL" : "CAJA_EGRESO_MANUAL", "caja", turno.id,
-          (tipo === "ingreso" ? "Registró un ingreso manual de " : "Registró un egreso manual de ") + fmtMoneda(monto) + " en caja (" + concepto + ").");
+          (tipo === "ingreso" ? "Registró un ingreso manual de " : "Registró un egreso manual de ") +
+          (esBase ? fmtMoneda(montoBase) : fmtEnMoneda(codigoMoneda, montoOriginal) + " (" + fmtMoneda(montoBase) + ")") + " en caja (" + concepto + ").");
         U.closeModal(wrap);
         U.toast("Movimiento registrado.", "success");
         build();

@@ -661,6 +661,7 @@
         '<div class="flex gap-2 wrap" style="margin-bottom:12px">' +
         '<button class="btn btn-outline btn-sm" id="btn-descargar-plantilla">' + U.icon("download") + " Descargar Plantilla Excel</button>" +
         '<label class="btn btn-outline btn-sm" style="cursor:pointer">' + U.icon("plus") + ' Subir Excel de Precios' + (sedeListaPreciosId ? ' (para esta sede)' : '') + '<input type="file" id="input-excel-precios" accept=".xlsx,.xls,.csv" style="display:none"/></label>' +
+        '<button class="btn btn-outline btn-sm" id="btn-descargar-precios-pdf">' + U.icon("file") + " Descargar Lista de Precios (PDF)</button>" +
         "</div>") +
         '<fieldset style="margin-bottom:14px"><legend>Tu moneda y la tasa de cambio del día (para Venezuela / Ecuador)</legend>' +
         '<p class="text-muted" style="margin-top:0;font-size:12.5px">Primero indica en qué moneda tienes cargados tus precios (columna "Precio" de la tabla). Si además quieres que tus clientes vean el equivalente en otra moneda (ej. dólares o bolívares), actívala abajo con la tasa y la fecha del día — cada vez que cambie, todos los días si hace falta. El equivalente aparece junto al precio en esta lista, en cotizaciones, recibos, órdenes e historial, sin reemplazar tu moneda principal.</p>' +
@@ -869,9 +870,31 @@
         renderMonedasCajaLista();
       });
     }
+    // Filas de la lista de precios en el orden en que se imprimen (ver
+    // pdf-lista-precios.js): por sección, y dentro de cada sección por
+    // nombre de examen — igual que como ya se ve la tabla en pantalla.
+    // convenioId vacío/null = lista PARTICULAR (precio regular); con un
+    // convenio puntual, cada examen sale ya con su precio EFECTIVO para
+    // ese convenio (precio especial > descuento general > precio regular,
+    // ver precioConConvenio más arriba).
+    function filasListaPrecios(convenioId) {
+      var pool = poolExamenes().slice().sort(function (a, b) {
+        var sa = resolverSeccionNombre(a.seccion), sb = resolverSeccionNombre(b.seccion);
+        return sa === sb ? a.nombre.localeCompare(b.nombre) : sa.localeCompare(sb);
+      });
+      return pool.map(function (e) {
+        return { seccion: resolverSeccionNombre(e.seccion), nombre: e.nombre, cups: e.cups, precio: precioConConvenio(e.id, convenioId) };
+      });
+    }
+
     function wirePrecios() {
       renderPreciosTabla();
       wireMonedasCaja();
+      var btnPreciosPdf = document.getElementById("btn-descargar-precios-pdf");
+      if (btnPreciosPdf) btnPreciosPdf.addEventListener("click", function () {
+        var bytes = BIO_PDF_LISTA_PRECIOS.buildListaPreciosPDF(filasListaPrecios(null), tenant, "LISTA DE PRECIOS" + (sedeListaPreciosId ? " — " + (C.sedeNombre(tenant, sedeListaPreciosId) || "") : ""), "Precios particulares, sin convenio — vigentes al " + new Date().toLocaleDateString("es-CO"));
+        U.downloadBytes(bytes, "Lista_Precios_" + tenant.nombre.replace(/\s+/g, "_") + ".pdf");
+      });
       document.getElementById("precio-search").addEventListener("input", function (e) { precioSearchTerm = e.target.value; renderPreciosTabla(); });
       document.getElementById("precio-seccion").addEventListener("change", function (e) { precioSeccionFiltro = e.target.value; renderPreciosTabla(); });
       var selSedePrecios = document.getElementById("sel-sede-precios");
@@ -1353,6 +1376,7 @@
         '<div class="flex gap-2 wrap">' +
         (preciosRestringidos ? "" : '<button type="button" class="btn btn-outline btn-sm" data-precios-especiales="' + c.id + '">💲 Precios Especiales</button>' +
         '<label class="btn btn-outline btn-sm" style="cursor:pointer">📥 Excel de Precios<input type="file" data-excel-convenio="' + c.id + '" accept=".xlsx,.xls,.csv" style="display:none"/></label>') +
+        '<button type="button" class="btn btn-outline btn-sm" data-pdf-precios-convenio="' + c.id + '">' + U.icon("file") + " Lista de Precios (PDF)</button>" +
         '<button type="button" class="btn btn-outline btn-sm" data-hoja-trabajo-convenio="' + c.id + '">📋 Hoja de Trabajo</button>' +
         '<button type="button" class="btn btn-outline btn-sm" data-crear-aliado="' + c.id + '">🔑 Acceso de Aliado</button>' +
         '<button type="button" class="btn btn-ghost btn-sm" data-editar-convenio="' + c.id + '">' + U.icon("edit") + " Editar</button>" +
@@ -1375,6 +1399,17 @@
           S.cotizador.eliminarConvenio(tenantId, c.id);
           U.toast("Convenio eliminado.", "success");
           cargar();
+        });
+      });
+      document.querySelectorAll("[data-pdf-precios-convenio]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var convenio = convenios.filter(function (c) { return c.id === b.dataset.pdfPreciosConvenio; })[0];
+          if (!convenio) return;
+          var esRecargo = convenio.tipoAjuste === "recargo";
+          var subtitulo = "Convenio: " + convenio.nombre + " — " + (esRecargo ? "Recargo" : "Descuento") + " general " + (convenio.descuentoGeneral || 0) + "%" +
+            " — vigente al " + new Date().toLocaleDateString("es-CO") + ". Los exámenes con tarifa exclusiva ya salen con ese valor puntual.";
+          var bytes = BIO_PDF_LISTA_PRECIOS.buildListaPreciosPDF(filasListaPrecios(convenio.id), tenant, "LISTA DE PRECIOS — " + convenio.nombre.toUpperCase(), subtitulo);
+          U.downloadBytes(bytes, "Lista_Precios_" + convenio.nombre.replace(/\s+/g, "_") + ".pdf");
         });
       });
       document.querySelectorAll("[data-excel-convenio]").forEach(function (inp) {

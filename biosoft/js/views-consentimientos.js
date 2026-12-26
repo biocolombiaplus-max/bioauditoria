@@ -72,7 +72,7 @@
         numeroOrden: order.numeroOrden,
         tenantNombre: tenant.nombre, tenantNit: tenant.nit, tenantPais: tenant.pais, tenantDireccion: tenant.direccion,
         tenantTelefonos: tenant.telefonos, tenantCodigoREPS: tenant.codigoREPS, tenantLogoDataUrl: tenant.logoDataUrl, tenantColorPrimario: tenant.colorPrimario,
-        pacienteNombre: pac ? U.nombreCompleto(pac) : "", pacienteDocumento: pac ? (pac.tipoDocumento + " " + pac.numeroDocumento) : ""
+        pacienteNombre: pac ? U.nombreCompleto(pac) : "", pacienteDocumento: pac ? C.documentoVisible(tenant, pac) : ""
       };
     }
 
@@ -127,7 +127,7 @@
         '<div class="form-grid">' +
         '<div class="field"><label>¿Quién firma?</label><select id="f_relacion">' + RELACION_OPCIONES.map(function (o) { return "<option value='" + o.v + "'>" + o.l + "</option>"; }).join("") + "</select></div>" +
         '<div class="field"><label>Nombre de quien firma</label><input id="f_nombreFirmante" value="' + (pac ? U.esc(U.nombreCompleto(pac)) : "") + '"/></div>' +
-        '<div class="field"><label>Documento de quien firma</label><input id="f_documentoFirmante" value="' + (pac ? U.esc(pac.tipoDocumento + " " + pac.numeroDocumento) : "") + '"/></div>' +
+        '<div class="field"><label>Documento de quien firma</label><input id="f_documentoFirmante" value="' + (pac ? U.esc(C.documentoVisible(tenant, pac)) : "") + '"/></div>' +
         "</div>" +
         '<p class="text-muted" style="font-size:12px;margin:4px 0">Entrega el dispositivo al paciente (o a su representante) para que firme con el dedo en el recuadro:</p>' +
         '<canvas id="firma-paciente" style="width:100%;height:130px;border:1.5px dashed var(--border);border-radius:8px;background:#fff;touch-action:none"></canvas>' +

@@ -1777,7 +1777,7 @@
         S.contabilidad.crearAsientoVentaYCobro(tenant, {
           fecha: pago.fecha, concepto: "Venta orden " + order.numeroOrden + (pac ? " (" + U.nombreCompleto(pac) + ")" : ""),
           referencia: order.numeroOrden, creadoPor: session.nombre, valorTotal: order.valorCobrar,
-          cuentaPorCobrar: order.cuentaPorCobrarContable,
+          cuentaPorCobrar: order.cuentaPorCobrarContable, sedeId: order.sedeId,
           lineasPago: (!esCargoConvenio || tieneCopago)
             ? ((pago.detalleMultiMoneda && pago.detalleMultiMoneda.length) ? pago.detalleMultiMoneda : [{ metodoPago: pago.metodoPago, montoBase: montoRecibido }])
             : []
@@ -1845,7 +1845,7 @@
       try {
         S.contabilidad.crearAsientoCobroCuentaPorCobrar(tenant, {
           fecha: fecha, concepto: "Abono orden " + order.numeroOrden + (pac ? " (" + U.nombreCompleto(pac) + ")" : ""),
-          referencia: order.numeroOrden, creadoPor: session.nombre, cuentaPorCobrar: order.cuentaPorCobrarContable || "1305",
+          referencia: order.numeroOrden, creadoPor: session.nombre, cuentaPorCobrar: order.cuentaPorCobrarContable || "1305", sedeId: order.sedeId,
           lineasPago: (resultado.detalle && resultado.detalle.length) ? resultado.detalle : [{ metodoPago: metodoPago, montoBase: monto }]
         }).catch(function (e) { console.warn("BIOsoft: no se pudo generar el asiento contable automático ->", e); });
       } catch (e) { console.warn("BIOsoft: no se pudo generar el asiento contable automático ->", e); }

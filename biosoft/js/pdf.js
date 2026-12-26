@@ -970,7 +970,7 @@
       y += 12;
       doc.setFont(fontFam, estiloDiscreto ? "normal" : "bold"); doc.setFontSize(10.5);
       if (estiloDiscreto) doc.setTextColor(0, 0, 0); else doc.setTextColor(50, 50, 50);
-      doc.text(patient.tipoDocumento + " " + patient.numeroDocumento, col1, y);
+      doc.text(C.documentoVisible(tenant, patient), col1, y);
       y += 11;
 
       doc.setFont(fontFam, "normal");
@@ -1188,7 +1188,12 @@
           // para el paciente) — la columna sigue existiendo para los demás
           // parámetros del informe.
           var ocultarInterpParametro = !!p.ocultarInterpretacionEnInforme;
-          var fila = [sanitizarTextoPDF(p.nombre) + (p.calculado ? " (calculado)" : ""), val + (p.unidad ? " " + p.unidad : "")];
+          // Ajuste puntual de BIOMOL (ver C.esTenantBiomol): no quiere el
+          // "(calculado)" junto al nombre del parámetro en el informe del
+          // paciente — para cualquier otro laboratorio se sigue viendo
+          // exactamente igual que siempre, ya que para otros sí sirve como
+          // aviso de que ese valor no se digitó directamente.
+          var fila = [sanitizarTextoPDF(p.nombre) + (p.calculado && !C.esTenantBiomol(tenant) ? " (calculado)" : ""), val + (p.unidad ? " " + p.unidad : "")];
           if (!ocultarValorReferencia) fila.push(refFormateado);
           if (!ocultarInterpretacion) fila.push(ocultarInterpParametro ? "" : (flag.texto || ""));
           filas.push({
@@ -1688,7 +1693,7 @@
       var qrTexto = "BIOsoft | Verificación de Documento\n" +
         "Laboratorio: " + tenant.nombre +
         "\nPaciente: " + U.nombreCompleto(patient) +
-        "\nDocumento: " + patient.tipoDocumento + " " + patient.numeroDocumento +
+        "\nDocumento: " + C.documentoVisible(tenant, patient) +
         "\nOrden: " + order.numeroOrden + " · " + U.fmtFecha(order.fechaOrden) +
         "\nValidado: " + new Date().toLocaleString("es-CO") +
         "\nVálido si coincide con el paciente y la fecha del informe.";
@@ -2035,7 +2040,7 @@
         doc.text(lineasNombre[0], mL, pitch * 2);
         if (dosLineas) doc.text(lineasNombre[1], mL, pitch * 3);
         doc.setFontSize(fsDoc);
-        doc.text(ajustarAncho("Doc: " + patient.tipoDocumento + " " + patient.numeroDocumento), mL, yDoc);
+        doc.text(ajustarAncho("Doc: " + C.documentoVisible(tenant, patient)), mL, yDoc);
         doc.setFont("helvetica", "bold"); doc.setFontSize(fsTubo);
         doc.text(ajustarAncho(tubo.nombre + (siglas ? " — " + siglas : "")), mL, yTubo);
         try {
@@ -2053,7 +2058,7 @@
         doc.setFontSize(11 * k); doc.text(order.numeroOrden, mL, 13 * k);
         doc.setFontSize(8.5 * k); doc.text(U.nombreCompleto(patient).substring(0, 36), mL, 19 * k);
         doc.setFont("helvetica", "normal"); doc.setFontSize(7 * k);
-        doc.text(patient.tipoDocumento + " " + patient.numeroDocumento + " · " + (U.edadTexto(patient) || ""), mL, 23.5 * k);
+        doc.text(C.documentoVisible(tenant, patient) + " · " + (U.edadTexto(patient) || ""), mL, 23.5 * k);
         doc.setFont("helvetica", "bold"); doc.setFontSize(7 * k);
         doc.text(tubo.nombre, mL, 28 * k);
         doc.setFont("helvetica", "normal"); doc.setFontSize(6.3 * k);

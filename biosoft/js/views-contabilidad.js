@@ -57,13 +57,43 @@
 
     function cargar() {
       cuentas = S.contabilidad.listCuentas(tenant.id);
-      asientos = S.contabilidad.listAsientos(tenant.id);
+      // Igual que Productividad Mensual y el resto de reportes (ver
+      // views-reports.js): solo se filtran los ASIENTOS por la sede en uso
+      // ahora mismo (ver BIO_AUTH.sedeEnUso/filtrarPorSedeActual) — el Plan
+      // de Cuentas sigue siendo uno solo para todo el laboratorio, nunca se
+      // duplica por sede. Un asiento sin sedeId (ej. un cobro de convenio
+      // que abarcó varias sedes a la vez) solo aparece viendo "Todas las
+      // sedes", nunca se cuela en una sede puntual.
+      asientos = BIO_AUTH.filtrarPorSedeActual(S.contabilidad.listAsientos(tenant.id));
     }
     function cuentasActivas() { return cuentas.filter(function (c) { return c.activa !== false; }); }
     function cuentaPorCodigo(codigo) { return cuentas.filter(function (c) { return c.codigo === codigo; })[0]; }
     function opcionesCuentas(filtroTipos) {
       return cuentasActivas().filter(function (c) { return !filtroTipos || filtroTipos.indexOf(c.tipo) !== -1; })
         .map(function (c) { return '<option value="' + c.codigo + '">' + c.codigo + " — " + U.esc(c.nombre) + "</option>"; }).join("");
+    }
+
+    // Mismo selector y mismas clases CSS que el del Panel Principal (ver
+    // selectorSedeHtml en views-dashboard-patients.js) — es la MISMA
+    // preferencia global (BIO_AUTH.setSedeVistaAdmin), así que cambiarla
+    // aquí también cambia lo que se ve en el resto de BIOsoft, y viceversa.
+    // Se repite el selector en esta pantalla para que el administrador/
+    // contador no tenga que ir hasta el Panel Principal solo para alternar
+    // entre sedes mientras revisa la contabilidad.
+    function selectorSedeContabilidadHtml() {
+      if (!(tenant.multisede && BIO_AUTH.puedeElegirVistaSede(session))) return "";
+      var sedes = C.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false; });
+      if (!sedes.length) return "";
+      var vistaSede = BIO_AUTH.sedeVistaAdmin();
+      var nombreVista = vistaSede ? (C.sedeNombre(tenant, vistaSede) || "Sede desconocida") : "Todas las sedes";
+      return '<div class="selector-sede-banner">' +
+        '<div class="selector-sede-info"><span class="selector-sede-icono">🏢</span>' +
+        '<div><div class="selector-sede-label">Viendo ahora</div>' +
+        '<div class="selector-sede-actual">' + U.esc(nombreVista) + "</div></div></div>" +
+        '<select id="selector-sede-contabilidad" class="selector-sede-select" title="Elegir qué sede ver en todo BIOsoft">' +
+        '<option value="">🔗 Todas las sedes (consolidado)</option>' +
+        sedes.map(function (s) { return '<option value="' + s.id + '" ' + (s.id === vistaSede ? "selected" : "") + ">" + U.esc(s.nombre) + "</option>"; }).join("") +
+        "</select></div>";
     }
 
     function tabsHtml() {
@@ -280,6 +310,30 @@
     // MODALES: Gasto Rápido, Asiento Manual, Editar/Agregar Cuenta, Ver
     // Asiento.
     // ==================================================================
+    // Campo "Sede" para un gasto/asiento manual — solo si el laboratorio
+    // tiene varias sedes (tenant.multisede); se preselecciona la sede en
+    // uso ahora mismo (ver selectorSedeContabilidadHtml) para no obligar a
+    // elegirla cada vez, pero se puede cambiar puntualmente (ej. el
+    // administrador, parado en "Todas las sedes", registrando un gasto que
+    // sí es propio de una sede en particular). Dejar "— Sin sede
+    // puntual —" solo tiene sentido para un gasto que de verdad es
+    // compartido por todo el laboratorio (ej. un software o una suscripción
+    // pagada una sola vez para todas las sedes).
+    function campoSedeHtml(idSelect) {
+      if (!tenant.multisede) return "";
+      var sedes = C.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false; });
+      if (!sedes.length) return "";
+      var sedeActual = BIO_AUTH.sedeEnUso();
+      return '<div class="field"><label>Sede</label><select id="' + idSelect + '">' +
+        '<option value="">— Sin sede puntual (todo el laboratorio) —</option>' +
+        sedes.map(function (s) { return '<option value="' + s.id + '" ' + (s.id === sedeActual ? "selected" : "") + ">" + U.esc(s.nombre) + "</option>"; }).join("") +
+        "</select></div>";
+    }
+    function leerSedeSeleccionada(wrap, idSelect) {
+      var sel = wrap.querySelector("#" + idSelect);
+      return sel ? sel.value : "";
+    }
+
     function abrirGastoRapido() {
       var cuentasGasto = cuentasActivas().filter(function (c) { return c.tipo === "gasto" || c.tipo === "costo"; });
       var cuentasPago = cuentasActivas().filter(function (c) { return c.tipo === "activo"; });
@@ -293,6 +347,7 @@
         '<div class="field"><label>Fecha</label><input type="date" id="gr-fecha" value="' + hoyISO() + '"/></div>' +
         "</div>" +
         '<div class="field"><label>Pagado con</label><select id="gr-cuenta-pago">' + cuentasPago.map(function (c) { return '<option value="' + c.codigo + '"' + (c.codigo === "1105" ? " selected" : "") + ">" + U.esc(c.nombre) + "</option>"; }).join("") + "</select></div>" +
+        campoSedeHtml("gr-sede") +
         '<div class="field"><label>Descripción (opcional)</label><input type="text" id="gr-desc" placeholder="Ej: Arriendo de diciembre"/></div>' +
         '<div class="flex gap-2 justify-between" style="margin-top:12px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="gr-guardar">' + U.icon("check") + " Registrar Gasto</button></div>"
       );
@@ -306,6 +361,7 @@
         var nombreCategoria = (cuentaPorCodigo(cuentaGasto) || {}).nombre || "Gasto";
         S.contabilidad.crearAsiento(tenant.id, {
           fecha: fecha, concepto: nombreCategoria + (desc ? " — " + desc : ""), origen: "manual", creadoPor: session.nombre,
+          sedeId: leerSedeSeleccionada(wrap, "gr-sede"),
           lineas: [{ cuentaCodigo: cuentaGasto, debito: monto, credito: 0 }, { cuentaCodigo: cuentaPago, debito: 0, credito: monto }]
         }).then(function () {
           U.closeModal(wrap);
@@ -325,6 +381,7 @@
         '<div class="field"><label>Fecha</label><input type="date" id="am-fecha" value="' + hoyISO() + '"/></div>' +
         '<div class="field" style="grid-column:span 2"><label>Concepto</label><input type="text" id="am-concepto" placeholder="Ej: Aporte de capital del propietario"/></div>' +
         "</div>" +
+        campoSedeHtml("am-sede") +
         '<div id="am-filas" style="margin:10px 0"></div>' +
         '<button type="button" class="btn btn-outline btn-sm" id="am-agregar-linea">' + U.icon("plus") + " Agregar línea</button>" +
         '<div id="am-resumen" class="text-muted" style="font-size:12.5px;margin:10px 0"></div>' +
@@ -368,7 +425,7 @@
         var concepto = wrap.querySelector("#am-concepto").value.trim();
         if (!concepto) { U.toast("Escribe el concepto del asiento.", "error"); return; }
         var fecha = wrap.querySelector("#am-fecha").value || hoyISO();
-        S.contabilidad.crearAsiento(tenant.id, { fecha: fecha, concepto: concepto, origen: "manual", creadoPor: session.nombre, lineas: leerLineas() })
+        S.contabilidad.crearAsiento(tenant.id, { fecha: fecha, concepto: concepto, origen: "manual", creadoPor: session.nombre, sedeId: leerSedeSeleccionada(wrap, "am-sede"), lineas: leerLineas() })
           .then(function () {
             U.closeModal(wrap);
             U.toast("Asiento guardado.", "success");
@@ -454,6 +511,13 @@
     }
 
     function wire() {
+      var selSede = root.querySelector("#selector-sede-contabilidad");
+      if (selSede) selSede.addEventListener("change", function () {
+        BIO_AUTH.setSedeVistaAdmin(selSede.value);
+        U.toast(selSede.value ? "Ahora viendo solo: " + (C.sedeNombre(tenant, selSede.value) || "esa sede") + "." : "Ahora viendo todas las sedes juntas.", "success");
+        if (window.BIO_ROUTER) window.BIO_ROUTER.renderShell();
+        build();
+      });
       root.querySelectorAll("[data-vista]").forEach(function (b) { b.addEventListener("click", function () { vista = b.dataset.vista; build(); }); });
       var btnGasto1 = root.querySelector("#btn-gasto-rapido"), btnGasto2 = root.querySelector("#btn-gasto-rapido-2");
       if (btnGasto1) btnGasto1.addEventListener("click", abrirGastoRapido);
@@ -496,7 +560,7 @@
 
     function build() {
       cargar();
-      var html = tabsHtml();
+      var html = selectorSedeContabilidadHtml() + tabsHtml();
       if (vista === "resumen") html += buildResumenHtml();
       else if (vista === "diario") html += buildDiarioHtml();
       else if (vista === "plan") html += buildPlanHtml();

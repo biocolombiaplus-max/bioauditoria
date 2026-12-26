@@ -239,8 +239,8 @@
       // a quién se le hizo la orden).
       var acudiente = (pac && C.esMenorDeEdad(pac) && pac.acudiente && pac.acudiente.nombre) ? pac.acudiente : null;
       host.innerHTML =
-        '<p><b>Paciente:</b> ' + (pac ? U.esc(U.nombreCompleto(pac)) + " — " + pac.tipoDocumento + " " + U.esc(pac.numeroDocumento) : "—") + "</p>" +
-        (acudiente ? '<p><b>Facturar a (acudiente — ' + U.esc(acudiente.parentesco || "Acudiente") + '):</b> ' + U.esc(acudiente.nombre) + " — " + U.esc(acudiente.tipoDocumento || "") + " " + U.esc(acudiente.numeroDocumento || "") + "</p>" : "") +
+        '<p><b>Paciente:</b> ' + (pac ? U.esc(U.nombreCompleto(pac)) + " — " + U.esc(C.documentoVisible(tenant, pac)) : "—") + "</p>" +
+        (acudiente ? '<p><b>Facturar a (acudiente — ' + U.esc(acudiente.parentesco || "Acudiente") + '):</b> ' + U.esc(acudiente.nombre) + " — " + U.esc(C.documentoVisible(tenant, acudiente)) + "</p>" : "") +
         '<div class="table-wrap"><table><thead><tr><th>Examen</th><th>CUPS</th><th>Valor</th></tr></thead><tbody>' +
         items.map(function (it) { return "<tr><td>" + U.esc(it.nombre) + "</td><td>" + U.esc(it.cups) + "</td><td>" + fmtMoneda(it.precio) + "</td></tr>"; }).join("") +
         "</tbody></table></div>" +
@@ -250,9 +250,9 @@
         var numero = S.facturacion.nextNumeroFactura(tenant.id);
         var registro = S.facturacion.guardarFacturaGenerada(tenant.id, {
           numero: numero, numeroOrden: ordenCargada.numeroOrden, patientId: ordenCargada.patientId,
-          pacienteNombre: pac ? U.nombreCompleto(pac) : "—", pacienteDocumento: pac ? (pac.tipoDocumento + " " + pac.numeroDocumento) : "",
+          pacienteNombre: pac ? U.nombreCompleto(pac) : "—", pacienteDocumento: pac ? C.documentoVisible(tenant, pac) : "",
           facturadoANombre: acudiente ? acudiente.nombre : (pac ? U.nombreCompleto(pac) : "—"),
-          facturadoADocumento: acudiente ? ((acudiente.tipoDocumento || "") + " " + (acudiente.numeroDocumento || "")) : (pac ? (pac.tipoDocumento + " " + pac.numeroDocumento) : ""),
+          facturadoADocumento: acudiente ? C.documentoVisible(tenant, acudiente) : (pac ? C.documentoVisible(tenant, pac) : ""),
           items: items, subtotal: subtotal, iva: 0, total: subtotal,
           estado: "Borrador (no emitida ante la DIAN)", generadoPor: session.username
         });

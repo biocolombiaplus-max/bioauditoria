@@ -3533,6 +3533,15 @@
     if (!turno || turno.estado !== "abierta") return null;
     var mov = {
       id: uid("mov"), tipo: datos.tipo, concepto: (datos.concepto || "").trim(), monto: datos.monto || 0,
+      // moneda/montoOriginal: en qué moneda de la Súper Caja se recibió o
+      // se pagó este movimiento de verdad (ej. "USD 20"), cuando no fue en
+      // la moneda base del laboratorio — "monto" sigue siendo SIEMPRE el
+      // equivalente ya convertido a la moneda base (lo que de verdad usa
+      // el arqueo para "esperado en efectivo"), esto es solo para que el
+      // cajero vea y audite en qué moneda entró/salió cada movimiento
+      // puntual (ver abrirModalMovimiento en views-caja.js). Queda vacío
+      // en un movimiento ya en la moneda base, exactamente como antes.
+      moneda: datos.moneda || "", montoOriginal: datos.montoOriginal || 0,
       usuario: datos.usuario || "", fecha: nowISO()
     };
     turno.movimientos = turno.movimientos || [];
@@ -3676,6 +3685,15 @@
     var asiento = {
       id: uid("asi"), tenantId: tenantId, numero: nextNumeroAsientoContable(tenantId),
       fecha: data.fecha || nowISO(), concepto: data.concepto || "", origen: data.origen || "manual",
+      // sedeId: a qué sede pertenece este asiento, para que un laboratorio
+      // con varias sedes pueda ver su contabilidad separada por sede (ver
+      // BIO_AUTH.filtrarPorSedeActual en views-contabilidad.js) — igual que
+      // ya funciona en Productividad Mensual y el resto de reportes. Queda
+      // vacío ("") cuando el asiento no corresponde a una sola sede (ej. un
+      // cobro de convenio que abarca órdenes de varias sedes a la vez): ese
+      // asiento aparece solo viendo "Todas las sedes", nunca mal atribuido
+      // a una sede puntual.
+      sedeId: data.sedeId || "",
       referencia: data.referencia || null, lineas: validacion.lineas, creadoPor: data.creadoPor || "", creadoEn: nowISO()
     };
     db.asientosContables.push(asiento);
@@ -3756,7 +3774,7 @@
     if (iva > 0.009) lineas.push({ cuentaCodigo: cfg.cuentaIva, debito: 0, credito: iva });
     return crearAsientoContable(tenant.id, {
       fecha: opts.fecha, concepto: opts.concepto, origen: "ingreso_automatico",
-      referencia: opts.referencia, lineas: lineas, creadoPor: opts.creadoPor || "sistema"
+      referencia: opts.referencia, lineas: lineas, creadoPor: opts.creadoPor || "sistema", sedeId: opts.sedeId || ""
     });
   }
   // El asiento automático de COBRAR algo que ya estaba a crédito (un abono
@@ -3781,7 +3799,7 @@
     lineas.push({ cuentaCodigo: opts.cuentaPorCobrar || "1305", debito: 0, credito: total });
     return crearAsientoContable(tenant.id, {
       fecha: opts.fecha, concepto: opts.concepto, origen: "ingreso_automatico",
-      referencia: opts.referencia, lineas: lineas, creadoPor: opts.creadoPor || "sistema"
+      referencia: opts.referencia, lineas: lineas, creadoPor: opts.creadoPor || "sistema", sedeId: opts.sedeId || ""
     });
   }
 

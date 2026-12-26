@@ -87,7 +87,7 @@
     var pac = remision.paciente;
     var left = [
       ["Paciente:", pac.nombre || "—"],
-      ["Documento:", (pac.tipoDocumento || "") + " " + (pac.numeroDocumento || "")],
+      ["Documento:", C.documentoVisible(tenant, pac)],
       ["Edad / Sexo:", (pac.edadTexto || "—") + " / " + (pac.sexo || "—")],
       ["Nacimiento:", pac.fechaNacimiento ? new Date(pac.fechaNacimiento + "T00:00:00").toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }) : "—"]
     ];
@@ -180,7 +180,7 @@
     try {
       var qrTexto = "BIOsoft | Hoja de Remisión\nLaboratorio remitente: " + tenant.nombre +
         "\nRemitido a: " + (lab.nombre || "—") + "\nRemisión N°: " + remision.numero +
-        "\nOrden: " + (remision.numeroOrden || "—") + "\nPaciente: " + (pac.tipoDocumento || "") + " " + (pac.numeroDocumento || "") +
+        "\nOrden: " + (remision.numeroOrden || "—") + "\nPaciente: " + C.documentoVisible(tenant, pac) +
         "\nGenerado: " + remision.fecha.toLocaleString("es-CO");
       var qrDataUrl = buildQrDataUrl(qrTexto, 220);
       if (qrDataUrl) {

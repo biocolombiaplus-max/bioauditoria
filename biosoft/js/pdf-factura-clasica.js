@@ -147,7 +147,7 @@
     // aparece en el formato clásico venezolano porque un cliente puede
     // identificarse con cualquiera de los dos.
     var right = [
-      ["Cédula/RIF:", acudiente ? (acudiente.tipoDocumento + " " + acudiente.numeroDocumento) : (pac ? (pac.tipoDocumento + " " + pac.numeroDocumento) : "—")],
+      ["Cédula/RIF:", acudiente ? C.documentoVisible(tenant, acudiente) : (pac ? C.documentoVisible(tenant, pac) : "—")],
       ["Fecha:", fmtFecha(factura.fecha)],
       ["N° de Orden:", String(order.numeroOrden)],
       ["Paciente:", nombrePaciente(pac) + (acudiente ? " (menor de edad — " + (acudiente.parentesco || "Acudiente") + ")" : "")]

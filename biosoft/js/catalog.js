@@ -74,6 +74,30 @@
     return soloDigitos ? "V-" + soloDigitos : v;
   }
 
+  // Ajuste puntual pedido por el laboratorio BIOMOL (identificado por
+  // nombre de tenant, no por id — ver tenant.nombre): en sus documentos,
+  // el tipo de documento del paciente se ve sin la "V" de nacionalidad
+  // venezolana delante de "CI" (ej. "CI 12345678" en vez de "VCI
+  // 12345678"). Es solo para BIOMOL — cualquier otro laboratorio sigue
+  // viendo "VCI" exactamente como siempre, ya que esa "V" sí les sirve
+  // para distinguir nacional ("VCI") de extranjero ("ECI").
+  function esTenantBiomol(tenant) {
+    return !!(tenant && tenant.nombre && /biomol/i.test(tenant.nombre));
+  }
+  // Texto de "tipo de documento + número" tal como debe IMPRIMIRSE en los
+  // documentos del paciente (informes, recibos, facturas, consentimientos,
+  // remisiones) — reemplaza el "persona.tipoDocumento + ' ' +
+  // persona.numeroDocumento" que se repetía suelto en cada archivo, para
+  // que este ajuste (y cualquier otro parecido a futuro) quede en un solo
+  // lugar. "persona" es cualquier objeto con esos 2 campos (un paciente o
+  // un acudiente) — nunca se guarda el valor ajustado, solo se calcula al
+  // mostrarlo, así que el dato real en la base de datos no cambia.
+  function documentoVisible(tenant, persona) {
+    var tipo = (persona && persona.tipoDocumento) || "";
+    if (esTenantBiomol(tenant) && tipo === "VCI") tipo = "CI";
+    return tipo + " " + ((persona && persona.numeroDocumento) || "");
+  }
+
   var SECCIONES = [
     { id: "hematologia", nombre: "Hematología", icono: "droplet", emoji: "🩸" },
     { id: "coagulacion", nombre: "Coagulación / Hemostasia", icono: "activity", emoji: "🧬" },
@@ -2975,6 +2999,7 @@
     tituloFirmaProfesional: tituloFirmaProfesional,
     documentoTributarioLabel: documentoTributarioLabel,
     normalizarDocumentoTributario: normalizarDocumentoTributario,
+    esTenantBiomol: esTenantBiomol, documentoVisible: documentoVisible,
     SECCIONES: SECCIONES,
     PERMISOS_EXTRA_DISPONIBLES: PERMISOS_EXTRA_DISPONIBLES,
     PERMISOS_BASE_RESTRINGIBLES: PERMISOS_BASE_RESTRINGIBLES,
