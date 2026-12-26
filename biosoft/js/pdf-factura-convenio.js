@@ -48,6 +48,7 @@
     var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
     var doc = new jsPDFCtor({ unit: "pt", format: "letter" });
     var pageW = doc.internal.pageSize.getWidth();
+    var pageH = doc.internal.pageSize.getHeight();
     var margin = 40;
     var rgb = hexToRgb(tenant.colorPrimario);
     var rgbNaranja = [217, 119, 6];
@@ -95,6 +96,12 @@
     } else {
       y = margin + (tenant.facturaMembreteEspacioSuperior != null ? tenant.facturaMembreteEspacioSuperior : 4.5) * 28.3465;
     }
+    // Igual que el espacio superior: sin membrete (papel pre-impreso), el
+    // laboratorio puede reservar también un espacio en blanco ABAJO para no
+    // pisar un pie de página ya impreso de fábrica (términos, firma, etc.)
+    // — el pie que genera BIOsoft ("Documento generado...") se recorre
+    // hacia arriba para no invadir esa franja reservada.
+    var yPiePaginaLimite = conMembrete ? 770 : Math.min(770, pageH - margin - (tenant.facturaMembreteEspacioInferior || 0) * 28.3465);
 
     // ---- Datos del CONVENIO (no de un paciente) + periodo facturado -------
     var col1 = margin, col2 = pageW / 2 + 10;
@@ -145,7 +152,7 @@
       return { codigo: f.codigo, descripcion: f.descripcion, precio: f.precio, cantidad: f.cantidad, importe: importe };
     });
     doc.autoTable({
-      startY: y, margin: { left: margin, right: margin },
+      startY: y, margin: { left: margin, right: margin, bottom: (!conMembrete && tenant.facturaMembreteEspacioInferior) ? (pageH - yPiePaginaLimite + 10) : 20 },
       head: [["N° Orden", "Descripción", "Precio", "Cant.", "Importe"]],
       body: filas.map(function (f) { return [f.codigo || "—", f.descripcion, fmtMoneda(f.precio), String(f.cantidad), fmtMoneda(f.importe)]; }),
       theme: "grid", styles: { font: "helvetica", fontSize: 8.5, cellPadding: 5 },
@@ -215,7 +222,7 @@
     }
 
     doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(140, 140, 140);
-    doc.text("Documento generado electrónicamente por BIOsoft — " + new Date().toLocaleString("es-CO") + ". Sin tachaduras ni enmiendas.", margin, 770, { maxWidth: pageW - margin * 2 });
+    doc.text("Documento generado electrónicamente por BIOsoft — " + new Date().toLocaleString("es-CO") + ". Sin tachaduras ni enmiendas.", margin, yPiePaginaLimite, { maxWidth: pageW - margin * 2 });
 
     return new Uint8Array(doc.output("arraybuffer"));
   }

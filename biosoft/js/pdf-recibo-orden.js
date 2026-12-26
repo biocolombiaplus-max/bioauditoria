@@ -79,10 +79,17 @@
     var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
     var doc = new jsPDFCtor({ unit: "pt", format: "letter" });
     var pageW = doc.internal.pageSize.getWidth();
+    var pageH = doc.internal.pageSize.getHeight();
     var margin = 48;
     var rgb = hexToRgb(tenant.colorPrimario);
 
     var conMembrete = tenant.facturaConMembrete !== false;
+    // Igual que el espacio superior: sin membrete (papel pre-impreso), el
+    // laboratorio puede reservar también un espacio en blanco ABAJO para no
+    // pisar un pie de página ya impreso de fábrica (términos, firma, etc.)
+    // — el pie que genera BIOsoft (nota legal + "Documento generado...")
+    // se recorre hacia arriba para no invadir esa franja reservada.
+    var yPiePaginaLimite = conMembrete ? 770 : Math.min(770, pageH - margin - (tenant.facturaMembreteEspacioInferior || 0) * 28.3465);
     var y;
     if (conMembrete) {
       // Mismo membrete (logo, nombre, datos de contacto) que el informe de
@@ -235,7 +242,7 @@
     }
     var tituloColExamen = tenant.facturaAgrupacion === "familia" ? "Sección / Exámenes Incluidos" : "Examen";
     doc.autoTable({
-      startY: y, margin: { left: margin, right: margin },
+      startY: y, margin: { left: margin, right: margin, bottom: (!conMembrete && tenant.facturaMembreteEspacioInferior) ? (pageH - yPiePaginaLimite + 10) : 20 },
       head: hayAlgunPrecio ? [[tituloColExamen, "Valor"]] : [[tituloColExamen]],
       body: filasExamenes,
       theme: "grid", styles: { fontSize: 9, cellPadding: 6, lineColor: [226, 228, 233], lineWidth: 0.6 },
@@ -395,7 +402,7 @@
       doc.text("Historial de Abonos", margin, y);
       y += 8;
       doc.autoTable({
-        startY: y, margin: { left: margin, right: margin },
+        startY: y, margin: { left: margin, right: margin, bottom: (!conMembrete && tenant.facturaMembreteEspacioInferior) ? (pageH - yPiePaginaLimite + 10) : 20 },
         head: [["Fecha", "Monto Abonado", "Método de Pago"]],
         body: abonos.map(function (a) { return [new Date(a.fecha).toLocaleDateString("es-CO"), fmtMoneda(a.monto), C.labelMetodoPago(tenant, a.metodoPago)]; }),
         theme: "grid", styles: { fontSize: 8.5, cellPadding: 5 },
@@ -490,7 +497,7 @@
       : "Este recibo certifica la recepción del pago correspondiente a los exámenes de esta orden. Conserva este documento para cualquier reclamación relacionada con tu compra.", margin, y, { maxWidth: pageW - margin * 2 });
 
     doc.setFontSize(7.5); doc.setTextColor(150, 150, 150);
-    doc.text("Documento generado electrónicamente por BIOsoft — " + new Date().toLocaleString("es-CO") + ".", margin, 770);
+    doc.text("Documento generado electrónicamente por BIOsoft — " + new Date().toLocaleString("es-CO") + ".", margin, yPiePaginaLimite);
 
     return new Uint8Array(doc.output("arraybuffer"));
   }
