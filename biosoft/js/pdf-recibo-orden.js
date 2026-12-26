@@ -136,7 +136,7 @@
     var right = [
       ["Fecha de Pago:", new Date(pago.fecha || order.fechaOrden).toLocaleDateString("es-CO")]
     ];
-    if (!esCredito || tieneCopago) right.push([tieneCopago ? "Método de Pago del Copago:" : "Método de Pago:", METODO_PAGO_LABEL[pago.metodoPago] || pago.metodoPago || "—"]);
+    if (!esCredito || tieneCopago) right.push([tieneCopago ? "Método de Pago del Copago:" : "Método de Pago:", C.labelMetodoPago(tenant, pago.metodoPago)]);
     // Solo aplica a laboratorios de Venezuela con la moneda de pago
     // habilitada por orden (ver "Moneda de Pago" en Nueva Orden) — deja
     // registrado en el recibo en qué moneda entregó el dinero el paciente
@@ -397,7 +397,7 @@
       doc.autoTable({
         startY: y, margin: { left: margin, right: margin },
         head: [["Fecha", "Monto Abonado", "Método de Pago"]],
-        body: abonos.map(function (a) { return [new Date(a.fecha).toLocaleDateString("es-CO"), fmtMoneda(a.monto), METODO_PAGO_LABEL[a.metodoPago] || a.metodoPago || "—"]; }),
+        body: abonos.map(function (a) { return [new Date(a.fecha).toLocaleDateString("es-CO"), fmtMoneda(a.monto), C.labelMetodoPago(tenant, a.metodoPago)]; }),
         theme: "grid", styles: { fontSize: 8.5, cellPadding: 5 },
         headStyles: { fillColor: [247, 248, 250], textColor: 40, fontStyle: "bold" },
         columnStyles: { 1: { halign: "right" } }

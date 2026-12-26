@@ -57,16 +57,13 @@
     if (!monedas.length) return "";
     return monedas.map(function (m) { return m + " " + porMoneda[m].toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }).join("  ·  ");
   }
-  // "Cashea" (financiera de compra-ahora-paga-después muy usada en
-  // Venezuela) solo se ofrece como opción de método de pago en
-  // laboratorios de Venezuela — para el resto de países no aparece en el
-  // selector, aunque su etiqueta sigue existiendo en METODO_PAGO_LABEL por
-  // si algún pago ya guardado la usa.
+  // Los de siempre (Efectivo, Transferencia, Tarjeta, Pago Móvil, Zelle,
+  // Cashea solo en Venezuela) MÁS los que el propio laboratorio haya
+  // agregado (ver "Métodos de Pago" en Configuración → Operación, y
+  // C.metodosPagoEfectivos en catalog.js) — un solo lugar para toda la
+  // lista, en vez de repetirla distinta en cada archivo.
   function metodosPagoDisponibles(tenant) {
-    // "mixto" nunca se ofrece para elegir a mano — es solo la etiqueta que
-    // toma un pago ya guardado cuando se recibió combinando varias
-    // monedas/métodos en la Súper Caja (ver BIO_UI.pagoMultiMoneda).
-    return Object.keys(BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL).filter(function (k) { return k !== "mixto" && (k !== "cashea" || (tenant && tenant.pais === "VE")); });
+    return C.metodosPagoEfectivos(tenant).map(function (m) { return m.codigo; });
   }
   // Recargo configurable por laboratorio (Configuración → Operación →
   // "Cashea") que se le suma al valor a pagar cuando el cliente elige
@@ -77,9 +74,9 @@
   }
   function opcionesMetodoPagoHtml(tenant) {
     var pct = pctRecargoCashea(tenant);
-    return metodosPagoDisponibles(tenant).map(function (k) {
-      var label = BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[k] + (k === "cashea" && pct > 0 ? " (+" + pct + "% de recargo)" : "");
-      return '<option value="' + k + '">' + label + "</option>";
+    return C.metodosPagoEfectivos(tenant).map(function (m) {
+      var label = m.nombre + (m.codigo === "cashea" && pct > 0 ? " (+" + pct + "% de recargo)" : "");
+      return '<option value="' + m.codigo + '">' + U.esc(label) + "</option>";
     }).join("");
   }
 
@@ -1929,7 +1926,7 @@
         '<h3 class="modal-title">Corregir Monto — Orden ' + order.numeroOrden + '</h3>' +
         (abonos.length > 1
           ? '<div class="field"><label>¿Cuál de los pagos registrados quieres corregir?</label><select id="cp-abono">' +
-            abonos.map(function (a, i) { return '<option value="' + i + '">' + U.fmtFecha(a.fecha) + " — " + fmtMoneda(a.monto) + " (" + (BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[a.metodoPago] || a.metodoPago || "—") + ")</option>"; }).join("") +
+            abonos.map(function (a, i) { return '<option value="' + i + '">' + U.fmtFecha(a.fecha) + " — " + fmtMoneda(a.monto) + " (" + C.labelMetodoPago(tenant, a.metodoPago) + ")</option>"; }).join("") +
             "</select></div>"
           : "") +
         '<div id="cp-actual-box"></div>' +
@@ -2055,7 +2052,7 @@
             (puedeReciboOrden(tenant) ? field("Estado de Pago", !order.pago ? "Pendiente de confirmar"
               : (order.pago.esCredito && !order.pago.tieneCopago) ? "🤝 A Crédito de Convenio — Pendiente de cobrar a " + (order.convenioNombre || "—")
               : saldoOrden > 0 ? "Parcial — Abonado " + fmtMoneda(C.totalAbonado(order)) + " de " + fmtMoneda(C.montoAdeudarPaciente(order)) + " — Saldo " + fmtMoneda(saldoOrden)
-              : "✓ Pagado (" + (BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[order.pago.metodoPago] || order.pago.metodoPago) + ") — " + U.fmtFecha(order.pago.fecha)) : "") +
+              : "✓ Pagado (" + C.labelMetodoPago(tenant, order.pago.metodoPago) + ") — " + U.fmtFecha(order.pago.fecha)) : "") +
             // Igual que en Caja: si el laboratorio maneja varias monedas,
             // aquí se ve de un vistazo cuánto falta por cobrar en cada una
             // (con la tasa del día) y cuánto se recibió ya, moneda por

@@ -2989,6 +2989,57 @@
     }).filter(function (l) { return l.montoBase > 0.009; });
   }
 
+  // -----------------------------------------------------------------------
+  // MÉTODOS DE PAGO: los de siempre (fijos, los usa cualquier laboratorio)
+  // más los que cada laboratorio quiera agregar (tenant.metodosPagoPersonalizados
+  // — ver "Métodos de Pago" en Configuración, views-admin.js). Antes la
+  // lista vivía repetida y ligeramente distinta en cada archivo (recibo de
+  // orden, recibo de cotización, cotizador, caja…) — ahora es un solo lugar,
+  // y cualquier laboratorio puede agregar el suyo propio (ej. "Zinli",
+  // "Binance", "Pago QR") sin que BIOsoft tenga que salir a programarlo.
+  // "cashea" sigue siendo exclusivo de Venezuela; "mixto" nunca se ofrece
+  // para elegir a mano, solo es la etiqueta de un pago ya combinado entre
+  // varias monedas/métodos en la Súper Caja.
+  var METODOS_PAGO_BASE = {
+    efectivo: "Efectivo", transferencia: "Transferencia", tarjeta: "Tarjeta Débito/Crédito",
+    zelle: "Zelle", pago_movil: "Pago Móvil", cashea: "Cashea", mixto: "Mixto (ver detalle)", otro: "Otro"
+  };
+  function metodosPagoPersonalizados(tenant) {
+    return (tenant && Array.isArray(tenant.metodosPagoPersonalizados)) ? tenant.metodosPagoPersonalizados : [];
+  }
+  // Todos los métodos que el laboratorio puede ofrecer para elegir, en
+  // orden: primero los de siempre, luego los suyos propios en el orden en
+  // que los agregó. [{codigo, nombre, personalizado}]
+  function metodosPagoEfectivos(tenant) {
+    var base = Object.keys(METODOS_PAGO_BASE)
+      .filter(function (k) { return k !== "mixto" && (k !== "cashea" || (tenant && tenant.pais === "VE")); })
+      .map(function (k) { return { codigo: k, nombre: METODOS_PAGO_BASE[k], personalizado: false }; });
+    return base.concat(metodosPagoPersonalizados(tenant).map(function (m) { return { codigo: m.codigo, nombre: m.nombre, personalizado: true }; }));
+  }
+  // El nombre a mostrar para un código de método ya guardado (en un pago,
+  // un movimiento de caja, un asiento, etc.) — revisa primero los de
+  // siempre, luego los personalizados de este laboratorio, y si ninguno
+  // coincide (ej. un laboratorio borró un método personalizado que sigue
+  // en pagos viejos) muestra el código tal cual, nunca un "—" que oculte
+  // el dato real.
+  function labelMetodoPago(tenant, codigo) {
+    if (!codigo) return "—";
+    if (METODOS_PAGO_BASE[codigo]) return METODOS_PAGO_BASE[codigo];
+    var propio = metodosPagoPersonalizados(tenant).filter(function (m) { return m.codigo === codigo; })[0];
+    return propio ? propio.nombre : codigo;
+  }
+  // Código interno (slug) a partir del nombre que escriba el laboratorio —
+  // sin tildes/espacios/mayúsculas, y sin chocar con uno de siempre ni con
+  // otro personalizado ya guardado (le agrega "_2", "_3"... si hace falta).
+  function slugMetodoPago(nombre, existentes) {
+    var base = String(nombre || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "metodo";
+    var ocupados = Object.keys(METODOS_PAGO_BASE).concat((existentes || []).map(function (m) { return m.codigo; }));
+    var candidato = base, i = 1;
+    while (ocupados.indexOf(candidato) !== -1) { i++; candidato = base + "_" + i; }
+    return candidato;
+  }
+
   global.BIO_CATALOG = {
     PAISES: PAISES,
     MONEDAS_PAGO: MONEDAS_PAGO, monedaPagoLabel: monedaPagoLabel,
@@ -3000,6 +3051,7 @@
     documentoTributarioLabel: documentoTributarioLabel,
     normalizarDocumentoTributario: normalizarDocumentoTributario,
     esTenantBiomol: esTenantBiomol, documentoVisible: documentoVisible,
+    metodosPagoEfectivos: metodosPagoEfectivos, labelMetodoPago: labelMetodoPago, slugMetodoPago: slugMetodoPago,
     SECCIONES: SECCIONES,
     PERMISOS_EXTRA_DISPONIBLES: PERMISOS_EXTRA_DISPONIBLES,
     PERMISOS_BASE_RESTRINGIBLES: PERMISOS_BASE_RESTRINGIBLES,

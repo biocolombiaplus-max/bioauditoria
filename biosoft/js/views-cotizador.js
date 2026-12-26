@@ -5,24 +5,18 @@
   window.BIO_VIEWS = window.BIO_VIEWS || {};
   var U = BIO_UI, S = BIO_STORE, C = BIO_CATALOG;
   var WA_NUMBER_GENERICO = "573505457420";
-  // "Cashea" (financiera de compra-ahora-paga-después muy usada en
-  // Venezuela) solo se ofrece como método de pago para laboratorios de
-  // Venezuela — misma regla que ya usa el pago de una Orden (ver
-  // metodosPagoDisponibles() en views-orders.js). Reutiliza el mismo
-  // recargo (%) configurado por el laboratorio en Configuración →
-  // Operación → "Cashea" (tenant.casheaRecargoPorcentaje): una sola
-  // fuente de verdad para todo BIOsoft, sin duplicar el campo.
-  var METODO_PAGO_LABEL = { efectivo: "Efectivo", transferencia: "Transferencia", tarjeta: "Tarjeta Débito/Crédito", cashea: "Cashea", otro: "Otro" };
+  // Los de siempre MÁS los que el laboratorio haya agregado (ver "Métodos
+  // de Pago" en Configuración → Operación, y C.metodosPagoEfectivos en
+  // catalog.js) — misma fuente de verdad que usa el pago de una Orden (ver
+  // metodosPagoDisponibles() en views-orders.js). El recargo (%) de Cashea
+  // reutiliza tenant.casheaRecargoPorcentaje, configurado una sola vez.
   function pctRecargoCasheaCot(tenant) {
     return (tenant && tenant.pais === "VE" && tenant.casheaRecargoPorcentaje > 0) ? tenant.casheaRecargoPorcentaje : 0;
   }
-  function metodosPagoDisponiblesCot(tenant) {
-    return Object.keys(METODO_PAGO_LABEL).filter(function (k) { return k !== "cashea" || (tenant && tenant.pais === "VE"); });
-  }
   function opcionesMetodoPagoCotHtml(tenant) {
     var pct = pctRecargoCasheaCot(tenant);
-    return metodosPagoDisponiblesCot(tenant).map(function (k) {
-      return '<option value="' + k + '">' + METODO_PAGO_LABEL[k] + (k === "cashea" && pct > 0 ? " (+" + pct + "% de recargo)" : "") + "</option>";
+    return C.metodosPagoEfectivos(tenant).map(function (m) {
+      return '<option value="' + m.codigo + '">' + U.esc(m.nombre + (m.codigo === "cashea" && pct > 0 ? " (+" + pct + "% de recargo)" : "")) + "</option>";
     }).join("");
   }
 
@@ -1580,7 +1574,7 @@
           '<p class="text-muted" style="margin:14px 0 6px;font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em">Historial de Pagos del Convenio</p>' +
           '<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Monto</th><th>Método</th><th>Referencia</th><th>Registrado por</th></tr></thead><tbody>' +
           pagos.map(function (p) {
-            return "<tr><td>" + fmtFechaCorta(p.fecha) + "</td><td>" + fmtMoneda(p.monto) + "</td><td>" + (BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[p.metodoPago] || p.metodoPago || "—") + "</td><td>" + U.esc(p.referencia || "—") + "</td><td>" + U.esc(p.confirmadoPor || "—") + "</td></tr>";
+            return "<tr><td>" + fmtFechaCorta(p.fecha) + "</td><td>" + fmtMoneda(p.monto) + "</td><td>" + C.labelMetodoPago(tenant, p.metodoPago) + "</td><td>" + U.esc(p.referencia || "—") + "</td><td>" + U.esc(p.confirmadoPor || "—") + "</td></tr>";
           }).join("") +
           "</tbody></table></div>"
           : "") +
@@ -1709,13 +1703,11 @@
     }
 
     // Métodos de pago disponibles para registrar el cobro a un convenio —
-    // misma fuente de verdad (BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL) que
-    // usa el pago de una orden individual en views-orders.js, con la misma
-    // regla de que "Cashea" solo aplica en Venezuela.
+    // misma fuente de verdad (C.metodosPagoEfectivos) que usa el pago de
+    // una orden individual en views-orders.js, con la misma regla de que
+    // "Cashea" solo aplica en Venezuela.
     function opcionesMetodoPagoConvenioHtml() {
-      return Object.keys(BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL)
-        .filter(function (k) { return k !== "mixto" && (k !== "cashea" || tenant.pais === "VE"); })
-        .map(function (k) { return '<option value="' + k + '">' + BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[k] + "</option>"; }).join("");
+      return C.metodosPagoEfectivos(tenant).map(function (m) { return '<option value="' + m.codigo + '">' + U.esc(m.nombre) + "</option>"; }).join("");
     }
 
     // Registra un pago (normalmente un solo monto grande que cubre varias

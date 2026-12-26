@@ -17,8 +17,6 @@
     var dec = Math.round(n) === n ? 0 : 2;
     return "$" + n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
   }
-  var METODO_PAGO_LABEL = { efectivo: "Efectivo", transferencia: "Transferencia", tarjeta: "Tarjeta Débito/Crédito", mixto: "Mixto (ver detalle)", otro: "Otro" };
-
   function numeroRecibo(cotizacion) {
     var fecha = new Date((cotizacion.pago && cotizacion.pago.fecha) || cotizacion.creadoEn);
     return "REC-" + fecha.getFullYear() + "-" + String(cotizacion.id).slice(-6).toUpperCase();
@@ -55,7 +53,7 @@
     if (cotizacion.convenio) left.push(["Convenio:", cotizacion.convenio.nombre + " (" + cotizacion.convenio.tipo + ")"]);
     var right = [
       ["Fecha de Pago:", fechaPago.toLocaleDateString("es-CO")],
-      ["Método de Pago:", METODO_PAGO_LABEL[pago.metodoPago] || "—"],
+      ["Método de Pago:", C.labelMetodoPago(tenant, pago.metodoPago)],
       ["Atendido por:", pago.vendedorNombre || "—"]
     ];
     left.forEach(function (row, i) {

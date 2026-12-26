@@ -2288,6 +2288,23 @@
     tenant.descuentosPreestablecidos = (tenant.descuentosPreestablecidos || []).filter(function (d) { return d.id !== descuentoId; });
   }
 
+  /* Métodos de pago propios del laboratorio (ver "Métodos de Pago" en
+     Configuración → Operación, y C.metodosPagoEfectivos/labelMetodoPago en
+     catalog.js) — además de los de siempre (Efectivo, Transferencia,
+     Tarjeta, Pago Móvil, Zelle, Cashea en Venezuela), cualquier laboratorio
+     puede agregar el suyo propio (ej. "Zinli", "Binance", "Pago QR") sin
+     que BIOsoft tenga que salir a programarlo. */
+  function agregarMetodoPagoPersonalizado(tenant, nombre) {
+    tenant.metodosPagoPersonalizados = tenant.metodosPagoPersonalizados || [];
+    var codigo = BIO_CATALOG.slugMetodoPago(nombre, tenant.metodosPagoPersonalizados);
+    var nuevo = { codigo: codigo, nombre: (nombre || "").trim() };
+    tenant.metodosPagoPersonalizados.push(nuevo);
+    return nuevo;
+  }
+  function eliminarMetodoPagoPersonalizado(tenant, codigo) {
+    tenant.metodosPagoPersonalizados = (tenant.metodosPagoPersonalizados || []).filter(function (m) { return m.codigo !== codigo; });
+  }
+
   function createTenant(data) {
     var db = loadDB();
     var id = uid("lab");
@@ -3877,6 +3894,8 @@
     eliminarPerfilEtiqueta: eliminarPerfilEtiqueta,
     agregarDescuentoPreestablecido: agregarDescuentoPreestablecido,
     eliminarDescuentoPreestablecido: eliminarDescuentoPreestablecido,
+    agregarMetodoPagoPersonalizado: agregarMetodoPagoPersonalizado,
+    eliminarMetodoPagoPersonalizado: eliminarMetodoPagoPersonalizado,
     getOrderByNumero: getOrderByNumero,
     recibirResultadoEquipo: recibirResultadoEquipo,
     listUsers: listUsers,

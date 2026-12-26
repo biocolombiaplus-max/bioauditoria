@@ -2617,6 +2617,49 @@
     render();
   }
 
+  // Métodos de pago propios del laboratorio, además de los de siempre (ver
+  // C.metodosPagoEfectivos/labelMetodoPago en catalog.js) — mismo patrón
+  // que wireDescuentosPresetCard justo arriba.
+  function wireMetodosPagoPersonalizadosCard(tenant) {
+    var box = document.getElementById("metodos-pago-personalizados-box");
+    var btnAgregar = document.getElementById("btn-agregar-metodo-pago");
+    if (!box || !btnAgregar) return;
+    function render() {
+      var propios = tenant.metodosPagoPersonalizados || [];
+      box.innerHTML = propios.length ? propios.map(function (m) {
+        return '<div class="flex gap-2 items-center justify-between" style="padding:6px 0;border-bottom:1px solid var(--border)">' +
+          "<span><b>" + U.esc(m.nombre) + '</b> <span class="text-muted" style="font-size:11.5px">(' + U.esc(m.codigo) + ")</span></span>" +
+          '<button type="button" class="btn btn-ghost btn-sm" data-quitar-metodo-pago="' + U.esc(m.codigo) + '">' + U.icon("trash") + "</button>" +
+          "</div>";
+      }).join("") : '<p class="text-muted" style="margin:0">Aún no has agregado ningún método de pago propio.</p>';
+      box.querySelectorAll("[data-quitar-metodo-pago]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          if (!confirm('¿Quitar el método de pago "' + b.dataset.quitarMetodoPago + '"? Un pago que ya se registró con él sigue mostrándolo tal cual, solo deja de ofrecerse para pagos nuevos.')) return;
+          S.eliminarMetodoPagoPersonalizado(tenant, b.dataset.quitarMetodoPago);
+          S.updateTenant(tenant.id, { metodosPagoPersonalizados: tenant.metodosPagoPersonalizados });
+          render();
+        });
+      });
+    }
+    btnAgregar.addEventListener("click", function () {
+      var wrap = U.openModal(
+        '<h3 class="modal-title">Agregar Método de Pago</h3>' +
+        '<div class="field"><label>Nombre (lo que verá quien registre el pago)</label><input id="mp-nombre" placeholder="Ej. Zinli, Binance, Pago QR, Banco XYZ"/></div>' +
+        '<div class="flex gap-2 justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button type="button" class="btn btn-primary" id="mp-guardar">' + U.icon("check") + " Agregar</button></div>"
+      );
+      wrap.querySelector("#mp-guardar").addEventListener("click", function () {
+        var nombre = wrap.querySelector("#mp-nombre").value.trim();
+        if (!nombre) { U.toast("Ponle un nombre al método de pago.", "error"); return; }
+        S.agregarMetodoPagoPersonalizado(tenant, nombre);
+        S.updateTenant(tenant.id, { metodosPagoPersonalizados: tenant.metodosPagoPersonalizados });
+        U.toast("Método de pago agregado.", "success");
+        U.closeModal(wrap);
+        render();
+      });
+    });
+    render();
+  }
+
   function abrirAgregarPerfilEtiqueta(tenant, onSaved) {
     var sugeridos = C.TAMANOS_ETIQUETA_SUGERIDOS;
     var wrap = U.openModal(
@@ -2879,6 +2922,10 @@
         '<p class="text-muted" style="margin-top:0;font-size:12.5px">Solo el Administrador puede aplicar un descuento libre al crear una orden — cualquier otro usuario (Bacteriólogo(a), Recepción/Auxiliar, Cajero(a)) solo puede elegir entre los descuentos que crees aquí. Si no creas ninguno, esos usuarios no van a poder aplicar ningún descuento.</p>' +
         '<div id="descuentos-preset-box" style="margin-bottom:10px"></div>' +
         '<button type="button" class="btn btn-outline btn-sm" id="btn-agregar-descuento-preset">' + U.icon("plus") + " Agregar Descuento</button>" +
+        '<div class="action-menu-group-title">Métodos de Pago</div>' +
+        '<p class="text-muted" style="margin-top:0;font-size:12.5px">Efectivo, Transferencia, Tarjeta Débito/Crédito' + (tenant.pais === "VE" ? ", Pago Móvil, Zelle y Cashea" : " y Zelle") + ' ya están disponibles siempre, en toda orden y cotización. Si tu laboratorio recibe pagos por otro medio (ej. Zinli, Binance, Pago QR, un banco en particular), agrégalo aquí y va a aparecer junto a los de siempre al registrar un pago — y en el desglose del Cierre de Caja.</p>' +
+        '<div id="metodos-pago-personalizados-box" style="margin-bottom:10px"></div>' +
+        '<button type="button" class="btn btn-outline btn-sm" id="btn-agregar-metodo-pago">' + U.icon("plus") + " Agregar Método de Pago</button>" +
         // "Cashea" (financiera de compra-ahora-paga-después muy usada en
         // Venezuela) ya aparece como método de pago disponible para
         // cualquier laboratorio de Venezuela (ver metodosPagoDisponibles()
@@ -3023,6 +3070,7 @@
     wirePerfilesEtiquetaCard(tenant, function () { window.BIO_VIEWS.config(root); });
     wireOrdenSeccionesCard(tenant);
     wireDescuentosPresetCard(tenant);
+    wireMetodosPagoPersonalizadosCard(tenant);
 
     actualizarLabelDocumento(document, "pais", "nit");
     document.getElementById("f_pais").addEventListener("change", function () { actualizarLabelDocumento(document, "pais", "nit"); });

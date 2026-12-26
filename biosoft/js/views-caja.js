@@ -82,7 +82,7 @@
           lineasAbono(abono).forEach(function (linea) {
             filas.push({
               numeroOrden: o.numeroOrden, fecha: abono.fecha, paciente: pac ? U.nombreCompleto(pac) : "—",
-              metodoPago: METODO_PAGO_LABEL[linea.metodoPago] || linea.metodoPago || "—",
+              metodoPago: C.labelMetodoPago(tenant, linea.metodoPago),
               moneda: linea.moneda,
               monto: linea.monto,
               montoBase: linea.montoBase
@@ -207,8 +207,7 @@
         kpi(fmtMoneda(r.esperado), "Esperado en Caja Ahora", equivTexto(r.esperado)) +
         "</div>" +
         htmlChipsMoneda(r) +
-        (Object.keys(r.porMetodo).length ? '<p class="text-muted" style="margin:0 0 14px;font-size:12.5px">Recibido en el turno por método: ' +
-          Object.keys(r.porMetodo).map(function (m) { return "<b>" + U.esc(m) + "</b> " + fmtMoneda(r.porMetodo[m]); }).join("   ·   ") + "</p>" : "") +
+        htmlChipsMetodo(r.porMetodo, { titulo: "Recibido en el turno por método de pago" }) +
         '<div class="flex gap-2 wrap" style="margin-bottom:18px">' +
         '<button class="btn btn-outline btn-sm" id="btn-mov-ingreso">' + U.icon("plus") + " Ingreso Manual</button>" +
         '<button class="btn btn-outline btn-sm" id="btn-mov-egreso">' + U.icon("plus") + " Egreso Manual</button>" +
@@ -268,6 +267,27 @@
         "</div>";
     }
 
+    // Tarjetas "muy pro" con lo recibido por CADA método de pago (mismo
+    // estilo visual que htmlChipsMoneda) — reemplaza la antigua línea de
+    // texto plano "Recibido en el turno por método: Efectivo $X · ...".
+    function htmlChipsMetodo(porMetodo, opts) {
+      opts = opts || {};
+      var metodos = Object.keys(porMetodo);
+      if (opts.excluir) metodos = metodos.filter(function (m) { return m !== opts.excluir; });
+      if (!metodos.length) return "";
+      metodos.sort();
+      return '<div style="margin:0 0 14px">' +
+        (opts.titulo ? '<div class="text-muted" style="font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px">' + U.esc(opts.titulo) + "</div>" : "") +
+        '<div class="flex gap-2 wrap">' +
+        metodos.map(function (m) {
+          return '<div style="background:linear-gradient(135deg,var(--surface-2),var(--surface));border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:10px 16px;min-width:130px">' +
+            '<div class="text-muted" style="font-size:10.5px;letter-spacing:.04em;text-transform:uppercase">' + U.esc(m) + "</div>" +
+            '<div style="font-weight:800;font-size:16px;margin-top:2px">' + fmtMoneda(porMetodo[m]) + "</div>" +
+            "</div>";
+        }).join("") +
+        "</div></div>";
+    }
+
     function htmlCobrosPendientes() {
       var ordenes = ordenesConCobroPendiente();
       return '<div class="card"><div class="card-header"><h3 class="card-title">Cobros Pendientes (' + ordenes.length + ")</h3></div>" +
@@ -289,8 +309,8 @@
     function htmlHistorial() {
       var turnos = S.caja.listTurnos(tenant.id, sedeId).filter(function (t) { return t.estado === "cerrada"; }).slice(0, 20);
       return '<div class="card"><div class="card-header"><h3 class="card-title">Historial de Cierres</h3></div>' +
-        '<div class="table-wrap"><table><thead><tr><th>Apertura</th><th>Cierre</th><th>Abierta/Cerrada por</th><th>Esperado</th><th>Contado</th><th>Diferencia</th><th>Por Moneda</th></tr></thead><tbody>' +
-        (turnos.length ? turnos.map(rowHistorial).join("") : '<tr><td colspan="7" class="text-muted">Todavía no hay ningún cierre de caja registrado.</td></tr>') +
+        '<div class="table-wrap"><table><thead><tr><th>Apertura</th><th>Cierre</th><th>Abierta/Cerrada por</th><th>Esperado</th><th>Contado</th><th>Diferencia</th><th>Por Moneda</th><th></th></tr></thead><tbody>' +
+        (turnos.length ? turnos.map(rowHistorial).join("") : '<tr><td colspan="8" class="text-muted">Todavía no hay ningún cierre de caja registrado.</td></tr>') +
         "</tbody></table></div></div>";
     }
 
@@ -310,7 +330,24 @@
         : '<span class="text-muted" style="font-size:12px">—</span>';
       return "<tr><td>" + new Date(t.fechaApertura).toLocaleString("es-CO") + "</td><td>" + new Date(t.fechaCierre).toLocaleString("es-CO") + "</td>" +
         "<td>" + U.esc(t.abiertoPor) + " / " + U.esc(t.cerradoPor) + "</td>" +
-        "<td>" + fmtMoneda(t.montoEsperadoEfectivo) + "</td><td>" + fmtMoneda(t.montoContado) + "</td><td>" + badge + "</td><td>" + porMoneda + "</td></tr>";
+        "<td>" + fmtMoneda(t.montoEsperadoEfectivo) + "</td><td>" + fmtMoneda(t.montoContado) + "</td><td>" + badge + "</td><td>" + porMoneda + "</td>" +
+        '<td><button type="button" class="btn btn-ghost btn-sm" data-reimprimir-cierre="' + t.id + '" title="Volver a descargar el PDF de este cierre">' + U.icon("download") + "</button></td></tr>";
+    }
+
+    // Reimprime el PDF "muy pro" de un cierre YA cerrado, sin depender de
+    // ningún dato guardado aparte del turno mismo: pagosOrdenesEnVentana()
+    // es una función pura de las órdenes reales (nunca cambia aunque pasen
+    // meses), así que el PDF sale idéntico al que se descargó al momento
+    // del cierre — útil cuando el laboratorio perdió ese PDF y lo necesita
+    // de nuevo como soporte.
+    function reimprimirCierre(turnoId) {
+      var t = S.caja.getTurno(turnoId);
+      if (!t) { U.toast("No se encontró ese cierre.", "error"); return; }
+      var filas = pagosOrdenesEnVentana(t.fechaApertura, t.fechaCierre);
+      var bytes = window.BIO_PDF_CIERRE_CAJA.buildCierreCajaPDF(filas, tenant, t.fechaApertura, t.fechaCierre, null,
+        { baseInicial: t.baseInicial, porMoneda: t.desglosePorMoneda || {}, observaciones: t.observacionesCierre || "" });
+      U.downloadBytes(bytes, "Cierre_Caja_" + new Date(t.fechaCierre).toISOString().slice(0, 10) + ".pdf");
+      U.toast("PDF del cierre descargado.", "success");
     }
 
     function wireEvents(turno) {
@@ -335,6 +372,10 @@
           if (!o.pago) window.BIO_ORDER_PAGOS.abrirReciboOrden(o, tenant, build);
           else window.BIO_ORDER_PAGOS.abrirAgregarAbono(o, tenant, build);
         });
+      });
+
+      root.querySelectorAll("[data-reimprimir-cierre]").forEach(function (b) {
+        b.addEventListener("click", function () { reimprimirCierre(b.dataset.reimprimirCierre); });
       });
 
       var btnCalculadora = document.getElementById("btn-calculadora-cambio");
@@ -526,8 +567,7 @@
         "<tr><td>− Egresos manuales</td><td style='text-align:right'>" + fmtMoneda(r.egresosManual) + "</td></tr>" +
         "<tr style='font-weight:700'><td>= Esperado en Efectivo" + (multiMoneda ? " (equivalente en " + U.esc(monedaBase) + ")" : "") + "</td><td style='text-align:right'>" + fmtMoneda(r.esperado) + "</td></tr>" +
         "</tbody></table></div>" +
-        (Object.keys(r.porMetodo).length ? '<p class="text-muted" style="margin:0 0 12px;font-size:12.5px">Recibido por otros métodos (no afecta el efectivo): ' +
-          Object.keys(r.porMetodo).filter(function (m) { return m !== (METODO_PAGO_LABEL.efectivo || "Efectivo"); }).map(function (m) { return "<b>" + U.esc(m) + "</b> " + fmtMoneda(r.porMetodo[m]); }).join("   ·   ") + "</p>" : "") +
+        htmlChipsMetodo(r.porMetodo, { titulo: "Recibido por otros métodos (no afecta el efectivo)", excluir: METODO_PAGO_LABEL.efectivo || "Efectivo" }) +
         filasContadoHtml +
         '<p id="ci-diferencia" class="text-muted" style="margin:8px 0 10px;font-weight:700"></p>' +
         '<div class="field"><label>Observaciones (opcional)</label><textarea id="ci-observaciones" rows="2" placeholder="Ej. Faltante por vuelto mal dado en la mañana"></textarea></div>' +

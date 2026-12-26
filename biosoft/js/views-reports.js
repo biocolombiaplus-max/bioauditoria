@@ -1060,7 +1060,7 @@
           var valorTotal = o.valorCobrar || 0;
           var valorAbonado = !o.pago ? 0 : BIO_CATALOG.totalAbonado(o);
           var metodosUsados = {};
-          (o.abonos || []).forEach(function (a) { metodosUsados[BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[a.metodoPago] || a.metodoPago || "—"] = true; });
+          (o.abonos || []).forEach(function (a) { metodosUsados[BIO_CATALOG.labelMetodoPago(tenant, a.metodoPago)] = true; });
           return {
             numeroOrden: o.numeroOrden,
             fecha: o.fechaOrden,
@@ -1144,8 +1144,8 @@
           var valorTotal = o.pago.monto != null ? o.pago.monto : (o.valorCobrar || 0);
           var valorAbonado = BIO_CATALOG.totalAbonado(o);
           var metodosUsados = {};
-          (o.abonos || []).forEach(function (a) { metodosUsados[BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[a.metodoPago] || a.metodoPago || "—"] = true; });
-          var metodoPago = (o.pago.esCredito && !o.pago.tieneCopago) ? "Crédito de Convenio" : (Object.keys(metodosUsados).join(", ") || (BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[o.pago.metodoPago] || o.pago.metodoPago || "—"));
+          (o.abonos || []).forEach(function (a) { metodosUsados[BIO_CATALOG.labelMetodoPago(tenant, a.metodoPago)] = true; });
+          var metodoPago = (o.pago.esCredito && !o.pago.tieneCopago) ? "Crédito de Convenio" : (Object.keys(metodosUsados).join(", ") || BIO_CATALOG.labelMetodoPago(tenant, o.pago.metodoPago));
           return {
             numeroOrden: o.numeroOrden,
             numeroRecibo: BIO_PDF_RECIBO_ORDEN.numeroRecibo(o),
@@ -1233,7 +1233,7 @@
             if (fechaAbono < desde || fechaAbono > hasta) return;
             BIO_CATALOG.lineasAbono(tenant, abono).forEach(function (linea) {
               if (monedaFiltroId && linea.moneda !== monedaFiltroId) return;
-              var etiquetaMetodo = BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL[linea.metodoPago] || linea.metodoPago || "—";
+              var etiquetaMetodo = BIO_CATALOG.labelMetodoPago(tenant, linea.metodoPago);
               filas.push({
                 numeroOrden: o.numeroOrden,
                 fecha: abono.fecha,
