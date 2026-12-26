@@ -2914,13 +2914,13 @@
         "</select></div>" +
         "</div>" +
         '<div class="form-grid' + (tenant.facturaPapelTamano === "personalizado" ? "" : " hidden") + '" id="factura-papel-custom-box">' +
-        '<div class="field"><label>Ancho (cm)</label><input type="number" id="f_facturaPapelAnchoCm" min="5" step="0.1" value="' + (tenant.facturaPapelAnchoCm || "") + '"/></div>' +
-        '<div class="field"><label>Alto (cm)</label><input type="number" id="f_facturaPapelAltoCm" min="5" step="0.1" value="' + (tenant.facturaPapelAltoCm || "") + '"/></div>' +
+        '<div class="field"><label>Ancho (cm)</label><input type="text" inputmode="decimal" id="f_facturaPapelAnchoCm" value="' + (tenant.facturaPapelAnchoCm || "") + '"/></div>' +
+        '<div class="field"><label>Alto (cm)</label><input type="text" inputmode="decimal" id="f_facturaPapelAltoCm" value="' + (tenant.facturaPapelAltoCm || "") + '"/></div>' +
         "</div>" +
         '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Elige el tamaño y la orientación EXACTOS de tu hoja pre-impresa — ej. un laboratorio que factura en media carta, alimentada vertical. Si tu papel no coincide con ninguna de las medidas de la lista, elige "Personalizado" y mide tú mismo el ancho y el alto de tu hoja (siempre en vertical, sin importar la orientación que vayas a usar — para eso está el campo de Orientación). BIOsoft genera el documento ya ajustado a esa medida, para que coincida con tu papel. No afecta al Informe de Resultados ni a la Cotización, que siempre salen en tamaño carta.</p>' +
-        '<div class="field" style="max-width:320px"><label>Espacio en blanco arriba de la hoja (cm)</label><input type="number" id="f_facturaEspacioSuperior" min="0" max="15" step="0.5" value="' + (tenant.facturaMembreteEspacioSuperior != null ? tenant.facturaMembreteEspacioSuperior : 4.5) + '"/></div>' +
+        '<div class="field" style="max-width:320px"><label>Espacio en blanco arriba de la hoja (cm)</label><input type="text" inputmode="decimal" id="f_facturaEspacioSuperior" value="' + (tenant.facturaMembreteEspacioSuperior != null ? tenant.facturaMembreteEspacioSuperior : 4.5) + '"/></div>' +
         '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Mide desde el borde superior de tu hoja pre-impresa hasta donde termina el encabezado (logo, RIF, N° de Factura…) y pon esa medida aquí — el contenido que genera BIOsoft (datos del cliente, exámenes, totales) empezará justo ahí debajo, para no pisar lo que ya está impreso. Imprime una hoja de prueba y ajusta el número si no queda exacto.</p>' +
-        '<div class="field" style="max-width:320px"><label>Espacio en blanco abajo de la hoja (cm)</label><input type="number" id="f_facturaEspacioInferior" min="0" max="15" step="0.5" value="' + (tenant.facturaMembreteEspacioInferior != null ? tenant.facturaMembreteEspacioInferior : 0) + '"/></div>' +
+        '<div class="field" style="max-width:320px"><label>Espacio en blanco abajo de la hoja (cm)</label><input type="text" inputmode="decimal" id="f_facturaEspacioInferior" value="' + (tenant.facturaMembreteEspacioInferior != null ? tenant.facturaMembreteEspacioInferior : 0) + '"/></div>' +
         '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Mide desde el borde inferior de tu hoja pre-impresa hasta donde empieza el pie de página ya impreso (términos, totales, firma, etc.) y pon esa medida aquí — BIOsoft no imprimirá nada de ahí para abajo, para no pisarlo. Déjalo en 0 si tu hoja no tiene nada impreso al pie.</p>' +
         "</div>" +
         '<div class="field" style="max-width:420px"><label>Formato del N° de Orden</label><select id="f_formatoNumeroOrden">' +
@@ -3327,14 +3327,28 @@
       tenant.formatoFactura = document.getElementById("f_formatoFactura").value;
       tenant.facturaAgrupacion = document.getElementById("f_facturaAgrupacion").value;
       tenant.facturaConMembrete = document.getElementById("f_facturaConMembrete").checked;
-      tenant.facturaMembreteEspacioSuperior = parseFloat(document.getElementById("f_facturaEspacioSuperior").value) || 4.5;
-      var valEspacioInferior = parseFloat(document.getElementById("f_facturaEspacioInferior").value);
-      tenant.facturaMembreteEspacioInferior = isNaN(valEspacioInferior) ? 0 : valEspacioInferior;
+      // Texto + inputmode="decimal" (no type="number"): un campo numérico
+      // nativo exige el punto como separador decimal aunque el teclado en
+      // español muestre coma, y si el laboratorio escribe "21,6" el campo
+      // simplemente no deja guardar el formulario, sin ningún aviso (bug
+      // real reportado — "no me sale el tamaño personalizado"). U.parseMonto
+      // acepta coma o punto, igual que los montos en bolívares/pesos.
+      tenant.facturaMembreteEspacioSuperior = U.parseMonto(document.getElementById("f_facturaEspacioSuperior").value) || 4.5;
+      tenant.facturaMembreteEspacioInferior = U.parseMonto(document.getElementById("f_facturaEspacioInferior").value);
       tenant.facturaPapelTamano = document.getElementById("f_facturaPapelTamano").value;
       tenant.facturaPapelOrientacion = document.getElementById("f_facturaPapelOrientacion").value;
       if (tenant.facturaPapelTamano === "personalizado") {
-        tenant.facturaPapelAnchoCm = parseFloat(document.getElementById("f_facturaPapelAnchoCm").value) || 21.6;
-        tenant.facturaPapelAltoCm = parseFloat(document.getElementById("f_facturaPapelAltoCm").value) || 27.9;
+        var anchoCmPersonalizado = U.parseMonto(document.getElementById("f_facturaPapelAnchoCm").value);
+        var altoCmPersonalizado = U.parseMonto(document.getElementById("f_facturaPapelAltoCm").value);
+        // Antes, si se dejaban vacíos, se guardaba en silencio el tamaño
+        // carta (21.6 x 27.9) como si el laboratorio lo hubiera elegido a
+        // propósito — el PDF salía en carta de todos modos y parecía que
+        // "Personalizado" simplemente no funcionaba (bug real reportado).
+        // Ahora, igual que al agregar un perfil de etiqueta personalizado,
+        // se exige indicar ambas medidas antes de guardar nada.
+        if (!anchoCmPersonalizado || !altoCmPersonalizado) { U.toast("Indica el ancho y el alto de tu hoja personalizada, en centímetros.", "error"); return; }
+        tenant.facturaPapelAnchoCm = anchoCmPersonalizado;
+        tenant.facturaPapelAltoCm = altoCmPersonalizado;
       }
       tenant.formatoNumeroOrden = document.getElementById("f_formatoNumeroOrden").value;
       tenant.cobraIva = document.getElementById("f_cobraIva").checked;
