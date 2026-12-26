@@ -3742,7 +3742,19 @@
         var necesitaRecordatorio = estado === "vencido" || estado === "por_vencer";
         var necesitaRecordatorioPrueba = estado === "en_prueba" || estado === "prueba_vencida";
         var diasPruebaTxt = estado === "en_prueba" ? " (" + BIO_PLANES.diasRestantes(t.fechaFinPrueba) + " día(s) restante(s))" : "";
-        return "<tr><td><b>" + U.esc(t.nombre) + "</b><div class='text-muted' style='font-size:11px'>" + U.esc(C.documentoTributarioLabel(t.pais)) + " " + U.esc(t.nit || "—") + "</div></td><td>" + t.pais + "</td>" +
+        // Logo del laboratorio, listo para "tomarlo de ahí" fácil: un clic
+        // lo abre a tamaño completo en otra pestaña (con nombre de archivo
+        // puesto para el que sí respeta "descargar" al vuelo, como Chrome/
+        // Android) — en el celular, con mantener presionado y "Guardar
+        // imagen" alcanza, sin tener que pedírselo de nuevo al laboratorio
+        // cliente. Pensado para agregarlo luego en "Nuestros Clientes" de
+        // la landing (Configuración → Página Web, superadmin). Sin logo
+        // propio, no se muestra nada (nada que descargar).
+        var logoMiniHtml = t.logoDataUrl
+          ? '<a href="' + U.esc(t.logoDataUrl) + '" download="Logo_' + U.esc((t.nombre || "laboratorio").replace(/\s+/g, "_")) + '" target="_blank" title="Ver/descargar el logo de ' + U.esc(t.nombre || "") + '" style="display:inline-block;flex-shrink:0">' +
+            '<img src="' + U.esc(t.logoDataUrl) + '" alt="" style="width:34px;height:34px;border-radius:50%;object-fit:cover;background:#fff;border:1px solid var(--border,#e2e8f0);vertical-align:middle"/></a>'
+          : "";
+        return "<tr><td><div class='flex gap-2' style='align-items:center'>" + logoMiniHtml + "<div><b>" + U.esc(t.nombre) + "</b><div class='text-muted' style='font-size:11px'>" + U.esc(C.documentoTributarioLabel(t.pais)) + " " + U.esc(t.nit || "—") + "</div></div></div></td><td>" + t.pais + "</td>" +
           "<td>" + (t.planId === "personalizado" ? "👤 Personalizado" : plan ? U.esc(plan.nombre) : '<span class="text-muted">Sin asignar</span>') + "</td>" +
           "<td><span class='badge " + estadoInfo.badge + "'>" + estadoInfo.label + diasPruebaTxt + "</span>" +
           (necesitaRecordatorio ? ' <button class="btn btn-ghost btn-sm" data-recordar-pago="' + t.id + '" title="Recordar pago por WhatsApp">' + U.icon("send") + "</button>" : "") +
