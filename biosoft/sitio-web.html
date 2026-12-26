@@ -6,117 +6,179 @@
 <title>Laboratorio Clínico</title>
 <meta name="description" content="Página web del laboratorio clínico — portal de resultados, cotizador por WhatsApp y orientador de exámenes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700;9..144,800&display=swap">
 <style>
   :root {
     --accent: #f97316;
     --accent-rgb: 249,115,22;
-    --navy: #0b1120;
+    --ink: #0a0e1a;
+    --ink-soft: #141a2e;
+    --paper: #faf9f6;
+    --line: #e7e2d9;
+    --text: #1b1e27;
+    --text-muted: #686f7d;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: 'Inter', system-ui, sans-serif; color: #0f172a; background: #f8fafc; }
+  body { margin: 0; font-family: 'Inter', system-ui, sans-serif; color: var(--text); background: var(--paper); -webkit-font-smoothing: antialiased; }
   a { color: inherit; }
   img { max-width: 100%; display: block; }
-  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 32px; }
   .hidden { display: none !important; }
   @media (max-width: 640px) { .wrap { padding: 0 18px; } }
 
   /* ---- Banner publicitario ---- */
-  .banner-promo { position: relative; background: linear-gradient(90deg,var(--accent),#db2777); color: #fff; text-align: center; font-size: 12.5px; font-weight: 700; padding: 10px 44px; }
-  .banner-promo a { text-decoration: none; color: #fff; }
+  .banner-promo { position: relative; background: var(--ink); color: #fff; text-align: center; font-size: 12.5px; font-weight: 700; padding: 10px 44px; border-bottom: 1px solid rgba(var(--accent-rgb),.4); }
+  .banner-promo a { text-decoration: none; color: #fde4cf; }
   .banner-promo a:hover { text-decoration: underline; }
-  .banner-promo-cerrar { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,.2); border: none; color: #fff; width: 22px; height: 22px; border-radius: 50%; cursor: pointer; font-size: 12px; line-height: 1; }
+  .banner-promo-cerrar { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,.12); border: none; color: #fff; width: 22px; height: 22px; border-radius: 50%; cursor: pointer; font-size: 12px; line-height: 1; }
 
   /* ---- Barra superior (horario + redes sociales) ---- */
-  .topbar { background: var(--navy); color: #cbd5e1; font-size: 11.5px; }
+  .topbar { background: var(--ink); color: #9aa3b5; font-size: 11.5px; }
   .trow { padding: 7px 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
   .social-row { display: flex; gap: 8px; }
-  .social-ico { width: 27px; height: 27px; border-radius: 50%; background: rgba(255,255,255,.1); display: flex; align-items: center; justify-content: center; color: #fff; text-decoration: none; flex: none; }
-  .social-ico:hover { background: rgba(255,255,255,.22); }
+  .social-ico { width: 27px; height: 27px; border-radius: 50%; background: rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; color: #fff; text-decoration: none; flex: none; transition: background .15s; }
+  .social-ico:hover { background: rgba(var(--accent-rgb),.5); }
 
   /* ---- Header ---- */
-  header { position: sticky; top: 0; z-index: 20; background: #fff; border-bottom: 1px solid #e2e8f0; }
+  header { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.92); backdrop-filter: saturate(1.6) blur(10px); border-bottom: 1px solid var(--line); }
   header .row { padding: 14px 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-  .marca { display: flex; align-items: center; gap: 10px; }
-  .marca-logo { width: 42px; height: 42px; border-radius: 12px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; overflow: hidden; flex: none; }
+  .marca { display: flex; align-items: center; gap: 11px; }
+  .marca-logo { width: 42px; height: 42px; border-radius: 12px; background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; overflow: hidden; flex: none; }
   .marca-logo img { width: 100%; height: 100%; object-fit: cover; }
-  .marca-nombre { font-weight: 800; font-size: 16px; }
-  .marca-eyebrow { font-size: 10px; color: #94a3b8; letter-spacing: .04em; }
-  nav { display: flex; gap: 22px; flex-wrap: wrap; font-size: 13.5px; font-weight: 600; }
-  nav a { text-decoration: none; color: #334155; }
-  .btn { text-decoration: none; display: inline-flex; align-items: center; gap: 7px; font-weight: 700; border-radius: 10px; border: none; cursor: pointer; font-family: inherit; }
+  .marca-nombre { font-family: 'Fraunces', serif; font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
+  .marca-eyebrow { font-size: 9.5px; color: #9aa0ad; letter-spacing: .08em; font-weight: 600; }
+  nav { display: flex; gap: 24px; flex-wrap: wrap; font-size: 13px; font-weight: 600; }
+  nav a { text-decoration: none; color: #4b5160; transition: color .15s; }
+  nav a:hover { color: var(--accent); }
+  .btn { text-decoration: none; display: inline-flex; align-items: center; gap: 7px; font-weight: 700; border-radius: 10px; border: none; cursor: pointer; font-family: inherit; transition: transform .15s, box-shadow .15s, background .15s; }
   .btn-wa { background: #16a34a; color: #fff; padding: 10px 16px; font-size: 13px; }
-  .btn-accent { background: var(--accent); color: #fff; padding: 14px 24px; font-size: 14.5px; border-radius: 12px; box-shadow: 0 10px 20px rgba(var(--accent-rgb),.3); }
-  .btn-ghost-dark { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.25); color: #fff; padding: 14px 24px; font-size: 14.5px; border-radius: 12px; }
+  .btn-wa:hover { background: #15803d; }
+  .btn-accent { background: var(--accent); color: #fff; padding: 15px 26px; font-size: 14.5px; border-radius: 12px; box-shadow: 0 14px 28px -10px rgba(var(--accent-rgb),.55); }
+  .btn-accent:hover { transform: translateY(-1px); box-shadow: 0 18px 34px -10px rgba(var(--accent-rgb),.65); }
+  .btn-ghost-dark { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.22); color: #fff; padding: 15px 26px; font-size: 14.5px; border-radius: 12px; }
+  .btn-ghost-dark:hover { background: rgba(255,255,255,.12); }
 
-  /* ---- Hero ---- */
-  #inicio { background: linear-gradient(160deg,#0b1120 0%,#111827 55%,#1e1b4b 100%); color: #fff; padding: 64px 0 44px; }
-  #inicio .cols { display: flex; gap: 48px; align-items: center; flex-wrap: wrap; }
-  #inicio .texto { flex: 1 1 420px; display: flex; flex-direction: column; gap: 18px; }
-  .badge-pill { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; background: rgba(var(--accent-rgb),.15); color: #fdba74; border: 1px solid rgba(var(--accent-rgb),.35); font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 999px; }
+  /* ---- Hero: fondo tinta plano + resplandor sutil + trama de puntos, en
+     vez de un degradado diagonal llamativo — look más editorial/de
+     diseñador, menos "plantilla genérica". ---- */
+  #inicio {
+    position: relative; overflow: hidden; background: var(--ink); color: #fff; padding: 72px 0 48px;
+    background-image:
+      radial-gradient(760px 420px at 88% -10%, rgba(var(--accent-rgb),.28), transparent 60%),
+      radial-gradient(circle, rgba(255,255,255,.06) 1px, transparent 1.4px);
+    background-size: auto, 26px 26px;
+  }
+  #inicio .wrap { position: relative; z-index: 1; }
+  #inicio .cols { display: flex; gap: 56px; align-items: center; flex-wrap: wrap; }
+  #inicio .texto { flex: 1 1 440px; display: flex; flex-direction: column; gap: 20px; }
+  .badge-pill { display: inline-flex; align-self: flex-start; align-items: center; gap: 7px; background: rgba(var(--accent-rgb),.14); color: #fdba74; border: 1px solid rgba(var(--accent-rgb),.38); font-size: 11.5px; font-weight: 700; letter-spacing: .02em; padding: 7px 15px; border-radius: 999px; }
   .badge-pill svg, .ic-inline { width: 14px; height: 14px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  h1 { font-family: 'Sora', system-ui, sans-serif; font-size: 42px; line-height: 1.14; font-weight: 800; margin: 0; }
-  #inicio p { font-size: 15px; color: #cbd5e1; line-height: 1.6; max-width: 480px; margin: 0; }
+  h1 { font-family: 'Fraunces', serif; font-size: 46px; line-height: 1.1; font-weight: 700; letter-spacing: -.015em; margin: 0; color: #f7f5f2; }
+  #inicio p { font-size: 15.5px; color: #aab0c0; line-height: 1.65; max-width: 480px; margin: 0; }
   #inicio .cta-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
-  .foto-box { flex: 1 1 360px; min-width: 280px; aspect-ratio: 4/3; border-radius: 20px; background: linear-gradient(135deg,rgba(var(--accent-rgb),.35),rgba(99,102,241,.35)); border: 1px solid rgba(255,255,255,.15); display: flex; align-items: center; justify-content: center; color: #e2e8f0; font-size: 13px; text-align: center; padding: 20px; overflow: hidden; }
-  .foto-box.con-foto { font-size: 0; padding: 0; border-style: solid; }
+  .foto-box {
+    flex: 1 1 380px; min-width: 280px; aspect-ratio: 4/3; border-radius: 22px;
+    background: linear-gradient(165deg, rgba(var(--accent-rgb),.16), rgba(255,255,255,.03));
+    border: 1px solid rgba(255,255,255,.12); display: flex; align-items: center; justify-content: center;
+    color: rgba(255,255,255,.35); overflow: hidden; padding: 28px;
+  }
+  .foto-box svg { width: 56%; height: 56%; }
+  .foto-box.con-foto { padding: 0; border-style: solid; }
   .foto-box img { width: 100%; height: 100%; object-fit: cover; }
-  .hero-resultados-bar { display: flex; align-items: center; gap: 14px; margin-top: 26px; background: rgba(255,255,255,.08); border: 1.5px solid rgba(var(--accent-rgb),.5); border-radius: 14px; padding: 14px 18px; text-decoration: none; color: #fff; transition: background .15s, transform .15s; flex-wrap: wrap; }
-  .hero-resultados-bar:hover { background: rgba(255,255,255,.15); transform: translateY(-2px); }
-  .hero-resultados-ic { flex: none; width: 46px; height: 46px; border-radius: 50%; background: rgba(var(--accent-rgb),.18); display: flex; align-items: center; justify-content: center; }
+  .hero-resultados-bar {
+    display: flex; align-items: center; gap: 16px; margin-top: 28px;
+    background: linear-gradient(90deg, rgba(var(--accent-rgb),.14), rgba(255,255,255,.04));
+    border: 1.5px solid rgba(var(--accent-rgb),.4); border-radius: 16px; padding: 16px 20px;
+    text-decoration: none; color: #fff; transition: background .15s, transform .15s, border-color .15s; flex-wrap: wrap;
+  }
+  .hero-resultados-bar:hover { background: rgba(var(--accent-rgb),.22); transform: translateY(-2px); border-color: rgba(var(--accent-rgb),.65); }
+  .hero-resultados-ic { flex: none; width: 48px; height: 48px; border-radius: 50%; background: rgba(var(--accent-rgb),.22); display: flex; align-items: center; justify-content: center; }
   .hero-resultados-ic svg { width: 22px; height: 22px; stroke: #fdba74; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .hero-resultados-txt { flex: 1 1 260px; font-size: 13px; color: #e2e8f0; line-height: 1.45; }
+  .hero-resultados-txt { flex: 1 1 260px; font-size: 13px; color: #cbd1de; line-height: 1.5; }
   .hero-resultados-txt b { color: #fff; }
-  .hero-resultados-cta { flex: none; font-weight: 800; font-size: 12.5px; color: #fff; background: var(--accent); padding: 10px 16px; border-radius: 10px; white-space: nowrap; }
-  .stats-row { display: flex; gap: 28px; flex-wrap: wrap; justify-content: space-between; padding-top: 28px; margin-top: 28px; border-top: 1px solid rgba(255,255,255,.08); }
+  .hero-resultados-cta { flex: none; font-weight: 800; font-size: 12.5px; color: #fff; background: var(--accent); padding: 11px 18px; border-radius: 10px; white-space: nowrap; }
+  .stats-row { display: flex; gap: 28px; flex-wrap: wrap; justify-content: space-between; padding-top: 30px; margin-top: 30px; border-top: 1px solid rgba(255,255,255,.08); }
   .stat { text-align: center; flex: 1 1 140px; }
-  .stat b { display: block; font-family: 'Sora', sans-serif; font-size: 25px; font-weight: 800; }
-  .stat span { font-size: 11.5px; color: #94a3b8; }
+  .stat b { display: block; font-family: 'Fraunces', serif; font-size: 25px; font-weight: 700; color: #f7f5f2; }
+  .stat span { font-size: 11px; color: #8a90a0; }
 
   /* ---- Secciones genéricas ---- */
-  section.seccion { padding: 60px 0; }
-  .titulo-seccion { text-align: center; display: flex; flex-direction: column; gap: 8px; margin-bottom: 30px; }
-  .titulo-seccion h2 { margin: 0; font-family: 'Sora', sans-serif; font-size: 27px; font-weight: 800; }
-  .titulo-seccion p { margin: 0; color: #64748b; font-size: 14px; }
+  section.seccion { padding: 68px 0; }
+  .titulo-seccion { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 36px; }
+  .titulo-seccion h2 { margin: 0; font-family: 'Fraunces', serif; font-size: 30px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); }
+  .titulo-seccion p { margin: 0; color: var(--text-muted); font-size: 14px; max-width: 460px; }
 
-  /* ---- Consulta de resultados ---- */
-  #resultados { background: linear-gradient(180deg,#fff7ed,#f1f5f9); }
-  .panel-resultados { max-width: 760px; margin: 0 auto; background: #fff; border-radius: 24px; box-shadow: 0 24px 60px rgba(15,23,42,.12); border: 1px solid #fde4cf; padding: 36px; display: flex; flex-direction: column; gap: 18px; }
-  .panel-resultados h3 { margin: 0; font-family: 'Sora', sans-serif; font-size: 22px; font-weight: 800; }
+  /* =====================================================================
+     CONSULTA DE RESULTADOS — la pieza central que pidió el laboratorio:
+     un "portal" que se vea tan pro como el de un laboratorio de
+     referencia grande, sobre todo en celular. Mismos IDs/clases que ya
+     lee js/sitio-web.js (resultado-form/resultado-exito/resultado-error,
+     r-documento, r-clave, rw-*, etc.) — solo cambia la presentación.
+     ===================================================================== */
+  #resultados {
+    background: var(--ink); position: relative; overflow: hidden;
+    background-image: radial-gradient(900px 500px at 15% 0%, rgba(var(--accent-rgb),.16), transparent 60%);
+  }
+  #resultados .titulo-seccion h2 { color: #f7f5f2; }
+  #resultados .titulo-seccion p { color: #9aa0ad; }
+  .badge-pill-light { background: rgba(255,255,255,.08); color: #fdba74; border-color: rgba(var(--accent-rgb),.4); }
+
+  .portal-resultados { max-width: 860px; margin: 0 auto; position: relative; }
+  .panel-resultados {
+    background: #fff; border-radius: 26px; box-shadow: 0 40px 90px -20px rgba(0,0,0,.5);
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .panel-resultados-top {
+    background: linear-gradient(120deg, var(--accent), #c2410c); color: #fff; padding: 26px 30px;
+    display: flex; align-items: center; gap: 16px;
+  }
+  .panel-resultados-ic { flex: none; width: 54px; height: 54px; border-radius: 15px; background: rgba(255,255,255,.18); display: flex; align-items: center; justify-content: center; }
+  .panel-resultados-ic svg { width: 27px; height: 27px; stroke: #fff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .panel-resultados-top h3 { margin: 0; font-family: 'Fraunces', serif; font-size: 20px; font-weight: 700; }
+  .panel-resultados-top p { margin: 3px 0 0; font-size: 12.5px; color: rgba(255,255,255,.88); }
+  .panel-resultados-lock { margin-left: auto; flex: none; display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; background: rgba(255,255,255,.16); padding: 7px 12px; border-radius: 999px; white-space: nowrap; }
+  .panel-resultados-lock svg { width: 12px; height: 12px; stroke: #fff; fill: none; stroke-width: 2.2; }
+  .panel-resultados-body { padding: 32px; display: flex; flex-direction: column; gap: 20px; }
+
   .form-grid-rw { display: flex; gap: 14px; flex-wrap: wrap; }
-  .campo-rw { flex: 1 1 200px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; color: #334155; }
-  .campo-rw input { padding: 12px 14px; border-radius: 10px; border: 1px solid #cbd5e1; font-size: 14px; font-family: inherit; text-transform: uppercase; }
-  .tip-rw { font-size: 11.5px; color: #475569; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 12px; }
-  .resultado-exito { display: none; flex-direction: column; gap: 16px; border: 1px solid #bbf7d0; background: #f0fdf4; border-radius: 16px; padding: 22px; }
-  .resultado-error { display: none; flex-direction: column; gap: 10px; border: 1px solid #fecaca; background: #fef2f2; border-radius: 16px; padding: 20px; }
-  .card-resultado-reciente { position: relative; border: 2px solid #16a34a; background: #fff; border-radius: 16px; padding: 24px 20px 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 14px 34px rgba(22,163,74,.12); }
-  .badge-reciente { position: absolute; top: -13px; left: 18px; background: #16a34a; color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: .03em; padding: 5px 13px; border-radius: 999px; box-shadow: 0 4px 10px rgba(22,163,74,.35); }
-  .enlace-orientador-inline { margin-top: 2px; font-size: 12.5px; color: #475569; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 10px 14px; }
+  .campo-rw { flex: 1 1 200px; display: flex; flex-direction: column; gap: 7px; font-size: 11.5px; font-weight: 700; color: #3a4051; letter-spacing: .01em; }
+  .campo-rw-paso { display: inline-flex; align-items: center; gap: 6px; }
+  .campo-rw-num { display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 9.5px; font-weight: 800; flex: none; }
+  .campo-rw-input-wrap { position: relative; }
+  .campo-rw-input-wrap svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; stroke: #9aa0ad; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .campo-rw input { width: 100%; padding: 14px 14px 14px 40px; border-radius: 12px; border: 1.5px solid #e2e5ea; font-size: 14.5px; font-family: inherit; text-transform: uppercase; background: #f8f9fb; transition: border-color .15s, background .15s; }
+  .campo-rw input:focus { outline: none; border-color: var(--accent); background: #fff; }
+  .tip-rw { font-size: 11.5px; color: #525968; background: #f8f9fb; border: 1px solid #e9ebef; border-radius: 10px; padding: 11px 14px; display: flex; align-items: flex-start; gap: 8px; }
+  #btn-consultar-resultado { width: 100%; justify-content: center; padding: 16px 24px; font-size: 15px; }
+
+  .trust-row-rw { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; padding-top: 2px; }
+  .trust-chip-rw { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; color: #525968; background: #f8f9fb; border: 1px solid #e9ebef; border-radius: 999px; padding: 6px 12px; }
+  .trust-chip-rw svg { width: 12px; height: 12px; stroke: #16a34a; fill: none; stroke-width: 2.3; flex: none; }
+
+  .resultado-exito { display: none; flex-direction: column; gap: 16px; border: 1px solid #bbf7d0; background: #f0fdf4; border-radius: 18px; padding: 24px; }
+  .resultado-error { display: none; flex-direction: column; gap: 10px; border: 1px solid #fecaca; background: #fef2f2; border-radius: 18px; padding: 22px; }
+  .card-resultado-reciente { position: relative; border: 2px solid #16a34a; background: #fff; border-radius: 18px; padding: 26px 22px 22px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 16px 38px rgba(22,163,74,.14); }
+  .badge-reciente { position: absolute; top: -13px; left: 20px; background: #16a34a; color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: .03em; padding: 5px 13px; border-radius: 999px; box-shadow: 0 4px 10px rgba(22,163,74,.35); }
+  .enlace-orientador-inline { margin-top: 2px; font-size: 12.5px; color: #475569; background: #f8f9fb; border: 1px dashed #d8dbe1; border-radius: 12px; padding: 12px 16px; text-align: center; }
   .enlace-orientador-inline button { background: none; border: none; color: var(--accent); font-weight: 800; cursor: pointer; font-family: inherit; font-size: 12.5px; text-decoration: underline; padding: 0; }
   .spinner-rw { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: bio-spin .7s linear infinite; }
   @keyframes bio-spin { to { transform: rotate(360deg); } }
 
-  /* ---- Estado por examen (parcial/completo) — ver mostrarExito() en
-     sitio-web.js. Igual que un laboratorio de referencia grande: el
-     paciente ve de inmediato qué ya está listo y qué sigue en proceso
-     (ej. cultivos de varios días), sin tener que abrir el PDF para
-     enterarse. ---- */
   .rw-estado-pill { display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; font-weight: 800; letter-spacing: .02em; padding: 6px 14px; border-radius: 999px; align-self: flex-start; }
   .rw-estado-pill.completo { background: #dcfce7; color: #15803d; }
   .rw-estado-pill.parcial { background: #fef3c7; color: #92400e; }
   .rw-examenes-list { display: flex; flex-direction: column; gap: 8px; }
-  .rw-examen-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid #e2e8f0; background: #fff; border-radius: 10px; padding: 9px 13px; font-size: 12.5px; font-weight: 600; color: #334155; }
+  .rw-examen-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid #e2e8f0; background: #fff; border-radius: 11px; padding: 10px 14px; font-size: 12.5px; font-weight: 600; color: #334155; }
   .rw-examen-row .tag { font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; flex-shrink: 0; }
   .rw-examen-row.listo .tag { background: #dcfce7; color: #15803d; }
   .rw-examen-row.pendiente .tag { background: #fef3c7; color: #92400e; }
 
-  /* ---- Historial de resultados anteriores (mismo paciente) ---- */
   .rw-historial-titulo { font-size: 11.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #94a3b8; margin: 2px 0 10px; }
   .rw-historial-list { display: flex; flex-direction: column; gap: 10px; }
-  .rw-historial-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 15px; background: #fff; }
+  .rw-historial-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #e2e8f0; border-radius: 13px; padding: 13px 16px; background: #fff; }
   .rw-historial-row b { display: block; font-size: 13px; }
   .rw-historial-row span { font-size: 11.5px; color: #64748b; }
-  .rw-historial-row button { flex: none; background: #f1f5f9; color: #334155; border: none; border-radius: 9px; padding: 8px 14px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .rw-historial-row button { flex: none; background: #f1f3f6; color: #334155; border: none; border-radius: 10px; padding: 9px 15px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
   @media (max-width: 640px) {
     .rw-historial-row { flex-direction: column; align-items: stretch; }
     .rw-historial-row button { width: 100%; }
@@ -124,126 +186,135 @@
 
   /* ---- Grids (servicios / ofertas / testimonios) ---- */
   .grid-servicios { display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: 18px; }
-  .card-servicio { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 10px; transition: transform .18s, box-shadow .18s; }
-  .card-servicio:hover { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(15,23,42,.08); border-color: transparent; }
+  .card-servicio { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 11px; transition: transform .18s, box-shadow .18s, border-color .18s; }
+  .card-servicio:hover { transform: translateY(-4px); box-shadow: 0 18px 34px -12px rgba(15,23,42,.14); border-color: transparent; }
   .card-servicio .ic { width: 46px; height: 46px; border-radius: 13px; background: rgba(var(--accent-rgb),.12); display: flex; align-items: center; justify-content: center; }
   .card-servicio .ic svg { width: 23px; height: 23px; stroke: var(--accent); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .card-servicio b { font-size: 14.5px; }
-  .card-servicio span.desc { font-size: 12.5px; color: #64748b; line-height: 1.5; }
+  .card-servicio b { font-size: 14.5px; font-family: 'Fraunces', serif; font-weight: 600; }
+  .card-servicio span.desc { font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }
   .card-servicio .cotizar { margin-top: 2px; text-decoration: none; font-size: 12px; font-weight: 800; color: var(--accent); }
 
-  #tecnologia { background: #0b1120; color: #fff; }
-  #tecnologia .cols { display: flex; gap: 48px; align-items: center; flex-wrap: wrap; }
-  #tecnologia .foto-box { background: linear-gradient(135deg,rgba(37,99,235,.35),rgba(var(--accent-rgb),.3)); }
-  #tecnologia .texto { flex: 1 1 420px; display: flex; flex-direction: column; gap: 16px; }
-  #tecnologia h2 { margin: 0; font-family: 'Sora', sans-serif; font-size: 28px; font-weight: 800; }
-  #tecnologia p { margin: 0; font-size: 14.5px; color: #cbd5e1; line-height: 1.6; }
-  .check-row { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: #e2e8f0; }
+  #tecnologia { background: var(--ink); color: #fff; }
+  #tecnologia .cols { display: flex; gap: 52px; align-items: center; flex-wrap: wrap; }
+  #tecnologia .foto-box { background: linear-gradient(165deg, rgba(var(--accent-rgb),.18), rgba(255,255,255,.03)); }
+  #tecnologia .texto { flex: 1 1 420px; display: flex; flex-direction: column; gap: 18px; }
+  #tecnologia h2 { margin: 0; font-family: 'Fraunces', serif; font-size: 29px; font-weight: 700; color: #f7f5f2; }
+  #tecnologia p { margin: 0; font-size: 14.5px; color: #aab0c0; line-height: 1.65; }
+  .check-row { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; color: #cbd1de; }
   .check-row span.ok { color: #4ade80; font-weight: 800; }
 
   .grid-testimonios { display: grid; grid-template-columns: repeat(auto-fit,minmax(260px,1fr)); gap: 18px; }
-  .card-testimonio { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 10px; }
+  .card-testimonio { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
   .estrellas { color: #f59e0b; font-size: 14px; }
-  .avatar-ph { width: 30px; height: 30px; border-radius: 50%; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #64748b; }
+  .avatar-ph { width: 30px; height: 30px; border-radius: 50%; background: #eceef2; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #686f7d; }
 
-  #ubicacion .cols { display: flex; gap: 36px; flex-wrap: wrap; align-items: center; }
-  #ubicacion .datos { flex: 1 1 320px; display: flex; flex-direction: column; gap: 14px; }
-  #ubicacion h2 { margin: 0; font-family: 'Sora', sans-serif; font-size: 25px; font-weight: 800; }
-  .dato-row { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; color: #334155; }
-  .mapa-ph { flex: 1 1 320px; min-width: 280px; aspect-ratio: 16/10; border-radius: 18px; background: #e2e8f0; display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 13px; overflow: hidden; }
+  #ubicacion .cols { display: flex; gap: 40px; flex-wrap: wrap; align-items: center; }
+  #ubicacion .datos { flex: 1 1 320px; display: flex; flex-direction: column; gap: 16px; }
+  #ubicacion h2 { margin: 0; font-family: 'Fraunces', serif; font-size: 27px; font-weight: 700; color: var(--ink); }
+  .dato-row { display: flex; gap: 11px; align-items: flex-start; font-size: 13.5px; color: #3a4051; }
+  .mapa-ph { flex: 1 1 320px; min-width: 280px; aspect-ratio: 16/10; border-radius: 20px; background: #eceef2; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 13px; overflow: hidden; }
   .mapa-ph iframe { width: 100%; height: 100%; border: 0; }
 
-  #cta-final { padding: 52px 0; background: linear-gradient(135deg,var(--accent),#1e1b4b); text-align: center; color: #fff; }
-  #cta-final .box { max-width: 800px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-  #cta-final h2 { margin: 0; font-family: 'Sora', sans-serif; font-size: 26px; font-weight: 800; }
-  #cta-final .btn-light { background: #fff; color: #0f172a; font-weight: 800; font-size: 14px; padding: 14px 26px; border-radius: 12px; }
+  #cta-final { padding: 56px 0; background: var(--ink); text-align: center; color: #fff; position: relative; overflow: hidden; background-image: radial-gradient(700px 360px at 50% 120%, rgba(var(--accent-rgb),.3), transparent 65%); }
+  #cta-final .box { position: relative; max-width: 800px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 15px; }
+  #cta-final h2 { margin: 0; font-family: 'Fraunces', serif; font-size: 28px; font-weight: 700; color: #f7f5f2; }
+  #cta-final .btn-light { background: var(--accent); color: #fff; font-weight: 800; font-size: 14px; padding: 15px 28px; border-radius: 12px; box-shadow: 0 14px 28px -10px rgba(var(--accent-rgb),.55); }
 
-  footer { background: #0b1120; color: #94a3b8; font-size: 13px; }
-  footer .social-ico { background: rgba(255,255,255,.07); }
-  .footer-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 30px; padding: 46px 0 28px; }
+  footer { background: var(--ink); color: #8a90a0; font-size: 13px; border-top: 1px solid rgba(255,255,255,.06); }
+  footer .social-ico { background: rgba(255,255,255,.06); }
+  .footer-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 30px; padding: 48px 0 28px; }
   .footer-col { display: flex; flex-direction: column; gap: 9px; font-size: 12.5px; }
-  .footer-col h4 { margin: 0 0 4px; color: #e2e8f0; font-size: 12.5px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
-  .footer-col a { text-decoration: none; color: #94a3b8; }
+  .footer-col h4 { margin: 0 0 4px; color: #d7dae2; font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+  .footer-col a { text-decoration: none; color: #8a90a0; }
   .footer-col a:hover { color: #fff; }
-  .footer-brand-name { font-family: 'Sora', sans-serif; font-weight: 800; font-size: 17px; color: #fff; }
-  .footer-tagline { margin: 2px 0 2px; color: #94a3b8; line-height: 1.55; }
-  .footer-bottom { border-top: 1px solid rgba(255,255,255,.08); padding: 16px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 12px; }
+  .footer-brand-name { font-family: 'Fraunces', serif; font-weight: 700; font-size: 18px; color: #f7f5f2; }
+  .footer-tagline { margin: 2px 0 2px; color: #8a90a0; line-height: 1.6; }
+  .footer-bottom { border-top: 1px solid rgba(255,255,255,.07); padding: 18px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 12px; }
 
-  .flotante { position: fixed; bottom: 24px; width: 58px; height: 58px; border-radius: 50%; display: flex; align-items: center; justify-content: center; text-decoration: none; box-shadow: 0 10px 24px rgba(0,0,0,.3); z-index: 25; border: none; cursor: pointer; }
+  .flotante { position: fixed; bottom: 24px; width: 58px; height: 58px; border-radius: 50%; display: flex; align-items: center; justify-content: center; text-decoration: none; box-shadow: 0 14px 30px rgba(0,0,0,.35); z-index: 25; border: none; cursor: pointer; }
   .flotante svg { width: 26px; height: 26px; stroke: #fff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   #boton-whatsapp-flotante { right: 24px; background: #16a34a; color: #fff; animation: bio-pulse 2.4s infinite; }
-  #boton-orientador-flotante { left: 24px; background: #2563eb; color: #fff; }
+  #boton-orientador-flotante { left: 24px; background: var(--ink); color: #fff; border: 1px solid rgba(255,255,255,.14); }
   @keyframes bio-pulse { 0% { box-shadow: 0 0 0 0 rgba(22,163,74,.55); } 70% { box-shadow: 0 0 0 14px rgba(22,163,74,0); } 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); } }
 
   /* ---- Panel del Orientador ---- */
-  #orientador-backdrop { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.55); z-index: 40; align-items: center; justify-content: center; padding: 16px; }
-  #orientador-panel { background: #fff; border-radius: 20px; max-width: 560px; width: 100%; max-height: 82vh; overflow-y: auto; box-shadow: 0 30px 70px rgba(0,0,0,.4); }
-  #orientador-panel .cabecera { background: linear-gradient(90deg,#2563eb,#1e40af); color: #fff; padding: 20px 24px; border-radius: 20px 20px 0 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-  #orientador-panel .cabecera h3 { margin: 0 0 4px; font-family: 'Sora', sans-serif; font-size: 18px; }
-  #orientador-panel .cabecera p { margin: 0; font-size: 12.5px; color: #dbeafe; }
-  #orientador-panel .cerrar-orientador { background: rgba(255,255,255,.18); border: none; color: #fff; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-size: 14px; flex: none; }
+  #orientador-backdrop { display: none; position: fixed; inset: 0; background: rgba(10,14,26,.6); z-index: 40; align-items: center; justify-content: center; padding: 16px; }
+  #orientador-panel { background: #fff; border-radius: 22px; max-width: 560px; width: 100%; max-height: 82vh; overflow-y: auto; box-shadow: 0 34px 80px rgba(0,0,0,.45); }
+  #orientador-panel .cabecera { background: var(--ink); color: #fff; padding: 22px 26px; border-radius: 22px 22px 0 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  #orientador-panel .cabecera h3 { margin: 0 0 4px; font-family: 'Fraunces', serif; font-size: 18px; }
+  #orientador-panel .cabecera p { margin: 0; font-size: 12.5px; color: #9aa0ad; }
+  #orientador-panel .cerrar-orientador { background: rgba(255,255,255,.14); border: none; color: #fff; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-size: 14px; flex: none; }
   #orientador-lista { padding: 10px 14px 18px; display: flex; flex-direction: column; gap: 8px; }
-  .faq-item { border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
-  .faq-pregunta { width: 100%; text-align: left; background: #f8fafc; border: none; padding: 13px 16px; font-size: 13.5px; font-weight: 700; color: #0f172a; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-family: inherit; }
-  .faq-respuesta { display: none; padding: 4px 16px 15px; font-size: 13px; color: #475569; line-height: 1.55; }
+  .faq-item { border: 1px solid var(--line); border-radius: 13px; overflow: hidden; }
+  .faq-pregunta { width: 100%; text-align: left; background: #f8f9fb; border: none; padding: 14px 16px; font-size: 13.5px; font-weight: 700; color: var(--ink); cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-family: inherit; }
+  .faq-respuesta { display: none; padding: 4px 16px 15px; font-size: 13px; color: #525968; line-height: 1.55; }
   .faq-item.abierto .faq-respuesta { display: block; }
   .faq-item.abierto .faq-flecha { transform: rotate(180deg); }
   .faq-flecha { transition: transform .15s; flex: none; }
-  #orientador-aviso { margin: 0 14px 16px; font-size: 11px; color: #64748b; background: #f1f5f9; border-radius: 10px; padding: 10px 14px; }
+  #orientador-aviso { margin: 0 14px 16px; font-size: 11px; color: var(--text-muted); background: #f8f9fb; border-radius: 11px; padding: 11px 14px; }
 
   /* ---- Celular: márgenes, espaciado y tamaños ajustados para que se
      vea como una app nativa — no la misma página de escritorio encogida.
-     ---- */
+     El Portal de Resultados recibe el trato más cuidado de todos: es lo
+     primero que un paciente ansioso por su resultado necesita usar bien,
+     con el pulgar, sin tener que hacer zoom. ---- */
   @media (max-width: 760px) {
-    #inicio { padding: 36px 0 32px; }
-    h1 { font-size: 27px; line-height: 1.2; }
+    #inicio { padding: 40px 0 34px; }
+    h1 { font-size: 29px; line-height: 1.18; }
     #inicio p { font-size: 14px; max-width: none; }
-    #inicio .cols { gap: 24px; }
+    #inicio .cols { gap: 26px; }
     #inicio .cta-row { flex-direction: column; }
     #inicio .cta-row .btn { width: 100%; justify-content: center; text-align: center; }
     .foto-box { min-width: 0; }
-    #inicio .stats-row { gap: 14px; padding-top: 22px; margin-top: 22px; }
+    #inicio .stats-row { gap: 14px; padding-top: 24px; margin-top: 24px; }
     .stat b { font-size: 21px; }
 
-    /* El bug real: en fila, flex:1 1 260px reparte ANCHO disponible — pero
-       al pasar la barra a columna (abajo), ese mismo "260px" se vuelve la
-       altura mínima del bloque de texto, dejando un cuadro vacío enorme
-       antes del botón. Se anula la base en columna para que el texto mida
-       solo lo que su contenido necesita. */
-    .hero-resultados-bar { flex-direction: column; align-items: stretch; text-align: center; padding: 16px; }
+    .hero-resultados-bar { flex-direction: column; align-items: stretch; text-align: center; padding: 18px; }
     .hero-resultados-txt { flex: none; }
     .hero-resultados-cta { text-align: center; }
 
     nav { gap: 14px; font-size: 12.5px; }
     header .row { padding: 10px 0; gap: 10px; }
 
-    section.seccion { padding: 38px 0; }
-    .titulo-seccion { margin-bottom: 22px; }
-    .titulo-seccion h2 { font-size: 22px; }
+    section.seccion { padding: 42px 0; }
+    .titulo-seccion { margin-bottom: 24px; }
+    .titulo-seccion h2 { font-size: 23px; }
 
-    .panel-resultados { padding: 22px 18px; border-radius: 18px; }
-    .panel-resultados h3 { font-size: 18px; }
+    /* Portal de Resultados a todo ancho (casi sin márgenes laterales),
+       como una pantalla propia de app — no una tarjeta flotando chica
+       en medio de la pantalla. */
+    #resultados .wrap { padding: 0 12px; }
+    .panel-resultados { border-radius: 22px; }
+    .panel-resultados-top { padding: 20px 20px; gap: 12px; }
+    .panel-resultados-ic { width: 46px; height: 46px; border-radius: 13px; }
+    .panel-resultados-ic svg { width: 22px; height: 22px; }
+    .panel-resultados-top h3 { font-size: 17px; }
+    .panel-resultados-lock { display: none; }
+    .panel-resultados-body { padding: 22px 18px; gap: 16px; }
     .campo-rw { flex-basis: 100%; }
-    #btn-consultar-resultado { width: 100%; justify-content: center; }
-    .card-resultado-reciente, .resultado-exito, .resultado-error { padding: 16px; }
+    .campo-rw input { padding: 15px 14px 15px 42px; font-size: 16px; }
+    #btn-consultar-resultado { padding: 17px 24px; }
+    .trust-row-rw { gap: 7px; }
+    .trust-chip-rw { font-size: 10px; padding: 6px 10px; }
+    .card-resultado-reciente, .resultado-exito, .resultado-error { padding: 18px; }
     #rw-btn-descargar { width: 100%; justify-content: center; }
 
     .grid-servicios, .grid-testimonios { grid-template-columns: 1fr; }
-    .card-servicio, .card-testimonio { padding: 18px; }
+    .card-servicio, .card-testimonio { padding: 19px; }
     .card-servicio:hover { transform: none; }
 
-    #tecnologia .cols { gap: 24px; }
-    #tecnologia h2 { font-size: 22px; }
+    #tecnologia .cols { gap: 26px; }
+    #tecnologia h2 { font-size: 23px; }
 
-    #ubicacion .cols { gap: 24px; }
-    #ubicacion h2 { font-size: 20px; }
+    #ubicacion .cols { gap: 26px; }
+    #ubicacion h2 { font-size: 21px; }
     .mapa-ph { min-width: 0; }
 
-    #cta-final { padding: 36px 0; }
-    #cta-final h2 { font-size: 21px; }
+    #cta-final { padding: 38px 0; }
+    #cta-final h2 { font-size: 22px; }
     #cta-final .btn-light { width: 100%; justify-content: center; }
 
-    .footer-grid { grid-template-columns: 1fr; gap: 26px; padding: 34px 0 22px; text-align: center; }
+    .footer-grid { grid-template-columns: 1fr; gap: 28px; padding: 36px 0 22px; text-align: center; }
     .footer-col .social-row { justify-content: center; }
     .footer-bottom { flex-direction: column; text-align: center; gap: 6px; }
 
@@ -252,10 +323,10 @@
   }
 
   @media (max-width: 420px) {
-    h1 { font-size: 24px; }
-    .badge-pill { font-size: 11px; }
+    h1 { font-size: 25px; }
+    .badge-pill { font-size: 10.5px; }
     .stat b { font-size: 18px; }
-    .stat span { font-size: 10.5px; }
+    .stat span { font-size: 10px; }
   }
 </style>
 </head>
@@ -309,7 +380,7 @@
             <a href="#" class="btn btn-ghost-dark" id="btn-cotizar-hero"><svg class="ic-inline" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 1 1-4.5-7.5M21 3v6h-6"/></svg> Cotizar mis Exámenes</a>
           </div>
         </div>
-        <div class="foto-box" id="foto-hero">🔬🩸🧪</div>
+        <div class="foto-box" id="foto-hero"><svg viewBox="0 0 160 160" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="80" cy="34" r="9"/><circle cx="38" cy="96" r="11"/><circle cx="122" cy="96" r="11"/><circle cx="80" cy="140" r="7"/><path d="M80 43 L42 87 M80 43 L118 87 M49 101 L71 134 M111 101 L89 134 M49 96 L111 96" stroke-dasharray="1 7"/></svg></div>
       </div>
       <a href="#resultados" class="hero-resultados-bar">
         <span class="hero-resultados-ic"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
@@ -322,50 +393,69 @@
 
   <section id="resultados" class="seccion">
     <div class="wrap">
-      <div class="titulo-seccion"><span class="badge-pill" style="background:#fff7ed;color:#c2410c;border-color:#fed7aa"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Portal de Resultados</span></div>
-      <div class="panel-resultados">
-        <div style="display:flex;align-items:center;gap:12px">
-          <span style="width:52px;height:52px;border-radius:14px;background:#fff7ed;display:flex;align-items:center;justify-content:center;flex:none"><svg viewBox="0 0 24 24" style="width:26px;height:26px;stroke:#c2410c;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
-          <div>
-            <h3>Consulta tus Resultados en Línea</h3>
-            <p style="margin:2px 0 0;font-size:13px;color:#64748b">Ingresa tu número de documento y el código de consulta que te enviamos por WhatsApp al tomar tu muestra.</p>
-          </div>
-        </div>
-
-        <div id="resultado-form">
-          <div class="form-grid-rw" style="margin-bottom:14px">
-            <label class="campo-rw">Número de Documento<input type="text" id="r-documento" placeholder="Ej: 1020304050" style="text-transform:none"/></label>
-            <label class="campo-rw">Código de Consulta<input type="text" id="r-clave" placeholder="Ej: 482193" maxlength="6" inputmode="numeric" pattern="[0-9]*" style="text-transform:none;letter-spacing:2px"/></label>
-          </div>
-          <div class="tip-rw" style="margin-bottom:14px">💡 Tu código de consulta te llegó por WhatsApp apenas se registró tu orden, y también viene impreso en tu recibo.</div>
-          <button type="button" class="btn btn-accent" id="btn-consultar-resultado">Consultar Resultados →</button>
-        </div>
-
-        <div class="resultado-exito" id="resultado-exito">
-          <div class="card-resultado-reciente">
-            <span class="badge-reciente">✅ RESULTADO ENCONTRADO</span>
-            <div style="margin-top:4px">
-              <div style="font-size:16px;font-weight:800" id="rw-nombre-paciente">—</div>
-              <div style="font-size:12px;color:#64748b" id="rw-datos-orden">—</div>
+      <div class="titulo-seccion">
+        <span class="badge-pill badge-pill-light"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Portal de Resultados</span>
+        <h2>Tus resultados, al instante y sin filas</h2>
+        <p>Disponibles las 24 horas, directamente desde tu celular o computador.</p>
+      </div>
+      <div class="portal-resultados">
+        <div class="panel-resultados">
+          <div class="panel-resultados-top">
+            <span class="panel-resultados-ic"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+            <div>
+              <h3>Consulta tus Resultados en Línea</h3>
+              <p>Ingresa tu número de documento y el código de consulta que te enviamos por WhatsApp al tomar tu muestra.</p>
             </div>
-            <div id="rw-estado-pill" class="hidden"></div>
-            <div id="rw-examenes-wrap" class="rw-examenes-list hidden"></div>
-            <a href="#" id="rw-btn-descargar" class="btn" style="background:#0f172a;color:#fff;padding:13px 20px;font-size:13.5px;align-self:flex-start" download>⬇ Descargar PDF de mi resultado</a>
+            <span class="panel-resultados-lock"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M7.5 11V7.5a4.5 4.5 0 0 1 9 0V11"/></svg> Conexión segura</span>
           </div>
-          <div id="rw-historial-wrap" class="hidden">
-            <div class="rw-historial-titulo">Historial de resultados anteriores</div>
-            <div class="rw-historial-list" id="rw-historial-list"></div>
+          <div class="panel-resultados-body">
+            <div id="resultado-form">
+              <div class="form-grid-rw" style="margin-bottom:14px">
+                <label class="campo-rw">
+                  <span class="campo-rw-paso"><span class="campo-rw-num">1</span> Número de Documento</span>
+                  <span class="campo-rw-input-wrap"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h5"/></svg><input type="text" id="r-documento" placeholder="Ej: 1020304050" style="text-transform:none"/></span>
+                </label>
+                <label class="campo-rw">
+                  <span class="campo-rw-paso"><span class="campo-rw-num">2</span> Código de Consulta</span>
+                  <span class="campo-rw-input-wrap"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2M19 4l2 2"/></svg><input type="text" id="r-clave" placeholder="Ej: 482193" maxlength="6" inputmode="numeric" pattern="[0-9]*" style="text-transform:none;letter-spacing:2px"/></span>
+                </label>
+              </div>
+              <div class="tip-rw" style="margin-bottom:16px">💡 Tu código de consulta te llegó por WhatsApp apenas se registró tu orden, y también viene impreso en tu recibo.</div>
+              <button type="button" class="btn btn-accent" id="btn-consultar-resultado">Consultar Resultados →</button>
+              <div class="trust-row-rw" style="margin-top:16px">
+                <span class="trust-chip-rw"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Validado por bacteriólogo</span>
+                <span class="trust-chip-rw"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Descarga en PDF</span>
+                <span class="trust-chip-rw"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg> Datos encriptados</span>
+              </div>
+            </div>
+
+            <div class="resultado-exito" id="resultado-exito">
+              <div class="card-resultado-reciente">
+                <span class="badge-reciente">✅ RESULTADO ENCONTRADO</span>
+                <div style="margin-top:4px">
+                  <div style="font-size:16px;font-weight:800" id="rw-nombre-paciente">—</div>
+                  <div style="font-size:12px;color:#64748b" id="rw-datos-orden">—</div>
+                </div>
+                <div id="rw-estado-pill" class="hidden"></div>
+                <div id="rw-examenes-wrap" class="rw-examenes-list hidden"></div>
+                <a href="#" id="rw-btn-descargar" class="btn" style="background:#0f172a;color:#fff;padding:13px 20px;font-size:13.5px;align-self:flex-start" download>⬇ Descargar PDF de mi resultado</a>
+              </div>
+              <div id="rw-historial-wrap" class="hidden">
+                <div class="rw-historial-titulo">Historial de resultados anteriores</div>
+                <div class="rw-historial-list" id="rw-historial-list"></div>
+              </div>
+              <button type="button" class="btn" style="background:#fff;color:#334155;border:1px solid #cbd5e1;padding:11px 18px;font-size:13px;align-self:flex-start" id="btn-reiniciar-resultado">Buscar otro resultado</button>
+            </div>
+
+            <div class="resultado-error" id="resultado-error">
+              <div style="font-weight:700;color:#b91c1c;font-size:14px" id="rw-error-titulo">⚠️ No encontramos un resultado con esos datos.</div>
+              <div style="font-size:12.5px;color:#991b1b">Verifica tu documento y tu código de consulta. Si el problema sigue, escríbenos por WhatsApp.</div>
+              <button type="button" class="btn" style="align-self:flex-start;background:#fff;color:#b91c1c;border:1px solid #fecaca;padding:10px 18px;font-size:13px" id="btn-reiniciar-error">Intentar de nuevo</button>
+            </div>
+
+            <div class="enlace-orientador-inline">💡 ¿Tienes dudas sobre cómo prepararte para tu examen? <button type="button" data-abrir-orientador>Pregúntale a nuestro Orientador →</button></div>
           </div>
-          <button type="button" class="btn" style="background:#fff;color:#334155;border:1px solid #cbd5e1;padding:11px 18px;font-size:13px;align-self:flex-start" id="btn-reiniciar-resultado">Buscar otro resultado</button>
         </div>
-
-        <div class="resultado-error" id="resultado-error">
-          <div style="font-weight:700;color:#b91c1c;font-size:14px" id="rw-error-titulo">⚠️ No encontramos un resultado con esos datos.</div>
-          <div style="font-size:12.5px;color:#991b1b">Verifica tu documento y tu código de consulta. Si el problema sigue, escríbenos por WhatsApp.</div>
-          <button type="button" class="btn" style="align-self:flex-start;background:#fff;color:#b91c1c;border:1px solid #fecaca;padding:10px 18px;font-size:13px" id="btn-reiniciar-error">Intentar de nuevo</button>
-        </div>
-
-        <div class="enlace-orientador-inline">💡 ¿Tienes dudas sobre cómo prepararte para tu examen? <button type="button" data-abrir-orientador>Pregúntale a nuestro Orientador →</button></div>
       </div>
     </div>
   </section>
@@ -380,7 +470,7 @@
 
   <section id="tecnologia" class="seccion">
     <div class="wrap cols">
-      <div class="foto-box" id="foto-nosotros">⚙️🔬🧬</div>
+      <div class="foto-box" id="foto-nosotros"><svg viewBox="0 0 160 160" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M60 20c0 30 40 30 40 60s-40 30-40 60M100 20c0 30-40 30-40 60s40 30 40 60" stroke-dasharray="1 7"/><circle cx="60" cy="34" r="5"/><circle cx="100" cy="66" r="5"/><circle cx="60" cy="98" r="5"/><circle cx="100" cy="130" r="5"/><circle cx="100" cy="34" r="5"/><circle cx="60" cy="66" r="5"/><circle cx="100" cy="98" r="5"/><circle cx="60" cy="130" r="5"/></svg></div>
       <div class="texto">
         <span class="badge-pill" style="background:rgba(37,99,235,.15);color:#93c5fd;border-color:rgba(37,99,235,.35)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg> Sobre Nosotros</span>
         <h2>Equipos de última generación, resultados más precisos</h2>
