@@ -57,8 +57,9 @@
       "</div>" +
       '<div id="slots-grid" class="flex wrap gap-2" style="align-items:stretch;margin-bottom:20px"></div>' +
       '<div class="card"><div class="card-header"><h3 class="card-title">🤝 Nuestros Clientes</h3>' +
-      '<button class="btn btn-primary btn-sm" id="btn-nuevo-cliente">' + U.icon("plus") + " Agregar Cliente</button></div>" +
-      '<p class="text-muted" style="margin-top:0">Logos de laboratorios clientes reales, en un carrusel grande y llamativo en la landing pública, y su frase de recomendación en la sección "Reseñas" justo debajo — para que un prospecto nuevo vea de un vistazo que ya tienes clientes en varios países y lo que dicen de BIOsoft. Elige un laboratorio ya existente y se autocompleta con su logo y datos reales — sin tener que volver a subir nada.</p>' +
+      '<div class="flex gap-2"><button class="btn btn-outline btn-sm" id="btn-agregar-todos-logo">' + U.icon("history") + " Agregar todos los que tengan logo</button>" +
+      '<button class="btn btn-primary btn-sm" id="btn-nuevo-cliente">' + U.icon("plus") + " Agregar Cliente</button></div></div>" +
+      '<p class="text-muted" style="margin-top:0">Logos de laboratorios clientes reales, en un carrusel grande y llamativo en la landing pública, y su frase de recomendación en la sección "Reseñas" justo debajo — para que un prospecto nuevo vea de un vistazo que ya tienes clientes en varios países y lo que dicen de BIOsoft. Elige un laboratorio ya existente y se autocompleta con su logo y datos reales — sin tener que volver a subir nada, o usa "Agregar todos los que tengan logo" para sumarlos de una sola vez.</p>' +
       '<div id="clientes-lista"><p class="text-muted" style="font-size:12.5px">Cargando…</p></div>' +
       "</div>";
 
@@ -72,6 +73,23 @@
       U.toast(e.message || "No se pudieron cargar las imágenes actuales.", "error");
       SLOTS.forEach(function (s) { actualizarCard(s, null, false); });
     });
+
+    // Laboratorios REALES ya dados de alta en BIOsoft (ver "Laboratorios
+    // Cliente" del superadmin) — se usan para autocompletar/agregar
+    // clientes del carrusel desde su propio perfil (nombre, país,
+    // WhatsApp y, sobre todo, el LOGO). En modo real viven en Firestore
+    // (nunca en el almacenamiento local de este navegador), así que se
+    // cargan con la MISMA función liviana que ya usa "Laboratorios
+    // Cliente" (S.tenantsGlobal.listConConteos) — S.listTenants() solo
+    // sirve en modo demo, local a este navegador.
+    var tenantsReales = [];
+    function cargarTenantsReales() {
+      var promesa = S.isRealMode() ? S.tenantsGlobal.listConConteos() : Promise.resolve(S.listTenants());
+      return promesa.then(function (lista) {
+        tenantsReales = (lista || []).filter(function (t) { return t.nombre; }).sort(function (a, b) { return a.nombre.localeCompare(b.nombre); });
+      }).catch(function () { tenantsReales = []; });
+    }
+    cargarTenantsReales();
 
     var clientes = [];
     function cargarClientes() {
@@ -115,7 +133,53 @@
       });
     }
     document.getElementById("btn-nuevo-cliente").addEventListener("click", function () { abrirFormCliente(null); });
+    document.getElementById("btn-agregar-todos-logo").addEventListener("click", agregarTodosConLogo);
     cargarClientes();
+
+    // Suma de una sola vez a TODOS los laboratorios clientes reales que ya
+    // tengan su logo cargado en su propio perfil (ver "Laboratorios
+    // Cliente" del superadmin) y que todavía no estén en este carrusel —
+    // sin tener que ir agregándolos uno por uno (caso real pedido: "ponga
+    // más logos de todos los laboratorios que tengamos como clientes y que
+    // hayan agregado el logo en el registro del laboratorio"). Se puede
+    // volver a usar cuando se quiera: los que ya están (identificados por
+    // tenantId, ver abrirFormCliente) se saltan solos, nunca se duplican
+    // ni se pisa lo que ya se haya editado a mano.
+    function agregarTodosConLogo() {
+      var btn = document.getElementById("btn-agregar-todos-logo");
+      btn.disabled = true;
+      // Refresca la lista de laboratorios justo antes de usarla (en vez de
+      // confiar en la carga inicial de la pantalla, que puede haber
+      // quedado desactualizada si se acaba de activar un laboratorio
+      // nuevo o de subirle su logo).
+      cargarTenantsReales().then(function () {
+        var yaAgregados = {};
+        clientes.forEach(function (c) { if (c.tenantId) yaAgregados[c.tenantId] = true; });
+        var candidatos = tenantsReales.filter(function (t) {
+          return t.logoDataUrl && t.id !== "demo" && !yaAgregados[t.id];
+        });
+        if (!candidatos.length) {
+          U.toast("No hay laboratorios nuevos con logo para agregar — ya están todos, o ninguno tiene logo cargado en su perfil.", "info");
+          btn.disabled = false;
+          return;
+        }
+        var acciones = candidatos.map(function (t, i) {
+          var paisObj = BIO_CATALOG.PAISES.filter(function (p) { return p.id === t.pais; })[0];
+          var data = {
+            nombre: t.nombre, pais: paisObj ? paisObj.nombre : (t.pais || ""),
+            whatsapp: (t.telefonos || "").replace(/\D/g, ""), logoDataUrl: t.logoDataUrl,
+            mensaje: MENSAJE_RECOMENDACION_DEFECTO, frase: fraseSugerida(clientes.length + i), tenantId: t.id
+          };
+          return S.landingClientes.create(data);
+        });
+        Promise.all(acciones).then(function () {
+          U.toast(candidatos.length + " cliente(s) agregado(s) al carrusel — revisa su frase de recomendación antes de publicar.", "success");
+          cargarClientes();
+        }).catch(function (e) {
+          U.toast(e.message || "No se pudieron agregar todos — intenta de nuevo.", "error");
+        }).finally(function () { btn.disabled = false; });
+      });
+    }
 
     function abrirFormCliente(cliente) {
       var isEdit = !!cliente;
@@ -127,13 +191,13 @@
       // logos están ya cargados en el perfil de cada cliente, sáquelos de
       // ahí"). Solo se ofrece al agregar uno nuevo — al editar, se respeta
       // lo que ya se guardó aquí, por si se ajustó a mano a propósito.
-      var tenantsReales = isEdit ? [] : S.listTenants().filter(function (t) { return t.nombre; }).sort(function (a, b) { return a.nombre.localeCompare(b.nombre); });
+      var tenantsParaElegir = isEdit ? [] : tenantsReales;
       var wrap = U.openModal(
         '<h3 class="modal-title">' + (isEdit ? "Editar Cliente" : "Agregar Cliente al Carrusel") + "</h3>" +
         '<form id="cliente-form">' +
         '<div class="form-grid">' +
-        (tenantsReales.length ? '<div class="field" style="grid-column:span 2"><label>Laboratorio existente (opcional — autocompleta con su perfil real)</label><select id="f_clTenantId"><option value="">— Escribir manualmente —</option>' +
-          tenantsReales.map(function (t) { return '<option value="' + t.id + '">' + U.esc(t.nombre) + "</option>"; }).join("") +
+        (tenantsParaElegir.length ? '<div class="field" style="grid-column:span 2"><label>Laboratorio existente (opcional — autocompleta con su perfil real)</label><select id="f_clTenantId"><option value="">— Escribir manualmente —</option>' +
+          tenantsParaElegir.map(function (t) { return '<option value="' + t.id + '">' + U.esc(t.nombre) + "</option>"; }).join("") +
           "</select></div>" : "") +
         '<div class="field"><label>Nombre del Laboratorio *</label><input id="f_clNombre" value="' + U.esc(cliente.nombre) + '" required/></div>' +
         '<div class="field"><label>País (opcional, ej. Colombia 🇨🇴)</label><input id="f_clPais" value="' + U.esc(cliente.pais) + '"/></div>' +
@@ -153,7 +217,7 @@
       var selTenant = wrap.querySelector("#f_clTenantId");
       if (selTenant) selTenant.addEventListener("change", function () {
         if (!selTenant.value) return;
-        var t = S.getTenant(selTenant.value);
+        var t = tenantsParaElegir.filter(function (x) { return x.id === selTenant.value; })[0];
         if (!t) return;
         wrap.querySelector("#f_clNombre").value = t.nombre || "";
         var paisObj = BIO_CATALOG.PAISES.filter(function (p) { return p.id === t.pais; })[0];
@@ -186,7 +250,8 @@
         var data = {
           nombre: nombre, pais: wrap.querySelector("#f_clPais").value.trim(), whatsapp: whatsapp,
           logoDataUrl: logoDataUrlNuevo, mensaje: wrap.querySelector("#f_clMensaje").value.trim() || MENSAJE_RECOMENDACION_DEFECTO,
-          frase: wrap.querySelector("#f_clFrase").value.trim()
+          frase: wrap.querySelector("#f_clFrase").value.trim(),
+          tenantId: selTenant && selTenant.value ? selTenant.value : (cliente.tenantId || "")
         };
         var accion = isEdit ? S.landingClientes.update(cliente.id, data) : S.landingClientes.create(data);
         accion.then(function () {
