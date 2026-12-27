@@ -26,6 +26,26 @@
 
   var MENSAJE_RECOMENDACION_DEFECTO = "¡Hola! 👋 Somos el equipo de BIOsoft, el software de laboratorio clínico con Inteligencia Artificial. Como uno de nuestros laboratorios aliados, ¿nos regalas una recomendación cortica sobre tu experiencia con BIOsoft? Nos ayuda muchísimo a seguir creciendo. ¡Gracias totales! 🙌🔬";
 
+  // Frases de recomendación SUGERIDAS (ver "Frase para la sección de
+  // Reseñas" más abajo) — un punto de partida razonable mientras llega la
+  // frase real del cliente (ver el botón de WhatsApp de cada tarjeta, que
+  // ya le pide justo eso), nunca el texto final: el superadmin siempre
+  // puede y debe editarla antes de dejarla visible en la landing pública,
+  // idealmente reemplazándola por algo que ese cliente de verdad haya
+  // dicho. Varias opciones, elegidas por rotación simple, para que dos
+  // clientes seguidos no queden con la misma frase por defecto.
+  var FRASES_SUGERIDAS = [
+    "Desde que pasamos a BIOsoft entregamos los resultados mucho más rápido y nuestros pacientes lo notan de inmediato.",
+    "Dejamos atrás el papel y las planillas de Excel — ahora todo el laboratorio queda organizado y se ve mucho más profesional.",
+    "El soporte es muy atento y el sistema nos ha ayudado a ordenar toda la operación, de la recepción hasta la entrega del resultado.",
+    "Nuestros pacientes ahora consultan sus resultados en línea sin tener que llamarnos, y eso nos ahorra muchísimo tiempo en recepción.",
+    "La trazabilidad de cada muestra y cada resultado nos da mucha más tranquilidad a la hora de una auditoría.",
+    "Los reportes administrativos nos permiten ver de un vistazo cómo va el laboratorio cada mes, algo que antes nos tomaba horas armar a mano."
+  ];
+  function fraseSugerida(indice) {
+    return FRASES_SUGERIDAS[indice % FRASES_SUGERIDAS.length];
+  }
+
   window.BIO_VIEWS["landing-imagenes"] = function (root) {
     var session = BIO_AUTH.getSession();
     var actuales = {};
@@ -38,7 +58,7 @@
       '<div id="slots-grid" class="flex wrap gap-2" style="align-items:stretch;margin-bottom:20px"></div>' +
       '<div class="card"><div class="card-header"><h3 class="card-title">🤝 Nuestros Clientes</h3>' +
       '<button class="btn btn-primary btn-sm" id="btn-nuevo-cliente">' + U.icon("plus") + " Agregar Cliente</button></div>" +
-      '<p class="text-muted" style="margin-top:0">Logos de laboratorios clientes reales, en un carrusel grande y llamativo en la landing pública — para que un prospecto nuevo vea de un vistazo que ya tienes clientes en varios países. Cada logo lleva a un enlace de WhatsApp directo con ESE cliente, con un mensaje ya escrito pidiéndole una recomendación de BIOsoft.</p>' +
+      '<p class="text-muted" style="margin-top:0">Logos de laboratorios clientes reales, en un carrusel grande y llamativo en la landing pública, y su frase de recomendación en la sección "Reseñas" justo debajo — para que un prospecto nuevo vea de un vistazo que ya tienes clientes en varios países y lo que dicen de BIOsoft. Elige un laboratorio ya existente y se autocompleta con su logo y datos reales — sin tener que volver a subir nada.</p>' +
       '<div id="clientes-lista"><p class="text-muted" style="font-size:12.5px">Cargando…</p></div>' +
       "</div>";
 
@@ -73,6 +93,7 @@
           (c.logoDataUrl ? '<img src="' + c.logoDataUrl + '" style="width:72px;height:72px;border-radius:50%;object-fit:cover;margin:0 auto 10px;border:1px solid var(--border)"/>' : '<div style="width:72px;height:72px;border-radius:50%;background:var(--surface-2);margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:24px">🏥</div>') +
           '<b style="display:block;font-size:13.5px">' + U.esc(c.nombre || "—") + "</b>" +
           '<span class="text-muted" style="font-size:11.5px">' + U.esc(c.pais || "") + (c.pais && c.whatsapp ? " · " : "") + U.esc(c.whatsapp ? "+" + c.whatsapp : "") + "</span>" +
+          (c.frase ? '<p class="text-muted" style="font-size:11px;font-style:italic;margin:8px 0 0">"' + U.esc(c.frase.length > 90 ? c.frase.slice(0, 90) + "…" : c.frase) + '"</p>' : '<p class="text-muted" style="font-size:11px;margin:8px 0 0">Sin frase — no aparece en Reseñas todavía</p>') +
           '<div class="flex gap-2" style="margin-top:10px;justify-content:center">' +
           '<button class="btn btn-ghost btn-sm" data-editar-cliente="' + c.id + '">' + U.icon("edit") + "</button>" +
           '<button class="btn btn-ghost btn-sm text-danger" data-quitar-cliente="' + c.id + '">' + U.icon("trash") + "</button>" +
@@ -98,11 +119,22 @@
 
     function abrirFormCliente(cliente) {
       var isEdit = !!cliente;
-      cliente = cliente || { nombre: "", pais: "", whatsapp: "", logoDataUrl: "", mensaje: MENSAJE_RECOMENDACION_DEFECTO };
+      cliente = cliente || { nombre: "", pais: "", whatsapp: "", logoDataUrl: "", mensaje: MENSAJE_RECOMENDACION_DEFECTO, frase: fraseSugerida(clientes.length) };
+      // Laboratorios REALES ya dados de alta en BIOsoft (ver "Laboratorios
+      // Cliente" del superadmin): elegir uno aquí autocompleta nombre,
+      // país, WhatsApp y, sobre todo, el LOGO — directo de su perfil real,
+      // sin tener que volver a subir el archivo (caso real pedido: "los
+      // logos están ya cargados en el perfil de cada cliente, sáquelos de
+      // ahí"). Solo se ofrece al agregar uno nuevo — al editar, se respeta
+      // lo que ya se guardó aquí, por si se ajustó a mano a propósito.
+      var tenantsReales = isEdit ? [] : S.listTenants().filter(function (t) { return t.nombre; }).sort(function (a, b) { return a.nombre.localeCompare(b.nombre); });
       var wrap = U.openModal(
         '<h3 class="modal-title">' + (isEdit ? "Editar Cliente" : "Agregar Cliente al Carrusel") + "</h3>" +
         '<form id="cliente-form">' +
         '<div class="form-grid">' +
+        (tenantsReales.length ? '<div class="field" style="grid-column:span 2"><label>Laboratorio existente (opcional — autocompleta con su perfil real)</label><select id="f_clTenantId"><option value="">— Escribir manualmente —</option>' +
+          tenantsReales.map(function (t) { return '<option value="' + t.id + '">' + U.esc(t.nombre) + "</option>"; }).join("") +
+          "</select></div>" : "") +
         '<div class="field"><label>Nombre del Laboratorio *</label><input id="f_clNombre" value="' + U.esc(cliente.nombre) + '" required/></div>' +
         '<div class="field"><label>País (opcional, ej. Colombia 🇨🇴)</label><input id="f_clPais" value="' + U.esc(cliente.pais) + '"/></div>' +
         '<div class="field"><label>WhatsApp del cliente *</label><input id="f_clWhatsapp" placeholder="573001234567" value="' + U.esc(cliente.whatsapp) + '" required/></div>' +
@@ -110,12 +142,29 @@
         '<div class="field"><label>Logo</label><input type="file" id="f_clLogo" accept="image/*"/><div id="cl-logo-preview" style="margin-top:8px">' +
         (cliente.logoDataUrl ? '<img src="' + cliente.logoDataUrl + '" style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:1px solid var(--border)"/>' : '<span class="text-muted" style="font-size:12.5px">Sin logo — se usa un ícono genérico mientras tanto</span>') +
         "</div></div>" +
+        '<div class="field"><label>Frase de recomendación (aparece en la sección "Reseñas")</label><textarea id="f_clFrase" rows="3">' + U.esc(cliente.frase != null ? cliente.frase : fraseSugerida(clientes.length)) + "</textarea>" +
+        '<span class="text-muted" style="font-size:11px">Sugerencia editable — mejor aún si la cambias por algo que este cliente de verdad haya dicho (pídesela con el mensaje de WhatsApp de abajo, y reemplázala aquí cuando te responda). Déjala vacía para que este cliente no aparezca en "Reseñas", solo en el carrusel de logos.</span></div>' +
         '<div class="field"><label>Mensaje al pedirle la recomendación</label><textarea id="f_clMensaje" rows="4">' + U.esc(cliente.mensaje || MENSAJE_RECOMENDACION_DEFECTO) + "</textarea>" +
         '<span class="text-muted" style="font-size:11px">Esto es lo que se abre en WhatsApp al hacer clic en el logo de este cliente desde la landing — ya viene redactado, pero lo puedes ajustar.</span></div>' +
         '<div class="flex gap-2 justify-between" style="margin-top:10px"><button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button><button type="submit" class="btn btn-primary">' + U.icon("check") + " Guardar</button></div>" +
         "</form>"
       );
       var logoDataUrlNuevo = cliente.logoDataUrl || "";
+      var selTenant = wrap.querySelector("#f_clTenantId");
+      if (selTenant) selTenant.addEventListener("change", function () {
+        if (!selTenant.value) return;
+        var t = S.getTenant(selTenant.value);
+        if (!t) return;
+        wrap.querySelector("#f_clNombre").value = t.nombre || "";
+        var paisObj = BIO_CATALOG.PAISES.filter(function (p) { return p.id === t.pais; })[0];
+        wrap.querySelector("#f_clPais").value = paisObj ? paisObj.nombre : (t.pais || "");
+        wrap.querySelector("#f_clWhatsapp").value = (t.telefonos || "").replace(/\D/g, "");
+        logoDataUrlNuevo = t.logoDataUrl || "";
+        var preview = wrap.querySelector("#cl-logo-preview");
+        preview.innerHTML = logoDataUrlNuevo
+          ? '<img src="' + logoDataUrlNuevo + '" style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:1px solid var(--border)"/>'
+          : '<span class="text-muted" style="font-size:12.5px">Este laboratorio todavía no tiene logo cargado en su perfil — súbelo abajo.</span>';
+      });
       wrap.querySelector("#f_clLogo").addEventListener("change", function (e) {
         var file = e.target.files[0];
         if (!file) return;
@@ -136,7 +185,8 @@
         if (!nombre || !whatsapp) { U.toast("Completa el nombre del laboratorio y su WhatsApp.", "error"); return; }
         var data = {
           nombre: nombre, pais: wrap.querySelector("#f_clPais").value.trim(), whatsapp: whatsapp,
-          logoDataUrl: logoDataUrlNuevo, mensaje: wrap.querySelector("#f_clMensaje").value.trim() || MENSAJE_RECOMENDACION_DEFECTO
+          logoDataUrl: logoDataUrlNuevo, mensaje: wrap.querySelector("#f_clMensaje").value.trim() || MENSAJE_RECOMENDACION_DEFECTO,
+          frase: wrap.querySelector("#f_clFrase").value.trim()
         };
         var accion = isEdit ? S.landingClientes.update(cliente.id, data) : S.landingClientes.create(data);
         accion.then(function () {
