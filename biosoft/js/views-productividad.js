@@ -21,11 +21,34 @@
     }).join("") + "</div>";
   }
 
+  // Mismo patrón (duplicado a propósito, como en views-dashboard-patients.js
+  // y views-contabilidad.js) del banner "Viendo ahora" para pararse en una
+  // sede en particular — solo aparece si el laboratorio tiene Multisede
+  // activado y el usuario puede elegir vista de sede (ver
+  // BIO_AUTH.puedeElegirVistaSede). Antes esta pantalla ignoraba la sede
+  // por completo y mezclaba la productividad de TODAS las sedes en un solo
+  // número, lo que no sirve para comparar el desempeño de cada sede por
+  // separado (caso real pedido: "productividad mensual por sede").
+  function selectorSedeHtml(tenant) {
+    var sedes = C.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false; });
+    if (!sedes.length) return "";
+    var vista = BIO_AUTH.sedeVistaAdmin();
+    var nombreVista = vista ? (C.sedeNombre(tenant, vista) || "Sede desconocida") : "Todas las sedes";
+    return '<div class="selector-sede-banner">' +
+      '<div class="selector-sede-info"><span class="selector-sede-icono">🏢</span>' +
+      '<div><div class="selector-sede-label">Viendo ahora</div>' +
+      '<div class="selector-sede-actual">' + U.esc(nombreVista) + "</div></div></div>" +
+      '<select id="selector-sede-vista" class="selector-sede-select" title="Elegir qué sede ver en todo BIOsoft">' +
+      '<option value="">🔗 Todas las sedes (consolidado)</option>' +
+      sedes.map(function (s) { return '<option value="' + s.id + '" ' + (s.id === vista ? "selected" : "") + ">" + U.esc(s.nombre) + "</option>"; }).join("") +
+      "</select></div>";
+  }
+
   window.BIO_VIEWS.productividad = function (root) {
     var session = BIO_AUTH.getSession();
     var tenantId = session.tenantId;
     var tenant = S.getTenant(tenantId);
-    var orders = S.listOrders(tenantId);
+    var orders = BIO_AUTH.filtrarPorSedeActual(S.listOrders(tenantId));
     var mesStr = new Date().toISOString().slice(0, 7);
     var ordersMes = orders.filter(function (o) { return o.fechaOrden.slice(0, 7) === mesStr; });
 
@@ -58,6 +81,7 @@
     var maxBact = Math.max.apply(null, Object.keys(porBact).map(function (k) { return porBact[k]; }).concat([1]));
 
     root.innerHTML =
+      (tenant && tenant.multisede && BIO_AUTH.puedeElegirVistaSede(session) ? selectorSedeHtml(tenant) : "") +
       '<div class="kpi-grid">' +
         kpi(examenesProcesados, "Exámenes Procesados Este Mes") +
         kpi(Object.keys(pacientesSet).length, "Pacientes Atendidos") +
@@ -70,5 +94,13 @@
       '<div class="card"><div class="card-header"><h3 class="card-title">Exámenes validados por bacteriólogo (este mes)</h3></div>' +
       barsHtml(porBact, maxBact, function (k) { return k; }) +
       "</div>";
+
+    var selSedeVista = root.querySelector("#selector-sede-vista");
+    if (selSedeVista) selSedeVista.addEventListener("change", function () {
+      BIO_AUTH.setSedeVistaAdmin(selSedeVista.value);
+      U.toast(selSedeVista.value ? "Ahora viendo solo: " + (C.sedeNombre(tenant, selSedeVista.value) || "esa sede") + "." : "Ahora viendo todas las sedes juntas.", "success");
+      if (window.BIO_ROUTER) window.BIO_ROUTER.renderShell();
+      window.BIO_VIEWS.productividad(root);
+    });
   };
 })();

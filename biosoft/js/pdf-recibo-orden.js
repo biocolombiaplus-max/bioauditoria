@@ -139,11 +139,22 @@
     var tieneCopago = !!pago.tieneCopago;
     doc.setFontSize(9.5);
     var col1 = margin, col2 = pageW / 2 + 12;
+    // Mismo criterio que la Factura Clásica (ver pdf-factura-clasica.js):
+    // si el paciente es menor de edad y tiene acudiente registrado (ver
+    // C.esMenorDeEdad/paciente.acudiente en catalog.js), el recibo deja
+    // bien claro quién es el responsable — se agrega su nombre y se usa su
+    // documento, sin ocultar en ningún momento quién es el paciente real
+    // (caso real pedido: "que la factura salga con datos del padre o
+    // acudiente y se aclare eso"). No aplica si la orden es de un
+    // convenio: ahí quien responde por el pago es el convenio, no un
+    // acudiente.
+    var acudiente = (!order.convenioNombre && pac && C.esMenorDeEdad(pac) && pac.acudiente && pac.acudiente.nombre) ? pac.acudiente : null;
     var left = [
-      ["Paciente:", nombrePaciente(pac)],
-      ["Documento:", pac ? C.documentoVisible(tenant, pac) : "—"],
+      ["Paciente:", nombrePaciente(pac) + (acudiente ? " (menor de edad — " + (acudiente.parentesco || "Acudiente") + ")" : "")],
+      ["Documento:", acudiente ? C.documentoVisible(tenant, acudiente) : (pac ? C.documentoVisible(tenant, pac) : "—")],
       ["Orden N°:", String(order.numeroOrden)]
     ];
+    if (acudiente) left.splice(1, 0, ["Acudiente:", acudiente.nombre]);
     if (tenant.reciboConvenioComoCredito && order.convenioNombre) left.unshift(["Convenio:", order.convenioNombre]);
     var right = [
       ["Fecha de Pago:", new Date(pago.fecha || order.fechaOrden).toLocaleDateString("es-CO")]

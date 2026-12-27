@@ -619,7 +619,76 @@
         '<button class="btn btn-outline" style="flex:1" id="btn-rep-toma-excel">' + U.icon("download") + " Excel</button></div>" +
         "</div>" +
         "</div>" +
-        buildEstadisticasExamenHtml(tenant);
+        buildEstadisticasExamenHtml(tenant) +
+        buildProductividadSedeHtml(tenant);
+    }
+
+    // -------------------------------------------------------------------
+    // PRODUCTIVIDAD Y ESTADÍSTICAS POR SEDE — comparativo lado a lado de
+    // las mismas métricas que ya muestra "Productividad Mensual" (ver
+    // views-productividad.js), una fila por sede, para un mes elegido. Esa
+    // pantalla solo deja PARARSE en una sede a la vez (BIO_AUTH.sedeVistaAdmin);
+    // esto es lo complementario — ver TODAS juntas, una al lado de la otra,
+    // para comparar su desempeño (caso real pedido: "estadísticas por sede
+    // y productividad mensual por sede... que se genere en reportes
+    // administrativos"). Solo aparece con Multisede activado y más de una
+    // sede configurada — con una sola sede, "Productividad Mensual" ya
+    // alcanza y esta tabla sería una sola fila redundante.
+    // -------------------------------------------------------------------
+    function buildProductividadSedeHtml(tenant) {
+      if (!tenant.multisede) return "";
+      var sedes = BIO_CATALOG.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false; });
+      if (sedes.length < 2) return "";
+      return '<div style="margin-top:28px;padding-top:22px;border-top:1px solid var(--border)">' +
+        '<div class="flex gap-2" style="align-items:center;margin-bottom:4px"><span style="font-size:19px">🏢</span><h3 style="margin:0">Productividad y Estadísticas por Sede</h3></div>' +
+        '<p class="text-muted" style="margin:4px 0 14px">Compara el desempeño de todas tus sedes en un mismo mes: exámenes procesados, pacientes atendidos, tiempo promedio de entrega y la sección con mayor demanda de cada una.</p>' +
+        '<div class="field" style="max-width:220px;margin-bottom:10px"><label>Mes</label><input type="month" id="prodsede-mes" value="' + new Date().toISOString().slice(0, 7) + '"/></div>' +
+        '<button class="btn btn-primary" id="btn-prodsede-ver">' + U.icon("trending") + " Ver por Sede</button>" +
+        '<div id="prodsede-resultado" style="margin-top:14px"></div>' +
+        "</div>";
+    }
+
+    function calcularProductividadPorSede(tenantId, mesStr, sedes) {
+      var ordenesMes = S.listOrders(tenantId).filter(function (o) { return (o.fechaOrden || "").slice(0, 7) === mesStr; });
+      return sedes.map(function (sede) {
+        var ordenesSede = ordenesMes.filter(function (o) { return o.sedeId === sede.id; });
+        var examenesProcesados = 0, pacientesSet = {}, porSeccion = {}, horasTotales = 0, horasCount = 0;
+        ordenesSede.forEach(function (o) {
+          var tieneProcesado = false;
+          (o.examenes || []).forEach(function (ex) {
+            if (ex.estado === "validado" || ex.estado === "remitido") {
+              examenesProcesados++;
+              tieneProcesado = true;
+              porSeccion[ex.seccion] = (porSeccion[ex.seccion] || 0) + 1;
+              if (ex.fechaValidacion && o.fechaOrden) {
+                var h = (new Date(ex.fechaValidacion) - new Date(o.fechaOrden)) / 36e5;
+                if (h >= 0 && isFinite(h)) { horasTotales += h; horasCount++; }
+              }
+            }
+          });
+          if (tieneProcesado) pacientesSet[o.patientId] = true;
+        });
+        var seccionTopId = Object.keys(porSeccion).sort(function (a, b) { return porSeccion[b] - porSeccion[a]; })[0];
+        return {
+          nombre: sede.nombre,
+          examenesProcesados: examenesProcesados,
+          pacientesAtendidos: Object.keys(pacientesSet).length,
+          tiempoPromedio: horasCount ? (horasTotales / horasCount) : null,
+          seccionTop: seccionTopId ? BIO_CATALOG.seccionNombre(seccionTopId, S.getTenant(tenantId)) : "—"
+        };
+      });
+    }
+
+    function htmlResultadoProductividadSede(filas) {
+      if (!filas.some(function (f) { return f.examenesProcesados > 0; })) {
+        return '<p class="text-muted">No hay exámenes procesados en ninguna sede durante ese mes.</p>';
+      }
+      return '<div class="table-wrap"><table><thead><tr><th>Sede</th><th>Exámenes Procesados</th><th>Pacientes Atendidos</th><th>Tiempo Promedio de Entrega</th><th>Sección con Mayor Demanda</th></tr></thead><tbody>' +
+        filas.map(function (f) {
+          return "<tr><td><b>" + U.esc(f.nombre) + "</b></td><td>" + f.examenesProcesados + "</td><td>" + f.pacientesAtendidos + "</td><td>" +
+            (f.tiempoPromedio == null ? "—" : f.tiempoPromedio.toFixed(1) + " h") + "</td><td>" + U.esc(f.seccionTop) + "</td></tr>";
+        }).join("") +
+        "</tbody></table></div>";
     }
 
     // -------------------------------------------------------------------
@@ -1367,6 +1436,14 @@
         var contenedor = document.getElementById("stat-resultado");
         contenedor.innerHTML = htmlResultadoEstadisticas(stats, tenant);
         if (stats.total) wireTrendChartHover(contenedor, buildTrendChartSvg(stats.buckets));
+      });
+      var btnProdSedeVer = document.getElementById("btn-prodsede-ver");
+      if (btnProdSedeVer) btnProdSedeVer.addEventListener("click", function () {
+        var mesStr = document.getElementById("prodsede-mes").value;
+        if (!mesStr) { U.toast("Elige un mes.", "error"); return; }
+        var sedes = BIO_CATALOG.sedesEfectivas(tenant).filter(function (s) { return s.activa !== false; });
+        var filas = calcularProductividadPorSede(tenantId, mesStr, sedes);
+        document.getElementById("prodsede-resultado").innerHTML = htmlResultadoProductividadSede(filas);
       });
     }
 

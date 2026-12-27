@@ -77,6 +77,13 @@
       // por usuario, sin afectar a los demás.
       restringirPrecios: !!user.restringirPrecios,
       descuentoSoloPreestablecidos: !!user.descuentoSoloPreestablecidos,
+      // Permiso puntual para eliminar órdenes (ver "Usuarios del
+      // Laboratorio" → Editar): el Administrador siempre puede, sin
+      // importar esto (ver puedeEliminarOrdenes más abajo) — para
+      // cualquier otro rol, eliminar queda bloqueado salvo que se le
+      // marque este permiso, y aun así se le sigue pidiendo la clave de
+      // administrador al momento de eliminar (ver views-orders.js).
+      puedeEliminarOrdenes: !!user.puedeEliminarOrdenes,
       // sedeId: la sede fija de este usuario (ver AISLAMIENTO POR SEDE más
       // abajo). verTodasLasSedes: aunque tenga una sede fija asignada, el
       // Administrador le dio permiso de además poder ver el consolidado de
@@ -258,6 +265,17 @@
     return !!(s && s.permisosExtra && s.permisosExtra.indexOf(id) !== -1);
   }
 
+  /* El Administrador (y el superadmin) siempre puede eliminar una orden;
+     cualquier otro rol solo si se le marcó el permiso puntual
+     "puedeEliminarOrdenes" al editarlo (ver views-admin.js). Esto solo
+     decide si el botón de eliminar aparece/funciona en absoluto — al
+     eliminar de verdad, views-orders.js igual pide la clave de
+     administrador (verificarClaveAdmin), caso tenga o no este permiso. */
+  function puedeEliminarOrdenes() {
+    var s = getSession();
+    return !!(s && (s.rol === "admin" || s.rol === "superadmin" || s.puedeEliminarOrdenes));
+  }
+
   /* Envía el correo de restablecimiento de contraseña de Firebase. Por
      seguridad, nunca revela si el correo existe o no en el sistema: un
      "usuario no encontrado" se responde igual que un envío exitoso, para no
@@ -405,6 +423,7 @@
     currentTenant: currentTenant,
     isRole: isRole,
     tienePermisoExtra: tienePermisoExtra,
+    puedeEliminarOrdenes: puedeEliminarOrdenes,
     verificarClaveAdmin: verificarClaveAdmin,
     recuperarContrasena: recuperarContrasena,
     cambiarCorreoPropio: cambiarCorreoPropio,

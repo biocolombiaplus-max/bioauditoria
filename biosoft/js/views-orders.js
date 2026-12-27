@@ -295,19 +295,48 @@
     // Para cuando una orden se creó de más por error (ej. dos veces
     // seguidas para el mismo paciente) — borra la orden completa, sin
     // dejar ningún rastro "cancelado" a la vista. No toca al paciente ni
-    // a ningún otro dato.
+    // a ningún otro dato. El botón ya no aparece para quien no tenga
+    // permiso (ver BIO_AUTH.puedeEliminarOrdenes en la fila de arriba),
+    // pero aun con permiso (o siendo Administrador) se exige la MISMA
+    // clave de administrador que corregir/editar un resultado ya
+    // validado, más el motivo — doble candado real, no solo un confirm()
+    // de navegador que cualquiera podía aceptar sin pensar (caso real
+    // pedido: "que sea todo muy pro para que haya seguridad").
     root.querySelectorAll("[data-eliminar-orden]").forEach(function (b) {
       b.addEventListener("click", function () {
         var o = orders.filter(function (x) { return x.id === b.dataset.eliminarOrden; })[0];
         if (!o) return;
-        var pac = S.getPatient(o.patientId);
-        if (!confirm('¿Eliminar la orden ' + o.numeroOrden + " de " + (pac ? U.nombreCompleto(pac) : "este paciente") + "? Esta acción no se puede deshacer.")) return;
-        S.deleteOrder(o.id);
-        var session2 = BIO_AUTH.getSession();
-        S.addAudit(session2.tenantId, session2.nombre, session2.rol, "DELETE_ORDER", "orden", o.id, "Eliminó la orden " + o.numeroOrden + ".");
-        U.toast("Orden eliminada.", "success");
-        renderList(root);
+        abrirConfirmacionEliminarOrden(o, root);
       });
+    });
+  }
+
+  // Mismo patrón que abrirCorreccion() en views-results.js para corregir un
+  // resultado ya validado: pide la clave de administrador del laboratorio
+  // (BIO_AUTH.verificarClaveAdmin — ya es "sí" automático para el
+  // superadmin) y el motivo, dejando trazabilidad completa en la
+  // auditoría. Reemplaza al antiguo confirm() del navegador, que cualquiera
+  // con el botón visible podía aceptar sin ninguna verificación real.
+  function abrirConfirmacionEliminarOrden(o, root) {
+    var pac = S.getPatient(o.patientId);
+    var wrap = U.openModal(
+      '<h3 class="modal-title">' + U.icon("lock") + " Eliminar Orden " + U.esc(o.numeroOrden) + "</h3>" +
+      '<p class="text-muted">Vas a eliminar por completo la orden de <b>' + (pac ? U.esc(U.nombreCompleto(pac)) : "este paciente") + '</b>. Esta acción no se puede deshacer. Para continuar se requiere la clave de administrador del laboratorio y el motivo, dejando trazabilidad completa (usuario, fecha y hora).</p>' +
+      '<div class="field"><label>Clave de administrador *</label><div class="password-field-wrap"><input type="password" id="eo-clave"/>' + U.passwordToggleBtnHtml() + "</div></div>" +
+      '<div class="field"><label>Motivo de la eliminación *</label><textarea id="eo-motivo" placeholder="Ej: Orden duplicada por error, se creó dos veces para el mismo paciente."></textarea></div>' +
+      '<div class="flex gap-2 justify-between"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-danger" id="eo-continuar">' + U.icon("trash") + " Eliminar Orden</button></div>"
+    );
+    wrap.querySelector("#eo-continuar").addEventListener("click", function () {
+      var clave = wrap.querySelector("#eo-clave").value;
+      var motivo = wrap.querySelector("#eo-motivo").value.trim();
+      if (!motivo) { U.toast("Describe el motivo de la eliminación.", "error"); return; }
+      if (!BIO_AUTH.verificarClaveAdmin(clave)) { U.toast("Clave de administrador incorrecta.", "error"); return; }
+      S.deleteOrder(o.id);
+      var session2 = BIO_AUTH.getSession();
+      S.addAudit(session2.tenantId, session2.nombre, session2.rol, "DELETE_ORDER", "orden", o.id, "Eliminó la orden " + o.numeroOrden + ". Motivo: " + motivo);
+      U.closeModal(wrap);
+      U.toast("Orden eliminada.", "success");
+      renderList(root);
     });
   }
 
@@ -340,7 +369,7 @@
       '<td><span class="badge badge-' + (o.prioridad === "Urgente" ? "urgente" : "rutina") + '">' + o.prioridad + "</span></td>" +
       "<td>" + o.examenes.length + "</td>" + (conPrecio ? "<td>" + (o.valorCobrar ? fmtMoneda(o.valorCobrar) + fmtMonedaEquiv(tenant, o.valorCobrar) + (o.monedaPago ? ' <span class="text-muted" style="font-size:11px">· ' + o.monedaPago + "</span>" : "") : "—") + "</td>" : "") + celdaPago +
       "<td>" + window.BIO_badgeEstado(o.estadoGeneral) + '</td><td class="flex gap-2 wrap"><button class="btn btn-outline btn-sm" data-view="' + o.id + '">Ver</button>' +
-      '<button class="btn btn-ghost btn-sm" data-eliminar-orden="' + o.id + '" title="Eliminar esta orden (ej. se creó de más por error)">' + U.icon("trash") + "</button></td></tr>";
+      (BIO_AUTH.puedeEliminarOrdenes() ? '<button class="btn btn-ghost btn-sm" data-eliminar-orden="' + o.id + '" title="Eliminar esta orden (ej. se creó de más por error) — pide clave de administrador">' + U.icon("trash") + "</button>" : "") + "</td></tr>";
     if (!abierto) return filaPrincipal;
     return filaPrincipal + '<tr class="fila-examen-detalle"><td colspan="' + colspanTotal + '"><div class="orden-examenes-lista">' +
       o.examenes.map(function (ex, idx) {

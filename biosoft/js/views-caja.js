@@ -345,7 +345,8 @@
       if (!t) { U.toast("No se encontró ese cierre.", "error"); return; }
       var filas = pagosOrdenesEnVentana(t.fechaApertura, t.fechaCierre);
       var bytes = window.BIO_PDF_CIERRE_CAJA.buildCierreCajaPDF(filas, tenant, t.fechaApertura, t.fechaCierre, null,
-        { baseInicial: t.baseInicial, porMoneda: t.desglosePorMoneda || {}, observaciones: t.observacionesCierre || "" });
+        { baseInicial: t.baseInicial, porMoneda: t.desglosePorMoneda || {}, observaciones: t.observacionesCierre || "" },
+        { abiertoPor: t.abiertoPor, cerradoPor: t.cerradoPor });
       U.downloadBytes(bytes, "Cierre_Caja_" + new Date(t.fechaCierre).toISOString().slice(0, 10) + ".pdf");
       U.toast("PDF del cierre descargado.", "success");
     }
@@ -629,7 +630,8 @@
         S.addAudit(session.tenantId, session.nombre, session.rol, "CERRAR_CAJA", "caja", turno.id,
           "Cerró la caja — esperado " + fmtMoneda(r.esperado) + ", contado " + fmtMoneda(montoContadoBaseTotal) + (cerrado.diferencia ? ", diferencia " + fmtMoneda(cerrado.diferencia) : ", sin diferencia") + ".");
         var bytes = window.BIO_PDF_CIERRE_CAJA.buildCierreCajaPDF(r.filas, tenant, turno.fechaApertura, turno.fechaCierre, null,
-          { baseInicial: turno.baseInicial, porMoneda: desglosePorMoneda, observaciones: observaciones });
+          { baseInicial: turno.baseInicial, porMoneda: desglosePorMoneda, observaciones: observaciones },
+          { abiertoPor: turno.abiertoPor, cerradoPor: session.nombre });
         U.downloadBytes(bytes, "Cierre_Caja_" + new Date(turno.fechaCierre).toISOString().slice(0, 10) + ".pdf");
         U.closeModal(wrap);
         U.toast("Caja cerrada.", "success");

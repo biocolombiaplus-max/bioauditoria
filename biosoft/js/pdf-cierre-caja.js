@@ -152,8 +152,14 @@
      recibido (ver views-reports.js: un cargo 100% a crédito de un
      convenio, sin copago, no entra aquí porque ese día no entró nada a
      caja). monedaFiltro (opcional): si el reporte ya viene restringido a
-     una sola moneda, se muestra en el subtítulo. */
-  function buildCierreCajaPDF(filas, tenant, desde, hasta, monedaFiltro, arqueo) {
+     una sola moneda, se muestra en el subtítulo. usuarios (opcional):
+     { abiertoPor, cerradoPor } — quién abrió/cerró ESE turno puntual, para
+     que el PDF deje constancia de quién lo realizó (caso real pedido: "al
+     imprimir el informe me debe decir qué usuario lo realizó"). Solo se
+     pasa desde el cierre de un turno real (ver views-caja.js); el reporte
+     de "Cierre de Caja" de Reportes Administrativos cubre un rango de
+     fechas libre, no un turno de una sola persona, así que no trae esto. */
+  function buildCierreCajaPDF(filas, tenant, desde, hasta, monedaFiltro, arqueo, usuarios) {
     var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
     var doc = new jsPDFCtor({ unit: "pt", format: "letter" });
     var ctx = encabezado(doc, tenant, "CIERRE DE CAJA" + (monedaFiltro ? " — " + monedaFiltro : ""));
@@ -161,7 +167,15 @@
 
     doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(60, 60, 60);
     doc.text("Periodo: " + fmtFecha(desde) + " — " + fmtFecha(hasta) + "   ·   Solo pagos con dinero recibido (no incluye cargos 100% a crédito de convenio)", margin, y, { maxWidth: pageW - margin * 2 });
-    y += 22;
+    y += 14;
+
+    if (usuarios && (usuarios.abiertoPor || usuarios.cerradoPor)) {
+      doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(60, 60, 60);
+      doc.text("Abierto por: " + (usuarios.abiertoPor || "—") + "   ·   Cerrado por: " + (usuarios.cerradoPor || "—"), margin, y);
+      y += 16;
+    } else {
+      y += 8;
+    }
 
     if (arqueo) y = tablaArqueo(doc, y, margin, pageW, rgb, arqueo);
 

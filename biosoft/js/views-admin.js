@@ -116,6 +116,7 @@
       return "<tr><td><b>" + U.esc(u.nombre) + "</b>" + (contacto ? "<div class='text-muted' style='font-size:11px'>" + U.esc(contacto) + "</div>" : "") + "</td><td>" + U.esc(u.username) + "</td><td>" + U.esc(C.rolLabel(u.rol, tenant && tenant.pais)) + "</td>" +
         "<td>" + (u.rol === "aliado" ? (convenioDelAliado ? "🤝 " + U.esc(convenioDelAliado.nombre) : '<span class="text-danger">⚠ Sin convenio asignado</span>') : u.rol === "bacteriologo" ? (u.secciones && u.secciones.length ? u.secciones.map(function (s) { return C.seccionNombre(s, tenant); }).join(", ") : "—") : "") +
         (u.puedeGestionarRemisiones ? ' <span class="badge badge-preliminar" title="Puede gestionar remisiones a laboratorio de referencia">Remisiones</span>' : "") +
+        (u.puedeEliminarOrdenes ? ' <span class="badge badge-preliminar" title="Puede eliminar órdenes (con clave de administrador)">🔒 Eliminar Órdenes</span>' : "") +
         (u.permisosExtra && u.permisosExtra.length ? u.permisosExtra.map(function (r) {
           var p = C.PERMISOS_EXTRA_DISPONIBLES.filter(function (x) { return x.route === r; })[0];
           return p ? ' <span class="badge badge-preliminar" title="Permiso adicional">' + U.esc(p.label) + "</span>" : "";
@@ -243,6 +244,7 @@
           '<div id="secciones-box" class="field"></div>' +
           '<div id="permisos-extra-box" class="field"></div>' +
           '<div id="permisos-restringidos-box" class="field"></div>' +
+          '<div id="puede-eliminar-ordenes-box" class="field"></div>' +
           '<div id="convenio-aliado-box" class="field"></div>' +
           '<div id="firma-box"></div>' +
           '<div class="flex gap-2 justify-between" style="margin-top:6px">' +
@@ -329,6 +331,24 @@
         box.innerHTML = '<div class="checkbox-row" style="margin-top:-8px"><input type="checkbox" id="f_verTodasLasSedes" ' + (checked ? "checked" : "") + '/><label style="margin:0" for="f_verTodasLasSedes">🔗 Permitir que este usuario vea todas las sedes cuando lo necesite</label></div>' +
           '<p class="text-muted" style="margin:4px 0 14px;font-size:12px">Con esto marcado, podrá elegir en el Panel Principal entre ver solo su sede o el consolidado de todas — igual que el Administrador. Sin marcar, queda encerrado solo en la sede asignada arriba, sin excepción.</p>';
       }
+      // El Administrador SIEMPRE puede eliminar una orden (ver
+      // BIO_AUTH.puedeEliminarOrdenes). Para cualquier otro rol, eliminar
+      // está bloqueado por defecto — se le puede dar ese permiso puntual
+      // aquí, pero aun teniéndolo, al eliminar se le sigue pidiendo la
+      // clave de administrador (ver views-orders.js), igual que para
+      // corregir un resultado ya validado: doble candado — permiso Y
+      // clave — no solo uno de los dos (caso real pedido: "solo se puede
+      // hacer desde el usuario administrador o a los usuarios que se les
+      // dé permiso... que ingrese clave la misma que usa para eliminar o
+      // editar un resultado").
+      function renderPuedeEliminarOrdenes() {
+        var box = wrap.querySelector("#puede-eliminar-ordenes-box");
+        if (!box) return;
+        var rol = wrap.querySelector("#f_rol").value;
+        if (rol === "admin" || rol === "aliado" || rol === "contador") { box.innerHTML = ""; return; }
+        var checked = !!user.puedeEliminarOrdenes;
+        box.innerHTML = '<div class="checkbox-row" style="margin-top:10px"><input type="checkbox" id="f_puedeEliminarOrdenes" ' + (checked ? "checked" : "") + '/><label style="margin:0" for="f_puedeEliminarOrdenes">🔒 Puede eliminar órdenes (además deberá ingresar la clave de administrador al hacerlo)</label></div>';
+      }
       // Un usuario "aliado" no es personal del laboratorio: es el acceso de
       // solo consulta que se le entrega a una empresa/convenio (ver
       // "🤝 Convenios" en Cotizaciones) para que vea SOLO los resultados
@@ -386,13 +406,14 @@
           reader.readAsDataURL(file);
         });
       }
-      wrap.querySelector("#f_rol").addEventListener("change", function () { renderSecciones(); renderPermisosExtra(); renderPermisosRestringidos(); renderVerTodasSedes(); renderConvenioAliado(); renderFirma(); });
+      wrap.querySelector("#f_rol").addEventListener("change", function () { renderSecciones(); renderPermisosExtra(); renderPermisosRestringidos(); renderVerTodasSedes(); renderPuedeEliminarOrdenes(); renderConvenioAliado(); renderFirma(); });
       var selSedeForm = wrap.querySelector("#f_sedeId");
       if (selSedeForm) selSedeForm.addEventListener("change", renderVerTodasSedes);
       renderSecciones();
       renderPermisosExtra();
       renderPermisosRestringidos();
       renderVerTodasSedes();
+      renderPuedeEliminarOrdenes();
       renderConvenioAliado();
       renderFirma();
 
@@ -423,11 +444,13 @@
         var chkRemisiones = wrap.querySelector("#f_puedeGestionarRemisiones");
         var selSede = wrap.querySelector("#f_sedeId");
         var chkVerTodasSedes = wrap.querySelector("#f_verTodasLasSedes");
+        var chkEliminarOrdenes = wrap.querySelector("#f_puedeEliminarOrdenes");
         var data = {
           nombre: g("nombre"), numeroDocumento: g("numeroDocumento"), correoContacto: g("correoContacto"), telefonoContacto: U.leerTelefonoCompuesto(wrap, "telefonoContacto"),
           username: g("username"), rol: g("rol"), secciones: secciones, tenantId: session.tenantId, activo: true,
           puedeGestionarRemisiones: false, sedeId: selSede ? selSede.value : "",
-          verTodasLasSedes: !!(chkVerTodasSedes && chkVerTodasSedes.checked)
+          verTodasLasSedes: !!(chkVerTodasSedes && chkVerTodasSedes.checked),
+          puedeEliminarOrdenes: !!(chkEliminarOrdenes && chkEliminarOrdenes.checked)
         };
         if (data.rol === "bacteriologo" && chkRemisiones) data.puedeGestionarRemisiones = chkRemisiones.checked;
         if (BIO_ROUTER.permisosBaseRestringiblesParaRol(data.rol).length) {
