@@ -357,6 +357,36 @@ fbq('track', 'PageView');
   .lp-wa-typing i:nth-child(3) { animation-delay:.3s; }
   @keyframes lpWaBounce { 0%, 60%, 100% { transform:translateY(0); opacity:.5; } 30% { transform:translateY(-4px); opacity:1; } }
 
+  /* Mockup animado "Control de Calidad con IA" (ver
+     js/landing-demo-calidad.js) — reemplaza la captura de pantalla fija por
+     una gráfica de Levey-Jennings que se dibuja sola, punto por punto, con
+     la IA "analizando" en vivo hasta detectar el punto fuera de control y
+     explicar qué hacer. Mismo espíritu que el resto de mockups animados:
+     arranca solo al entrar en pantalla, deja el estado final fijo si el
+     visitante pidió "reducir movimiento". */
+  .lp-calidad-card { background:#fff; border-radius:18px; box-shadow: 0 30px 70px -16px rgba(15,23,42,.32); border:1px solid rgba(15,23,42,.06); padding:20px 20px 16px; }
+  .lp-calidad-head { display:flex; flex-direction:column; gap:4px; margin-bottom:4px; }
+  .lp-calidad-titulo { font-weight:800; font-size:15px; color:var(--text); }
+  .lp-calidad-sub { font-size:11.5px; color:var(--text-muted); }
+  .lp-calidad-ia-badge { position:static; align-self:flex-start; margin-top:6px; transition: background .3s ease; }
+  .lp-calidad-ia-badge.lp-calidad-ia-lista { background: linear-gradient(135deg,#10b981,#059669); animation:none; }
+  .lp-calidad-chart-wrap { margin:14px 0 6px; }
+  .lp-calidad-svg { width:100%; height:auto; display:block; overflow:visible; }
+  .lp-calidad-axis-label { font-size:8.5px; fill:#94a3b8; }
+  .lp-calidad-line-path { fill:none; stroke:#6366f1; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; transition: d .4s ease; }
+  .lp-calidad-point { fill:#6366f1; stroke:#fff; stroke-width:2; opacity:0; animation: lpCalidadPop .4s ease forwards; }
+  .lp-calidad-point-aviso { fill:#f59e0b; }
+  @keyframes lpCalidadPop { from { opacity:0; r:0; } to { opacity:1; } }
+  .lp-calidad-alerta { max-height:0; overflow:hidden; opacity:0; transition: max-height .4s ease, opacity .4s ease, margin .4s ease; border-radius:12px; font-size:12.5px; line-height:1.5; font-weight:600; }
+  .lp-calidad-alerta.activa { max-height:140px; opacity:1; margin:12px 0 10px; padding:12px 14px; background: linear-gradient(135deg, rgba(245,158,11,.14), rgba(239,68,68,.08)); border:1.5px solid rgba(245,158,11,.45); color:#92400e; }
+  .lp-calidad-tabla-wrap { overflow-x:auto; }
+  .lp-calidad-tabla { width:100%; border-collapse:collapse; font-size:11.5px; }
+  .lp-calidad-tabla th { text-align:left; color:var(--text-muted); font-weight:700; padding:6px 8px; border-bottom:1.5px solid var(--border); font-size:10px; text-transform:uppercase; letter-spacing:.03em; }
+  .lp-calidad-tabla td { padding:7px 8px; border-bottom:1px solid #f1f5f9; opacity:0; animation: lpWaIn .3s ease forwards; }
+  .lp-calidad-badge-ok, .lp-calidad-badge-aviso { display:inline-block; font-size:10px; font-weight:800; padding:2px 9px; border-radius:20px; }
+  .lp-calidad-badge-ok { background:#dcfce7; color:#15803d; }
+  .lp-calidad-badge-aviso { background:#fef3c7; color:#92400e; }
+
   /* Mockup "Creador de Imágenes": ya que el ejemplo real no puede traer un
      fondo fotográfico de laboratorio, se construye una vista previa con
      CSS/SVG (nunca presentada como una foto real) con ese fondo tipo
@@ -1078,10 +1108,25 @@ fbq('track', 'PageView');
     <h2>La IA que analiza, decide y te dice qué hacer — no solo "dibuja" una gráfica</h2>
     <p class="lead">Esta es la verdadera diferencia de BIOsoft frente a cualquier otro software de laboratorio: no te entrega una gráfica para que tú la interpretes — <b>la Inteligencia Artificial de BIOsoft analiza cada dato, aplica las reglas de Westgard y te dice al instante si tu control está bien, en aviso o si debes repetir la prueba</b>, con la recomendación exacta de qué revisar. Es como tener un experto en control de calidad trabajando contigo las 24 horas.</p>
     <div class="lp-pdf-showcase">
-      <div class="lp-pdf-image-wrap">
+      <div class="lp-pdf-image-wrap" id="lp-calidad-wrap">
         <span class="lp-nuevo-badge">✨ NUEVO</span>
-        <span class="lp-ia-badge lp-ia-badge-punto">🤖 IA analizando en tiempo real</span>
-        <img src="assets/screenshots/control-calidad.jpg" alt="Módulo de Control de Calidad de BIOsoft con gráfica de Levey-Jennings, reglas de Westgard y recomendaciones inteligentes" class="lp-pdf-image" loading="lazy"/>
+        <div class="lp-calidad-card">
+          <div class="lp-calidad-head">
+            <div class="lp-calidad-titulo">📈 Hemoglobina — Normal</div>
+            <div class="lp-calidad-sub">Lote HB-2026-04 · Media 13.5 ± 0.4 g/dL</div>
+            <span class="lp-ia-badge lp-calidad-ia-badge" id="lp-calidad-ia-badge">🤖 IA analizando en tiempo real</span>
+          </div>
+          <div class="lp-calidad-chart-wrap">
+            <svg class="lp-calidad-svg" id="lp-calidad-svg" viewBox="0 0 600 220"></svg>
+          </div>
+          <div class="lp-calidad-alerta" id="lp-calidad-alerta"></div>
+          <div class="lp-calidad-tabla-wrap">
+            <table class="lp-calidad-tabla">
+              <thead><tr><th>Fecha</th><th>Valor</th><th>Z</th><th>Estado</th></tr></thead>
+              <tbody id="lp-calidad-tbody"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
       <div class="lp-pdf-side">
         <div class="lp-pdf-feature"><span>🧠</span> Análisis inteligente que detecta errores antes de liberar resultados</div>
@@ -1582,6 +1627,7 @@ fbq('track', 'PageView');
   <script src="js/landing-tracker.js?v=1"></script>
   <script src="js/landing-demo-resultados.js?v=1"></script>
   <script src="js/landing-demo-whatsapp.js?v=1"></script>
+  <script src="js/landing-demo-calidad.js?v=1"></script>
   <script src="js/demo-whatsapp-capture.js?v=2"></script>
   <script>
     document.getElementById("sections-list").innerHTML = BIO_CATALOG.SECCIONES.map(function (s) {
