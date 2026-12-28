@@ -138,14 +138,16 @@
 
     // ---- Datos del cliente / de la orden, en dos columnas ----------------
     var col1 = margin, col2 = pageW / 2 + 10;
-    // A un paciente menor de edad no se le puede facturar directamente —
-    // si tiene un acudiente registrado (ver C.esMenorDeEdad/paciente.acudiente
-    // en catalog.js, capturado al crear/editar el paciente) y la orden no
-    // tiene convenio (que ya manda sobre cualquier otro dato del cliente),
-    // la factura sale con los datos del acudiente en vez de los del propio
-    // paciente — que de todas formas se sigue viendo abajo en "Paciente:",
-    // para que quede claro a quién se le hizo el examen.
-    var acudiente = (!order.convenioNombre && pac && C.esMenorDeEdad(pac) && pac.acudiente && pac.acudiente.nombre) ? pac.acudiente : null;
+    // A quién se le factura de verdad, cuando la orden no tiene convenio
+    // (que ya manda sobre cualquier otro dato del cliente) — ver
+    // C.responsableFacturacion en catalog.js: o bien el paciente pidió
+    // explícitamente facturar a un tercero (persona o empresa distinta),
+    // o es menor de edad y tiene acudiente registrado, o se factura al
+    // propio paciente. El paciente real sigue viéndose abajo en
+    // "Paciente:" en los dos primeros casos, para que quede claro a quién
+    // se le hizo el examen.
+    var responsable = order.convenioNombre ? null : C.responsableFacturacion(pac);
+    var acudiente = responsable ? responsable.datos : null;
     var nombreCliente = order.convenioNombre || (acudiente ? acudiente.nombre : nombrePaciente(pac));
     var left = [
       ["Nombre:", nombreCliente],
@@ -162,7 +164,7 @@
       ["Cédula/RIF:", acudiente ? C.documentoVisible(tenant, acudiente) : (pac ? C.documentoVisible(tenant, pac) : "—")],
       ["Fecha:", fmtFecha(factura.fecha)],
       ["N° de Orden:", String(order.numeroOrden)],
-      ["Paciente:", nombrePaciente(pac) + (acudiente ? " (menor de edad — " + (acudiente.parentesco || "Acudiente") + ")" : "")]
+      ["Paciente:", nombrePaciente(pac) + (!acudiente ? "" : responsable.tipo === "tercero" ? " (facturado a un tercero, a solicitud del paciente)" : " (menor de edad — " + (acudiente.parentesco || "Acudiente") + ")")]
     ];
     doc.setFontSize(9);
     var filasInfo = Math.max(left.length, right.length);

@@ -140,21 +140,23 @@
     doc.setFontSize(9.5);
     var col1 = margin, col2 = pageW / 2 + 12;
     // Mismo criterio que la Factura Clásica (ver pdf-factura-clasica.js):
-    // si el paciente es menor de edad y tiene acudiente registrado (ver
-    // C.esMenorDeEdad/paciente.acudiente en catalog.js), el recibo deja
-    // bien claro quién es el responsable — se agrega su nombre y se usa su
-    // documento, sin ocultar en ningún momento quién es el paciente real
-    // (caso real pedido: "que la factura salga con datos del padre o
-    // acudiente y se aclare eso"). No aplica si la orden es de un
-    // convenio: ahí quien responde por el pago es el convenio, no un
-    // acudiente.
-    var acudiente = (!order.convenioNombre && pac && C.esMenorDeEdad(pac) && pac.acudiente && pac.acudiente.nombre) ? pac.acudiente : null;
+    // a quién se le factura de verdad, cuando la orden no tiene convenio
+    // (ver C.responsableFacturacion en catalog.js) — o bien el paciente
+    // pidió explícitamente facturar a un tercero (persona o empresa
+    // distinta), o es menor de edad y tiene acudiente registrado; el
+    // recibo deja bien claro quién es el responsable — se agrega su
+    // nombre y se usa su documento, sin ocultar en ningún momento quién es
+    // el paciente real (caso real pedido: "que la factura salga con datos
+    // del padre o acudiente y se aclare eso"). No aplica si la orden es de
+    // un convenio: ahí quien responde por el pago es el convenio.
+    var responsable = order.convenioNombre ? null : C.responsableFacturacion(pac);
+    var acudiente = responsable ? responsable.datos : null;
     var left = [
-      ["Paciente:", nombrePaciente(pac) + (acudiente ? " (menor de edad — " + (acudiente.parentesco || "Acudiente") + ")" : "")],
+      ["Paciente:", nombrePaciente(pac) + (!acudiente ? "" : responsable.tipo === "tercero" ? " (facturado a un tercero, a solicitud del paciente)" : " (menor de edad — " + (acudiente.parentesco || "Acudiente") + ")")],
       ["Documento:", acudiente ? C.documentoVisible(tenant, acudiente) : (pac ? C.documentoVisible(tenant, pac) : "—")],
       ["Orden N°:", String(order.numeroOrden)]
     ];
-    if (acudiente) left.splice(1, 0, ["Acudiente:", acudiente.nombre]);
+    if (acudiente) left.splice(1, 0, [responsable.tipo === "tercero" ? "Facturado a:" : "Acudiente:", acudiente.nombre]);
     if (tenant.reciboConvenioComoCredito && order.convenioNombre) left.unshift(["Convenio:", order.convenioNombre]);
     var right = [
       ["Fecha de Pago:", new Date(pago.fecha || order.fechaOrden).toLocaleDateString("es-CO")]

@@ -401,7 +401,7 @@
           (patients.length ? patients.map(rowPatient).join("") : '<tr><td colspan="' + (tenant.pais === "CO" ? 7 : 6) + '" class="text-muted">No hay pacientes registrados. Crea el primero con "Nuevo Paciente".</td></tr>') +
           "</tbody></table></div></div>";
 
-      document.getElementById("btn-new-pac").addEventListener("click", function () { openPatientForm(null, renderList); });
+      document.getElementById("btn-new-pac").addEventListener("click", function () { openPatientForm(null, function () { renderList(); }); });
       var inputBuscar = document.getElementById("pac-search");
       inputBuscar.addEventListener("input", function (e) { renderList(e.target.value); });
       // El foco se pierde en cada re-render (innerHTML rehace el input desde
@@ -773,6 +773,25 @@
         '<fieldset><legend>Toma de Muestra</legend><div class="form-grid">' +
           sel("auxiliarTomaMuestra", "Auxiliar que Tomó la Muestra", auxOptions(patient.auxiliarTomaMuestra)) +
         "</div></fieldset>" +
+        // Opt-in y colapsado por defecto a propósito: solo debe aparecer
+        // activo cuando el PACIENTE (de cualquier edad, no solo un menor)
+        // pide expresamente que la factura salga a nombre de otra persona
+        // o empresa — para no enredar ni confundir a la inmensa mayoría
+        // que no necesita esto. Independiente del fieldset de Acudiente de
+        // arriba (ese sigue siendo automático según la edad); los dos
+        // nunca aplican a la vez (ver C.responsableFacturacion en
+        // catalog.js, que resuelve la prioridad al generar la factura).
+        '<fieldset id="pac-tercero-fieldset"><legend>🧾 Facturar a Nombre de un Tercero</legend>' +
+        '<label class="checkbox-row"><input type="checkbox" id="f_facturarTerceroActivo" ' + (patient.facturarTerceroActivo ? "checked" : "") + '/> El paciente pidió que la factura salga a nombre de otra persona o empresa (no a su propio nombre)</label>' +
+        '<p class="text-muted" style="margin:6px 0 10px">Actívalo <b>solo si el paciente lo solicita</b>. El informe de resultados siempre sale a nombre del paciente — esto únicamente cambia a quién se le factura el cobro.</p>' +
+        '<div id="pac-tercero-box" class="form-grid" style="margin-top:4px">' +
+        sel("terceroTipo", "Tipo de Tercero", ["Persona Natural", "Empresa / Razón Social"].map(function (t) { return '<option ' + (t === (patient.facturarTercero && patient.facturarTercero.tipo) ? "selected" : "") + ">" + t + "</option>"; }).join("")) +
+        inp("terceroNombre", "Nombre Completo o Razón Social", patient.facturarTercero && patient.facturarTercero.nombre) +
+        sel("terceroTipoDocumento", "Tipo de Documento", docOptions(patient.pais, patient.facturarTercero && patient.facturarTercero.tipoDocumento)) +
+        inp("terceroNumeroDocumento", "Número de Documento", patient.facturarTercero && patient.facturarTercero.numeroDocumento) +
+        U.telefonoInputHtml("terceroTelefono", "Teléfono / WhatsApp", patient.facturarTercero && patient.facturarTercero.telefono, patient.pais) +
+        inp("terceroDireccion", "Dirección (si es distinta a la del paciente)", patient.facturarTercero && patient.facturarTercero.direccion) +
+        "</div></fieldset>" +
         '<fieldset><legend>Observaciones</legend><textarea id="f_observaciones">' + U.esc(patient.observaciones || "") + "</textarea></fieldset>" +
         '<div class="flex gap-2 justify-between" style="margin-top:6px">' +
           '<button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button>' +
@@ -924,6 +943,15 @@
     wrap.querySelector("#f_fechaNacimiento").addEventListener("input", actualizarVisibilidadAcudiente);
     wrap.querySelector("#f_edadAnios").addEventListener("input", actualizarVisibilidadAcudiente);
     actualizarVisibilidadAcudiente();
+    // Facturar a Tercero: independiente de la edad, solo se despliega la
+    // caja de detalle si el checkbox está marcado — colapsada por defecto
+    // para no distraer al que llena el formulario sin necesitarla.
+    (function () {
+      var chk = wrap.querySelector("#f_facturarTerceroActivo"), box = wrap.querySelector("#pac-tercero-box");
+      function actualizar() { box.style.display = chk.checked ? "" : "none"; }
+      chk.addEventListener("change", actualizar);
+      actualizar();
+    })();
     // Se llama al final, ya con todo lo demás wireado — en modo Animal
     // vuelve a ocultar el Acudiente (sin importar la edad) y aplica las
     // demás etiquetas/campos propios de ese modo.
@@ -994,6 +1022,24 @@
         var el = wrap.querySelector("#f_" + par[0]);
         if (el && acudientePrevio[par[1]] != null) el.value = acudientePrevio[par[1]];
       });
+      // Facturar a Tercero: si el paciente encontrado ya lo tenía
+      // configurado de una visita anterior, se precarga igual que el
+      // acudiente de arriba (y se despliega la caja de detalle).
+      var terceroPrevio = encontrado.facturarTercero || {};
+      var terTelPrevio = U.parsearTelefono(terceroPrevio.telefono, encontrado.pais || wrap.querySelector("#f_pais").value);
+      var terCodPrevio = wrap.querySelector("#f_terceroTelefono_cod");
+      var terInputPrevio = wrap.querySelector("#f_terceroTelefono");
+      if (terCodPrevio) terCodPrevio.value = terTelPrevio.codigo;
+      if (terInputPrevio) terInputPrevio.value = terTelPrevio.local;
+      [["terceroTipo", "tipo"], ["terceroNombre", "nombre"], ["terceroTipoDocumento", "tipoDocumento"], ["terceroNumeroDocumento", "numeroDocumento"], ["terceroDireccion", "direccion"]].forEach(function (par) {
+        var el = wrap.querySelector("#f_" + par[0]);
+        if (el && terceroPrevio[par[1]] != null) el.value = terceroPrevio[par[1]];
+      });
+      var chkTerceroPrevio = wrap.querySelector("#f_facturarTerceroActivo");
+      if (chkTerceroPrevio && encontrado.facturarTerceroActivo) {
+        chkTerceroPrevio.checked = true;
+        chkTerceroPrevio.dispatchEvent(new Event("change"));
+      }
       // La toma de muestra es un evento nuevo cada vez que el paciente
       // vuelve, así que aquí NO se precarga el auxiliar de su registro
       // anterior — se deja en el valor por defecto (quien tiene la sesión
@@ -1068,7 +1114,19 @@
         especie: esAnimal ? g("especie") : "", raza: esAnimal ? g("raza") : "", colorSenas: esAnimal ? g("colorSenas") : "",
         dueno: esAnimal ? {
           nombre: g("duenoNombre"), telefono: U.leerTelefonoCompuesto(wrap, "duenoTelefono"), direccion: g("duenoDireccion")
-        } : {}
+        } : {},
+        // Facturar a Tercero (ver fieldset "🧾 Facturar a Nombre de un
+        // Tercero" más arriba): a diferencia de "acudiente", esto aplica a
+        // CUALQUIER paciente (no solo menores) y es 100% opt-in — se guarda
+        // igual aunque quede vacío, pero solo se usa en la factura si
+        // facturarTerceroActivo quedó en true (ver C.responsableFacturacion
+        // en catalog.js, que decide la prioridad entre este y acudiente).
+        facturarTerceroActivo: wrap.querySelector("#f_facturarTerceroActivo").checked,
+        facturarTercero: {
+          tipo: g("terceroTipo"), nombre: g("terceroNombre"),
+          tipoDocumento: g("terceroTipoDocumento"), numeroDocumento: g("terceroNumeroDocumento"),
+          telefono: U.leerTelefonoCompuesto(wrap, "terceroTelefono"), direccion: g("terceroDireccion")
+        }
       };
       if (!data.numeroDocumento || !data.primerNombre || (!esAnimal && !data.primerApellido)) {
         U.toast(esAnimal ? "Completa el documento del dueño y el nombre de la mascota." : ingresoNombreCompleto ? "Completa el documento y escribe al menos el nombre y el apellido del paciente." : "Completa los campos obligatorios: documento, primer nombre y primer apellido.", "error");
@@ -1087,6 +1145,10 @@
       // que es justo lo que no se puede hacer con un menor de edad. No
       // aplica a un paciente Animal (factura siempre al dueño).
       if (!esAnimal && C.esMenorDeEdad(data) && !data.acudiente.nombre && !confirm("Este paciente es menor de edad y no completaste los datos del padre/madre/acudiente — si no se registran, la factura saldría a nombre del paciente (que no se le puede facturar directamente). ¿Guardar de todas formas sin esos datos?")) return;
+      if (data.facturarTerceroActivo && !data.facturarTercero.nombre) {
+        U.toast("Activaste 'Facturar a Nombre de un Tercero' pero no escribiste el nombre del tercero.", "error");
+        return;
+      }
       if (isEdit || pacienteExistenteId) {
         var idAActualizar = isEdit ? patient.id : pacienteExistenteId;
         S.updatePatient(idAActualizar, data);

@@ -2643,6 +2643,34 @@
     var edad = edadDecimalDelPaciente(paciente);
     return edad != null && edad < 18;
   }
+
+  /* A quién se le factura de verdad una orden de este paciente, cuando no
+     es de un convenio (ahí el convenio siempre manda, ver pdf-factura-
+     clasica.js/pdf-recibo-orden.js) — dos casos, nunca los dos a la vez:
+
+     1. El paciente (de cualquier edad) PIDIÓ explícitamente facturar a un
+        tercero — otra persona o una empresa/razón social — (ver
+        "🧾 Facturar a Nombre de un Tercero" en el formulario de Paciente,
+        paciente.facturarTerceroActivo/paciente.facturarTercero). Gana
+        siempre que esté activo, sin importar la edad: es una decisión
+        explícita de ESTE paciente en particular, no un supuesto del
+        sistema.
+     2. Si no pidió tercero pero SÍ es menor de edad y tiene acudiente
+        registrado (paciente.acudiente): se le sigue facturando al
+        padre/madre/acudiente, como ya funcionaba.
+
+     Nunca ambos — un paciente con tercero activo no necesita (ni usa) los
+     datos del acudiente para facturación, así tenga los dos guardados. */
+  function responsableFacturacion(paciente) {
+    if (!paciente) return null;
+    if (paciente.facturarTerceroActivo && paciente.facturarTercero && paciente.facturarTercero.nombre) {
+      return { tipo: "tercero", datos: paciente.facturarTercero };
+    }
+    if (esMenorDeEdad(paciente) && paciente.acudiente && paciente.acudiente.nombre) {
+      return { tipo: "menor", datos: paciente.acudiente };
+    }
+    return null;
+  }
   function especificidadBanda(b) {
     var s = 0;
     if (b.genero && b.genero !== "ambos") s += 2;
@@ -3160,6 +3188,7 @@
     edadEnAniosDecimal: edadEnAniosDecimal,
     edadDecimalDelPaciente: edadDecimalDelPaciente,
     esMenorDeEdad: esMenorDeEdad,
+    responsableFacturacion: responsableFacturacion,
     seleccionarBanda: seleccionarBanda,
     candidatosBanda: candidatosBanda,
     bandaPorEtiqueta: bandaPorEtiqueta,
