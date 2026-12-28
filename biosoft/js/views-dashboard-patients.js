@@ -711,17 +711,27 @@
         "</div>" +
         '<p class="text-muted" style="margin:0 0 8px">Ingresa la fecha de nacimiento o, si no se conoce, al menos la edad aproximada — no hace falta llenar los dos.</p></fieldset>' +
         '<fieldset id="pac-acudiente-fieldset" style="display:none">' +
-        '<legend>Padre, Madre o Acudiente (para facturar)</legend>' +
-        '<p class="text-muted" style="margin-top:0">A un paciente menor de edad no se le puede facturar directamente — completa estos datos para que la factura (nunca el informe de resultados, que siempre sale a nombre del paciente) se genere a nombre de quien sí responde por el pago.</p>' +
+        '<legend>Padre, Madre, Acudiente o Razón Social (para facturar)</legend>' +
+        '<p class="text-muted" style="margin-top:0">A un paciente menor de edad no se le puede facturar directamente — completa estos datos para que la factura (nunca el informe de resultados, que siempre sale a nombre del paciente) se genere a nombre de quien sí responde por el pago: el padre, la madre, un acudiente/tutor legal, o la razón social de la empresa/convenio que cubre el gasto.</p>' +
         '<div class="form-grid">' +
-        sel("acudienteParentesco", "Parentesco", ["Padre", "Madre", "Acudiente / Tutor legal"].map(function (p) { return '<option ' + (p === (patient.acudiente && patient.acudiente.parentesco) ? "selected" : "") + ">" + p + "</option>"; }).join("")) +
-        inp("acudienteNombre", "Nombre Completo", patient.acudiente && patient.acudiente.nombre) +
+        sel("acudienteParentesco", "Parentesco", ["Padre", "Madre", "Acudiente / Tutor legal", "Razón Social / Empresa"].map(function (p) { return '<option ' + (p === (patient.acudiente && patient.acudiente.parentesco) ? "selected" : "") + ">" + p + "</option>"; }).join("")) +
+        inp("acudienteNombre", "Nombre Completo (o Razón Social, si aplica)", patient.acudiente && patient.acudiente.nombre) +
         sel("acudienteTipoDocumento", "Tipo de Documento", docOptions(patient.pais, patient.acudiente && patient.acudiente.tipoDocumento)) +
         inp("acudienteNumeroDocumento", "Número de Documento", patient.acudiente && patient.acudiente.numeroDocumento) +
         U.telefonoInputHtml("acudienteTelefono", "Teléfono / WhatsApp", patient.acudiente && patient.acudiente.telefono, patient.pais) +
         inp("acudienteDireccion", "Dirección (si es distinta a la del paciente)", patient.acudiente && patient.acudiente.direccion) +
         "</div></fieldset>" +
         '<fieldset><legend id="pac-nombres-legend">Nombres</legend>' +
+        // Aviso bien visible, SOLO mientras el paciente sea menor de edad
+        // (se muestra/oculta junto con el fieldset del acudiente, ver
+        // actualizarVisibilidadAcudiente) — el riesgo real reportado es
+        // que, con el acudiente justo arriba, quien digita la orden
+        // termine escribiendo por error el nombre del padre/madre AQUÍ en
+        // vez del nombre del menor, o viceversa. Un color fuerte (no el
+        // texto-muted gris de siempre) para que de verdad llame la
+        // atención en vez de perderse entre el resto de la ayuda del
+        // formulario.
+        '<div id="pac-nombres-alerta-menor" style="display:none;margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#fef3c7;border:1.5px solid #f59e0b;color:#92400e;font-weight:700;font-size:13px">⚠️ Estos son los datos del PACIENTE (el menor de edad) — NO los del padre, madre o acudiente de arriba.</div>' +
         // Para una mascota, un solo renglón con su nombre basta — los 4
         // campos de nombre/apellidos de un paciente humano no tienen
         // sentido para un animal (bug real reportado: se veían igual,
@@ -908,6 +918,8 @@
         edadAnios: wrap.querySelector("#f_edadAnios").value
       });
       wrap.querySelector("#pac-acudiente-fieldset").style.display = esMenor ? "" : "none";
+      var elAlertaMenor = wrap.querySelector("#pac-nombres-alerta-menor");
+      if (elAlertaMenor) elAlertaMenor.style.display = esMenor ? "" : "none";
     }
     wrap.querySelector("#f_fechaNacimiento").addEventListener("input", actualizarVisibilidadAcudiente);
     wrap.querySelector("#f_edadAnios").addEventListener("input", actualizarVisibilidadAcudiente);
