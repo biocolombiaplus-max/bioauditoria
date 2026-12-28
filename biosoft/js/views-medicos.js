@@ -26,6 +26,116 @@
     return fmtMoneda(m.valorTarifa) + " por orden remitida";
   }
 
+  // -------------------------------------------------------------------
+  // CARGA MASIVA DESDE EXCEL — mismo patrón ya usado en Cotizador (Lista
+  // de Precios y Laboratorios de Referencia, ver views-cotizador.js):
+  // plantilla descargable con un ejemplo, y al subirla se busca el
+  // encabezado en las primeras filas (tolera columnas en cualquier orden,
+  // y variantes razonables de cada nombre — "Teléfono"/"Celular",
+  // "Correo"/"Email", etc.) en vez de exigir un formato exacto. Solo
+  // "Nombre" es obligatorio; el resto, si falta, simplemente queda vacío
+  // (o con el valor por defecto "Fijo por orden remitida"). Un médico que
+  // ya existe (mismo nombre, sin importar mayúsculas/tildes) se ACTUALIZA
+  // en vez de duplicarse — así se puede volver a subir el mismo archivo
+  // después de corregirlo, o para ajustar la comisión de varios a la vez,
+  // sin generar registros repetidos.
+  function descargarPlantillaMedicos() {
+    var ws = XLSX.utils.json_to_sheet([{
+      Nombre: "Dr. Juan Pérez", Documento: "123456789", Especialidad: "Medicina General",
+      "Teléfono": "3001234567", Correo: "juan.perez@email.com",
+      "Tipo de Comisión": "Fijo por orden remitida", "Valor Comisión": 15000
+    }]);
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Médicos Remitentes");
+    XLSX.writeFile(wb, "Plantilla_Medicos_Remitentes_BIOsoft.xlsx");
+  }
+
+  function ubicarEncabezadoMedicos(filas) {
+    var maxFilasABuscar = Math.min(filas.length, 15);
+    for (var f = 0; f < maxFilasABuscar; f++) {
+      var fila = filas[f] || [];
+      var col = { nombre: -1, documento: -1, especialidad: -1, telefono: -1, email: -1, tipoTarifa: -1, valorTarifa: -1 };
+      for (var c = 0; c < fila.length; c++) {
+        var t = U.normalizar(String(fila[c] || ""));
+        if (col.nombre === -1 && t.indexOf("nombre") !== -1) col.nombre = c;
+        if (col.documento === -1 && (t.indexOf("documento") !== -1 || t.indexOf("cedula") !== -1 || t.indexOf("nit") !== -1)) col.documento = c;
+        if (col.especialidad === -1 && t.indexOf("especialidad") !== -1) col.especialidad = c;
+        if (col.telefono === -1 && (t.indexOf("telefono") !== -1 || t.indexOf("celular") !== -1 || t.indexOf("whatsapp") !== -1)) col.telefono = c;
+        if (col.email === -1 && (t.indexOf("correo") !== -1 || t.indexOf("email") !== -1 || t.indexOf("mail") !== -1)) col.email = c;
+        if (col.tipoTarifa === -1 && t.indexOf("tipo") !== -1 && (t.indexOf("comision") !== -1 || t.indexOf("tarifa") !== -1)) col.tipoTarifa = c;
+        if (col.valorTarifa === -1 && t.indexOf("tipo") === -1 && (t.indexOf("valor") !== -1 || t.indexOf("comision") !== -1 || t.indexOf("tarifa") !== -1)) col.valorTarifa = c;
+      }
+      if (col.nombre !== -1) return Object.assign({ fila: f }, col);
+    }
+    return null;
+  }
+
+  // Texto libre de la columna "Tipo de Comisión" -> clave interna. Tolera
+  // que el laboratorio escriba exactamente la etiqueta que ve en el
+  // formulario ("Fijo por orden remitida", "% del valor de la orden",
+  // etc.) o algo más corto ("Por examen", "Porcentaje") — si no reconoce
+  // nada, asume "Fijo por orden" (el valor por defecto de siempre).
+  function tipoTarifaDesdeTexto(texto) {
+    var t = U.normalizar(String(texto || ""));
+    if (t.indexOf("%") !== -1 || t.indexOf("porcentaje") !== -1) return "porcentaje";
+    if (t.indexOf("examen") !== -1) return "fijo_examen";
+    return "fijo_orden";
+  }
+
+  function subirExcelMedicos(e, tenantId, session, onListo) {
+    var file = e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      try {
+        var wb = XLSX.read(new Uint8Array(ev.target.result), { type: "array" });
+        var filasValidas = [];
+        wb.SheetNames.forEach(function (nombreHoja) {
+          var filas = XLSX.utils.sheet_to_json(wb.Sheets[nombreHoja], { header: 1, defval: "" });
+          var col = ubicarEncabezadoMedicos(filas);
+          if (!col) return;
+          for (var i = col.fila + 1; i < filas.length; i++) {
+            var fila = filas[i];
+            var nombre = String(fila[col.nombre] || "").trim();
+            if (!nombre) continue;
+            filasValidas.push({
+              nombre: nombre,
+              documento: col.documento !== -1 ? String(fila[col.documento] || "").trim() : "",
+              especialidad: col.especialidad !== -1 ? String(fila[col.especialidad] || "").trim() : "",
+              telefono: col.telefono !== -1 ? String(fila[col.telefono] || "").trim() : "",
+              email: col.email !== -1 ? String(fila[col.email] || "").trim() : "",
+              tipoTarifa: col.tipoTarifa !== -1 ? tipoTarifaDesdeTexto(fila[col.tipoTarifa]) : "fijo_orden",
+              valorTarifa: col.valorTarifa !== -1 ? (parseFloat(String(fila[col.valorTarifa]).replace(/[^0-9,.\-]/g, "").replace(/\./g, "").replace(",", ".")) || 0) : 0
+            });
+          }
+        });
+        if (!filasValidas.length) {
+          U.toast('No encontramos la columna "Nombre" en el archivo. Descarga la plantilla para ver el formato esperado.', "error");
+          return;
+        }
+        var existentesPorNombre = {};
+        S.medicos.list(tenantId).forEach(function (m) { existentesPorNombre[U.normalizar(m.nombre)] = m; });
+        var creados = 0, actualizados = 0;
+        filasValidas.forEach(function (fila) {
+          var existente = existentesPorNombre[U.normalizar(fila.nombre)];
+          if (existente) {
+            S.medicos.update(existente.id, fila);
+            actualizados++;
+          } else {
+            S.medicos.create(Object.assign({ tenantId: tenantId, activo: true }, fila));
+            creados++;
+          }
+        });
+        S.addAudit(tenantId, session.nombre, session.rol, "IMPORT_MEDICOS_EXCEL", "medico", "", "Cargó médicos remitentes desde Excel: " + creados + " nuevo(s), " + actualizados + " actualizado(s).");
+        U.toast(creados + " médico(s) nuevo(s) y " + actualizados + " actualizado(s) desde el Excel.", "success");
+        if (onListo) onListo();
+      } catch (err) {
+        U.toast("No se pudo leer el archivo: " + err.message, "error");
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
   window.BIO_VIEWS.medicos = function (root) {
     var session = BIO_AUTH.getSession();
     var tenantId = session.tenantId;
@@ -41,11 +151,19 @@
       root.innerHTML =
         '<div class="card"><div class="card-header"><h3 class="card-title">Médicos Remitentes</h3>' +
         '<button class="btn btn-primary btn-sm" id="btn-nuevo-medico">' + U.icon("plus") + " Nuevo Médico</button></div>" +
-        '<p class="text-muted" style="margin-top:0">Registra a cada médico externo que te remite pacientes y la comisión que le pagas — fija por orden, fija por examen, o un porcentaje del valor de la orden. Con esto ya puedes generar "Comisiones a Médicos Remitentes" en Reportes Administrativos para saber cuánto le debes pagar a cada uno en un periodo.</p>' +
+        '<p class="text-muted" style="margin-top:0">Registra a cada médico externo que te remite pacientes y la comisión que le pagas — fija por orden, fija por examen, o un porcentaje del valor de la orden. Con esto ya puedes generar "Comisiones a Médicos Remitentes" en Reportes Administrativos para saber cuánto le debes pagar a cada uno en un periodo. ¿Son muchos? Descarga la plantilla, complétala y súbela de una sola vez — luego puedes seguir editando a cada uno normalmente desde aquí.</p>' +
+        '<div class="flex gap-2 wrap" style="margin-bottom:14px">' +
+        '<button class="btn btn-outline btn-sm" id="btn-descargar-plantilla-medicos">' + U.icon("download") + " Descargar Plantilla Excel</button>" +
+        '<label class="btn btn-outline btn-sm" style="cursor:pointer">' + U.icon("plus") + ' Cargar Médicos desde Excel<input type="file" id="input-excel-medicos" accept=".xlsx,.xls,.csv" style="display:none"/></label>' +
+        "</div>" +
         '<div id="medicos-grid" class="flex wrap gap-2" style="align-items:stretch">' +
         (medicos.length ? medicos.map(medicoCardHtml).join("") : '<p class="text-muted">Aún no has registrado ningún médico remitente.</p>') +
         "</div></div>";
       document.getElementById("btn-nuevo-medico").addEventListener("click", function () { abrirFormMedico(null); });
+      document.getElementById("btn-descargar-plantilla-medicos").addEventListener("click", descargarPlantillaMedicos);
+      document.getElementById("input-excel-medicos").addEventListener("change", function (e) {
+        subirExcelMedicos(e, tenantId, session, function () { e.target.value = ""; cargar(); });
+      });
       document.querySelectorAll("[data-editar-medico]").forEach(function (b) {
         b.addEventListener("click", function () { abrirFormMedico(medicos.filter(function (m) { return m.id === b.dataset.editarMedico; })[0]); });
       });
