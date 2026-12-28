@@ -1341,6 +1341,11 @@
           return fecha >= desde && fecha <= hasta;
         }).forEach(function (o) {
           var medico = medicosPorId[o.medicoRemitenteId];
+          // Un médico marcado "sin comisión" (ver "Médicos Remitentes" en
+          // Administración) no entra a este reporte en absoluto — ni
+          // siquiera con $0 — para no confundir con uno que sí tiene
+          // comisión configurada pero dio $0 en un periodo puntual.
+          if (medico.comisionActiva === false) return;
           var pac = S.getPatient(o.patientId);
           var numExamenes = o.examenes ? o.examenes.length : 0;
           // Si el médico tiene tarifas especiales configuradas para

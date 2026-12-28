@@ -141,9 +141,17 @@
     var tenantId = session.tenantId;
     var tenant = BIO_AUTH.currentTenant();
     var medicos = [];
+    // Listas de precios "cargadas" que un médico puede usar como su lista
+    // exclusiva (ver abrirFormMedico) — las MISMAS que ya existen en
+    // Cotizaciones → Convenios, reutilizadas tal cual, nunca un catálogo
+    // aparte: un convenio ya es, en el fondo, "una lista de precios con
+    // nombre" (precio general con descuento, o precios puntuales por
+    // examen), exactamente lo que un médico remitente también necesita.
+    var convenios = [];
 
     function cargar() {
       medicos = S.medicos.list(tenantId);
+      convenios = S.cotizador.listConvenios(tenantId).filter(function (c) { return c.activo; });
       build();
     }
 
@@ -181,6 +189,20 @@
       });
     }
 
+    // "Comisión activa" por defecto para no cambiarle el comportamiento a
+    // ningún médico ya configurado ANTES de que existiera este interruptor
+    // (todos ya traían tipoTarifa/valorTarifa listos para calcular su
+    // comisión) — "Descuento" y "Lista exclusiva" sí nacen apagados por
+    // defecto, son conceptos nuevos que nadie tenía configurado todavía.
+    function comisionActiva(m) { return m.comisionActiva !== false; }
+    function descuentoActivo(m) { return !!m.descuentoActivo && m.descuentoPorcentaje > 0; }
+    function listaExclusivaActiva(m) { return !!m.listaExclusivaActiva && !!m.listaExclusivaConvenioId; }
+    function nombreListaDelMedico(m) {
+      if (!listaExclusivaActiva(m)) return "Lista General";
+      var cv = convenios.filter(function (c) { return c.id === m.listaExclusivaConvenioId; })[0];
+      return cv ? cv.nombre : "Lista General";
+    }
+
     function medicoCardHtml(m) {
       // "Tarifas Especiales" (comisión distinta para exámenes puntuales,
       // ej. más costosos) solo tiene sentido cuando la comisión base ya es
@@ -193,19 +215,29 @@
         "</div>" +
         (m.especialidad ? '<p class="text-muted" style="margin:2px 0;font-size:12.5px">' + U.esc(m.especialidad) + "</p>" : "") +
         (m.documento ? '<p class="text-muted" style="margin:0 0 4px;font-size:12px">Doc. ' + U.esc(m.documento) + "</p>" : "") +
-        '<p style="margin:8px 0 4px;font-size:13px">Comisión: <b>' + tarifaTexto(m) + "</b></p>" +
+        '<div style="margin:10px 0;padding:9px 10px;background:var(--surface-2);border-radius:8px;font-size:12.5px;line-height:1.7">' +
+        '<div>🤝 Comisión: <b>' + (comisionActiva(m) ? tarifaTexto(m) : "No aplica") + "</b></div>" +
+        '<div>💲 Descuento a pacientes: <b>' + (descuentoActivo(m) ? m.descuentoPorcentaje + "%" : "No aplica") + "</b></div>" +
+        '<div>📋 Lista de precios: <b>' + U.esc(nombreListaDelMedico(m)) + "</b></div>" +
+        "</div>" +
         (numEspeciales ? '<p class="text-muted" style="margin:0 0 4px;font-size:12px">💲 ' + numEspeciales + " examen(es) con tarifa especial</p>" : "") +
         (m.telefono || m.email ? '<p class="text-muted" style="margin:0 0 10px;font-size:12px">' + [m.telefono, m.email].filter(Boolean).map(U.esc).join(" · ") + "</p>" : '<div style="margin-bottom:10px"></div>') +
         '<div class="flex gap-2 wrap">' +
         '<button type="button" class="btn btn-ghost btn-sm" data-editar-medico="' + m.id + '">' + U.icon("edit") + " Editar</button>" +
-        (m.tipoTarifa === "fijo_examen" ? '<button type="button" class="btn btn-outline btn-sm" data-tarifas-especiales="' + m.id + '">💲 Tarifas Especiales</button>' : "") +
+        (m.tipoTarifa === "fijo_examen" && comisionActiva(m) ? '<button type="button" class="btn btn-outline btn-sm" data-tarifas-especiales="' + m.id + '">💲 Tarifas Especiales</button>' : "") +
         '<button type="button" class="btn btn-ghost btn-sm" data-eliminar-medico="' + m.id + '">' + U.icon("trash") + " Eliminar</button>" +
         "</div></div>";
     }
 
     function abrirFormMedico(medico) {
       var esNuevo = !medico;
-      medico = medico || { nombre: "", documento: "", especialidad: "", telefono: "", email: "", tipoTarifa: "fijo_orden", valorTarifa: 0, activo: true };
+      medico = medico || {
+        nombre: "", documento: "", especialidad: "", telefono: "", email: "",
+        tipoTarifa: "fijo_orden", valorTarifa: 0, comisionActiva: true,
+        descuentoActivo: false, descuentoPorcentaje: 0,
+        listaExclusivaActiva: false, listaExclusivaConvenioId: "",
+        activo: true
+      };
       var wrap = U.openModal(
         '<h3 class="modal-title">' + (esNuevo ? "Nuevo Médico Remitente" : "Editar Médico Remitente") + "</h3>" +
         '<div class="form-grid">' +
@@ -215,19 +247,62 @@
         F.inp("med-telefono", "Teléfono", medico.telefono) +
         F.inp("med-email", "Correo Electrónico", medico.email) +
         "</div>" +
-        '<div class="form-grid" style="margin-top:6px">' +
+
+        // ---- Comisión por remisión (lo que el laboratorio le paga a él) ----
+        '<fieldset style="margin-top:14px"><legend>🤝 Comisión por Remisión</legend>' +
+        '<label class="checkbox-row"><input type="checkbox" id="med-comisionActiva" ' + (medico.comisionActiva !== false ? "checked" : "") + '/> Se le paga comisión por cada paciente que remite</label>' +
+        '<div id="med-comision-box" class="form-grid" style="margin-top:10px">' +
         F.sel("med-tipotarifa", "Tipo de Comisión", Object.keys(TIPOS_TARIFA).map(function (k) { return '<option value="' + k + '" ' + (medico.tipoTarifa === k ? "selected" : "") + ">" + TIPOS_TARIFA[k] + "</option>"; }).join("")) +
         '<div class="field"><label id="med-valortarifa-label">' + (medico.tipoTarifa === "porcentaje" ? "Porcentaje (%)" : "Valor") + '</label><input type="number" step="any" min="0" id="med-valortarifa" value="' + (medico.valorTarifa || 0) + '"/></div>' +
+        "</div></fieldset>" +
+
+        // ---- Descuento a sus pacientes (lo que el paciente paga de menos) ----
+        '<fieldset style="margin-top:12px"><legend>💲 Descuento a sus Pacientes</legend>' +
+        '<label class="checkbox-row"><input type="checkbox" id="med-descuentoActivo" ' + (medico.descuentoActivo ? "checked" : "") + '/> Los pacientes que remite reciben un descuento</label>' +
+        '<div id="med-descuento-box" style="margin-top:10px;max-width:220px">' +
+        '<div class="field"><label>Porcentaje de descuento (%)</label><input type="number" step="any" min="0" max="100" id="med-descuentoPorcentaje" value="' + (medico.descuentoPorcentaje || 0) + '"/></div>' +
+        "</div></fieldset>" +
+
+        // ---- Lista de precios sobre la que aplica todo lo anterior ----
+        '<fieldset style="margin-top:12px"><legend>📋 Lista de Precios</legend>' +
+        '<label class="checkbox-row"><input type="checkbox" id="med-listaExclusivaActiva" ' + (medico.listaExclusivaActiva ? "checked" : "") + '/> Usa una lista de precios exclusiva (no la Lista General)</label>' +
+        '<div id="med-lista-box" style="margin-top:10px">' +
+        (convenios.length
+          ? F.sel("med-listaExclusivaConvenioId", "Lista de precios a usar", convenios.map(function (c) { return '<option value="' + c.id + '" ' + (c.id === medico.listaExclusivaConvenioId ? "selected" : "") + ">" + U.esc(c.nombre) + "</option>"; }).join(""))
+          : '<p class="text-muted" style="font-size:12.5px;margin:0">Aún no tienes ninguna lista de precios creada — créala primero en Cotizaciones → 🤝 Convenios, aunque sea solo para este médico.</p>') +
         "</div>" +
-        '<label class="checkbox-row" style="margin-top:10px"><input type="checkbox" id="med-activo" ' + (medico.activo === false ? "" : "checked") + '/> Médico activo (aparece para elegir en Nueva Orden)</label>' +
-        '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="btn-guardar-medico">' + (esNuevo ? "Crear Médico" : "Guardar Cambios") + "</button></div>"
+        '<p class="text-muted" style="margin:10px 0 0;font-size:12px">En Nueva Orden, al elegir este médico (y sin seleccionar un convenio aparte), los exámenes se cobran según la lista elegida aquí; sin una lista exclusiva, se cobran según la <b>Lista General</b> de precios — el descuento de arriba, si está activo, siempre se calcula sobre esa misma lista.</p>' +
+        "</fieldset>" +
+
+        '<label class="checkbox-row" style="margin-top:14px"><input type="checkbox" id="med-activo" ' + (medico.activo === false ? "" : "checked") + '/> Médico activo (aparece para elegir en Nueva Orden)</label>' +
+        '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="btn-guardar-medico">' + (esNuevo ? "Crear Médico" : "Guardar Cambios") + "</button></div>",
+        { lg: true }
       );
       var selTipo = wrap.querySelector("#f_med-tipotarifa");
       var labelValor = wrap.querySelector("#med-valortarifa-label");
       selTipo.addEventListener("change", function () { labelValor.textContent = selTipo.value === "porcentaje" ? "Porcentaje (%)" : "Valor"; });
+
+      // Cada interruptor muestra/oculta solo su propia caja de detalle — un
+      // médico sin comisión, sin descuento y sin lista exclusiva sigue
+      // siendo perfectamente válido (ej. uno que solo se registra por
+      // trazabilidad, sin ningún acuerdo comercial).
+      function chkBox(chkId, boxId) {
+        var chk = wrap.querySelector("#" + chkId), box = wrap.querySelector("#" + boxId);
+        if (!chk || !box) return;
+        function actualizar() { box.style.display = chk.checked ? "" : "none"; }
+        chk.addEventListener("change", actualizar);
+        actualizar();
+      }
+      chkBox("med-comisionActiva", "med-comision-box");
+      chkBox("med-descuentoActivo", "med-descuento-box");
+      chkBox("med-listaExclusivaActiva", "med-lista-box");
+
       wrap.querySelector("#btn-guardar-medico").addEventListener("click", function () {
         var nombre = wrap.querySelector("#f_med-nombre").value.trim();
         if (!nombre) { U.toast("Escribe el nombre del médico.", "error"); return; }
+        var listaExclusivaChk = wrap.querySelector("#med-listaExclusivaActiva").checked;
+        var selLista = wrap.querySelector("#f_med-listaExclusivaConvenioId");
+        if (listaExclusivaChk && !selLista) { U.toast("Crea primero una lista de precios (Convenio) para poder elegirla aquí.", "error"); return; }
         var data = {
           tenantId: tenantId,
           nombre: nombre,
@@ -237,6 +312,11 @@
           email: wrap.querySelector("#f_med-email").value.trim(),
           tipoTarifa: selTipo.value,
           valorTarifa: parseFloat(wrap.querySelector("#med-valortarifa").value) || 0,
+          comisionActiva: wrap.querySelector("#med-comisionActiva").checked,
+          descuentoActivo: wrap.querySelector("#med-descuentoActivo").checked,
+          descuentoPorcentaje: Math.max(0, Math.min(100, parseFloat(wrap.querySelector("#med-descuentoPorcentaje").value) || 0)),
+          listaExclusivaActiva: listaExclusivaChk,
+          listaExclusivaConvenioId: listaExclusivaChk && selLista ? selLista.value : "",
           activo: wrap.querySelector("#med-activo").checked
         };
         if (esNuevo) {

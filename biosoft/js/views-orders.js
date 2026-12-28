@@ -497,26 +497,58 @@
       convenioPreciosPorConvenio[cv.id] = mapa;
     });
     var convenioIdSel = "";
+    // Médico Remitente con "lista de precios exclusiva" o "descuento a sus
+    // pacientes" configurado (ver "Médicos Remitentes" en Administración)
+    // — funciona EXACTAMENTE como elegir un convenio, pero a través del
+    // médico en vez de un convenio aparte: si el laboratorio ya eligió un
+    // convenio explícito para esta orden, ESE manda siempre (es la
+    // elección más específica de quien está registrando la orden); el
+    // médico solo entra a jugar cuando no hay convenio elegido.
+    function medicoSeleccionado() {
+      if (!selMedicoRemitente || !selMedicoRemitente.value) return null;
+      return medicosRemitentes.filter(function (m) { return m.id === selMedicoRemitente.value; })[0] || null;
+    }
+    function convenioEfectivoId() {
+      if (convenioIdSel) return convenioIdSel;
+      var m = medicoSeleccionado();
+      if (m && m.listaExclusivaActiva && m.listaExclusivaConvenioId && convenioPreciosPorConvenio[m.listaExclusivaConvenioId]) return m.listaExclusivaConvenioId;
+      return "";
+    }
+    // El descuento del médico (si no tiene lista exclusiva, o además de
+    // ella) se calcula siempre sobre el precio YA resuelto por la lista
+    // vigente (la Lista General, o la lista exclusiva del médico si
+    // aplica) — nunca se combina con el descuento general de un CONVENIO
+    // explícito, porque ese caso ya está resuelto por el convenio mismo.
+    function descuentoMedicoPorcentaje() {
+      if (convenioIdSel) return 0;
+      var m = medicoSeleccionado();
+      return (m && m.descuentoActivo && m.descuentoPorcentaje > 0) ? m.descuentoPorcentaje : 0;
+    }
     function precioConConvenio(examId) {
       var base = preciosPorId[examId] || 0;
-      if (!convenioIdSel) return base;
-      var convenio = convenios.filter(function (c) { return c.id === convenioIdSel; })[0];
-      if (!convenio) return base;
-      var especial = (convenioPreciosPorConvenio[convenioIdSel] || {})[examId];
-      if (especial) return especial.modo === "fijo" ? especial.valor : Math.max(0, base * (1 - especial.valor / 100));
-      if (convenio.descuentoGeneral > 0) return Math.max(0, base * (1 - convenio.descuentoGeneral / 100));
-      return base;
+      var convenioEfectivo = convenioEfectivoId();
+      var precio = base;
+      if (convenioEfectivo) {
+        var convenio = convenios.filter(function (c) { return c.id === convenioEfectivo; })[0];
+        var especial = (convenioPreciosPorConvenio[convenioEfectivo] || {})[examId];
+        if (especial) precio = especial.modo === "fijo" ? especial.valor : Math.max(0, base * (1 - especial.valor / 100));
+        else if (convenio && convenio.descuentoGeneral > 0) precio = Math.max(0, base * (1 - convenio.descuentoGeneral / 100));
+      }
+      var descMedico = descuentoMedicoPorcentaje();
+      if (descMedico > 0) precio = Math.max(0, precio * (1 - descMedico / 100));
+      return precio;
     }
     // Igual que precioConConvenio(), pero para un PAQUETE: el descuento/
-    // recargo general del convenio no se le aplica solo (ya trae su propio
-    // precio total curado por el laboratorio), pero una tarifa exclusiva
-    // puntual definida para ESE paquete en ESE convenio (Cotizador →
-    // Convenios → 💲 Precios Especiales) sí tiene prioridad.
+    // recargo general del convenio (o del médico) no se le aplica solo (ya
+    // trae su propio precio total curado por el laboratorio), pero una
+    // tarifa exclusiva puntual definida para ESE paquete en ESA lista
+    // (Cotizador → Convenios → 💲 Precios Especiales) sí tiene prioridad.
     function precioPaqueteConConvenio(paqueteId) {
       var paquete = paquetes.filter(function (p) { return p.id === paqueteId; })[0];
       var base = paquete ? (paquete.precio || 0) : 0;
-      if (!convenioIdSel) return base;
-      var especial = (convenioPreciosPorConvenio[convenioIdSel] || {})[paqueteId];
+      var convenioEfectivo = convenioEfectivoId();
+      if (!convenioEfectivo) return base;
+      var especial = (convenioPreciosPorConvenio[convenioEfectivo] || {})[paqueteId];
       if (!especial) return base;
       return especial.modo === "fijo" ? especial.valor : Math.max(0, base * (1 - especial.valor / 100));
     }
@@ -866,7 +898,18 @@
     var selMedicoRemitente = document.getElementById("f_medicoRemitenteId");
     var inpMedicoRemitenteTexto = document.getElementById("f_medicoRemitenteTexto");
     function actualizarCampoMedicoRemitente() { inpMedicoRemitenteTexto.style.display = selMedicoRemitente.value ? "none" : ""; }
-    selMedicoRemitente.addEventListener("change", actualizarCampoMedicoRemitente);
+    selMedicoRemitente.addEventListener("change", function () {
+      actualizarCampoMedicoRemitente();
+      // Un médico con lista de precios exclusiva o descuento propio (ver
+      // "Médicos Remitentes" en Administración) cambia el precio mostrado
+      // en cuanto se elige, igual que elegir un convenio — solo si no hay
+      // un convenio explícito ya elegido en esta orden (ver
+      // convenioEfectivoId()).
+      precioEditadoManualmente = false;
+      renderExams();
+      renderChips();
+      sugerirValorCobrar();
+    });
     actualizarCampoMedicoRemitente();
 
     // Sede / Toma de Muestra: la lista de tomas de muestra depende de la
@@ -916,7 +959,7 @@
           var incluidos = p.examenesIds.map(function (id) { var e = C.examenPorId(id) || C.examenEfectivo(id, tenant); return e ? e.nombre : null; }).filter(Boolean).join(", ");
           var precioRegular = p.precio || 0;
           var precio = precioPaqueteConConvenio(p.id);
-          var tieneDescuento = convenioIdSel && precio !== precioRegular;
+          var tieneDescuento = precio !== precioRegular;
           return '<label class="exam-row"><input type="checkbox" data-paquete="' + p.id + '" ' + (checked ? "checked" : "") + '/>' +
             '<div class="grow"><div>' + U.esc(p.nombre) + "</div>" +
             '<div class="meta">' + cant + " examen" + (cant === 1 ? "" : "es") + " incluido" + (cant === 1 ? "" : "s") + (incluidos ? " — " + U.esc(incluidos) : "") + "</div></div>" +
@@ -951,7 +994,7 @@
         // el descuento/tarifa especial del convenio elegido, si hay uno.
         var precioRegularExamen = preciosPorId[e.id] || 0;
         var precioExamen = precioConConvenio(e.id);
-        var tieneDescuentoExamen = convenioIdSel && precioExamen !== precioRegularExamen;
+        var tieneDescuentoExamen = precioExamen !== precioRegularExamen;
         return '<label class="exam-row"><input type="checkbox" data-exam="' + e.id + '" ' + (checked ? "checked" : "") + '/>' +
           '<div class="grow"><div>' + U.esc(e.nombre) + (term ? ' <span class="text-muted" style="font-size:11px">— ' + C.seccionNombre(e.seccion, tenant) + "</span>" : "") + "</div>" +
           '<div class="meta"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + tubo.color + ';margin-right:5px;vertical-align:middle"></span>CUPS ' + e.cups + " · Nivel " + e.nivel + " · " + U.esc(tubo.nombre) + "</div></div>" +
