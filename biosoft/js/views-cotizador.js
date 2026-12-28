@@ -1027,6 +1027,39 @@
       return wa.some(function (w) { return wb.indexOf(w) !== -1; });
     }
 
+    // Emparejar por NOMBRE cuando el archivo no trae CUPS (o su CUPS no
+    // coincide con nada del catálogo) — caso real: laboratorios de
+    // Venezuela que no manejan código CUPS en su lista de precios. Primero
+    // busca un nombre IDÉNTICO (ignorando tildes/mayúsculas); si no hay,
+    // busca por palabras en común, exigiendo que la MAYORÍA de las
+    // palabras del lado más corto coincidan (umbral RATIO_MINIMO) — no
+    // basta compartir una sola palabra genérica como "examen" o "general",
+    // que aparece por igual en decenas de exámenes sin relación entre sí
+    // (bug real detectado en pruebas: "Examen Inventado Que No Existe"
+    // emparejaba con "Coprológico (Examen General de Heces)" solo por la
+    // palabra "examen"). Ante un empate entre dos candidatos igual de
+    // parecidos, prefiere no adivinar.
+    var RATIO_MINIMO_COINCIDENCIA_NOMBRE = 0.6;
+    function mejorCoincidenciaPorNombre(examenes, nombreArchivo) {
+      if (!nombreArchivo) return null;
+      var nombreNorm = U.normalizar(nombreArchivo).toUpperCase();
+      var exactos = examenes.filter(function (ex) { return U.normalizar(ex.nombre).toUpperCase() === nombreNorm; });
+      if (exactos.length === 1) return exactos[0];
+      var wArchivo = palabrasSignificativas(nombreArchivo);
+      if (!wArchivo.length) return null;
+      var candidatos = examenes.map(function (ex) {
+        var wCat = palabrasSignificativas(ex.nombre);
+        var comunes = wCat.filter(function (w) { return wArchivo.indexOf(w) !== -1; }).length;
+        var masCorto = Math.min(wArchivo.length, wCat.length);
+        var ratio = masCorto ? comunes / masCorto : 0;
+        return { ex: ex, comunes: comunes, ratio: ratio };
+      }).filter(function (c) { return c.comunes > 0 && c.ratio >= RATIO_MINIMO_COINCIDENCIA_NOMBRE; })
+        .sort(function (a, b) { return b.ratio - a.ratio || b.comunes - a.comunes; });
+      if (!candidatos.length) return null;
+      if (candidatos.length > 1 && candidatos[0].ratio === candidatos[1].ratio && candidatos[0].comunes === candidatos[1].comunes) return null;
+      return candidatos[0].ex;
+    }
+
     function subirExcelPrecios(e) {
       var file = e.target.files[0];
       if (!file) return;
@@ -1314,7 +1347,11 @@
           if (colPrecio === -1 && (t.indexOf("tarifa") !== -1 || t.indexOf("precio") !== -1 || t.indexOf("valor") !== -1 || /^(19|20)\d{2}$/.test(original))) { colPrecio = c; ultimaFilaConPista = f; }
           if (colNombre === -1 && (t.indexOf("nombre") !== -1 || t.indexOf("examen") !== -1 || t.indexOf("descripcion") !== -1 || t.indexOf("descripción") !== -1)) { colNombre = c; ultimaFilaConPista = f; }
         }
-        if (colCups !== -1 && colPrecio !== -1) return { fila: ultimaFilaConPista, colCups: colCups, colPrecio: colPrecio, colNombre: colNombre };
+        // El código (CUPS u otro) ya no es obligatorio para reconocer el
+        // encabezado — un archivo con solo "Nombre"/"Examen" y "Precio"
+        // (común en laboratorios de Venezuela, que no manejan CUPS)
+        // también cuenta, siempre que haya con qué emparejar el precio.
+        if ((colCups !== -1 || colNombre !== -1) && colPrecio !== -1) return { fila: ultimaFilaConPista, colCups: colCups, colPrecio: colPrecio, colNombre: colNombre };
       }
       return null;
     }
@@ -2414,19 +2451,23 @@
     // Sube un Excel con el listado de tarifas que te pasó una empresa/
     // convenio aliado y aplica esos precios como precios especiales FIJOS de
     // ese convenio — reutiliza el mismo detector de encabezado (columnas
-    // CUPS + Tarifa/Precio/Valor) de la plantilla de precios regular, pero
-    // solo contra los exámenes que YA existen en tu catálogo (un convenio no
-    // agrega exámenes nuevos, solo les pone un precio especial).
+    // CUPS/Código y/o Nombre/Examen + Tarifa/Precio/Valor) de la plantilla
+    // de precios regular, pero solo contra los exámenes que YA existen en
+    // tu catálogo (un convenio no agrega exámenes nuevos, solo les pone un
+    // precio especial). Empareja primero por CUPS y, si el archivo no trae
+    // uno (o no coincide), por nombre — caso real: laboratorios de
+    // Venezuela que no manejan código CUPS en su lista de precios.
     function subirExcelPrecioConvenio(convenio, file) {
       if (!file) return;
       var reader = new FileReader();
       reader.onload = function (ev) {
         try {
           var wb = XLSX.read(new Uint8Array(ev.target.result), { type: "array" });
+          var examenesPool = poolExamenes();
           var examenPorCups = {};
-          poolExamenes().forEach(function (ex) { examenPorCups[ex.cups] = ex; });
+          examenesPool.forEach(function (ex) { if (ex.cups) examenPorCups[ex.cups] = ex; });
           var matchesPorExamId = {};
-          var seEncontroEncabezado = false, filasConCupsYPrecio = 0;
+          var seEncontroEncabezado = false, filasConDatos = 0;
 
           wb.SheetNames.forEach(function (nombreHoja) {
             var filas = XLSX.utils.sheet_to_json(wb.Sheets[nombreHoja], { header: 1, defval: "" });
@@ -2435,13 +2476,16 @@
             seEncontroEncabezado = true;
             for (var i = encabezado.fila + 1; i < filas.length; i++) {
               var fila = filas[i];
-              var cups = normalizarCups(fila[encabezado.colCups]);
+              var cups = encabezado.colCups !== -1 ? normalizarCups(fila[encabezado.colCups]) : "";
               var celdaPrecio = fila[encabezado.colPrecio];
               var precio = typeof celdaPrecio === "number" ? celdaPrecio : parseFloat(String(celdaPrecio).replace(/[^0-9,.\-]/g, "").replace(/\./g, "").replace(",", "."));
-              if (!cups || isNaN(precio)) continue;
-              filasConCupsYPrecio++;
               var nombreArchivo = encabezado.colNombre !== -1 ? String(fila[encabezado.colNombre] || "").trim() : "";
-              var exam = examenPorCups[cups];
+              if ((!cups && !nombreArchivo) || isNaN(precio)) continue;
+              filasConDatos++;
+              // Primero por CUPS, si el archivo trae uno y coincide con el
+              // catálogo; si no, por nombre — algunos laboratorios (ej. en
+              // Venezuela) no manejan CUPS y solo traen el nombre del examen.
+              var exam = (cups && examenPorCups[cups]) || mejorCoincidenciaPorNombre(examenesPool, nombreArchivo);
               if (exam) {
                 matchesPorExamId[exam.id] = {
                   examId: exam.id, cups: cups, nombreCatalogo: exam.nombre, nombreArchivo: nombreArchivo, precio: precio,
@@ -2454,8 +2498,8 @@
           var matches = Object.keys(matchesPorExamId).map(function (k) { return matchesPorExamId[k]; });
           if (!matches.length) {
             var msg = !seEncontroEncabezado
-              ? "No encontramos columnas de código y precio en el archivo. Verifica que tenga encabezados como \"CUPS\" o \"Código\", y \"Tarifa\", \"Precio\" o \"Valor\"."
-              : "Encontramos " + filasConCupsYPrecio + " fila(s) con CUPS y precio, pero ninguno coincide con exámenes de tu catálogo.";
+              ? "No encontramos columnas de examen/código y precio en el archivo. Verifica que tenga encabezados como \"CUPS\"/\"Código\" o \"Nombre\"/\"Examen\", y \"Tarifa\", \"Precio\" o \"Valor\"."
+              : "Encontramos " + filasConDatos + " fila(s) con examen y precio, pero ninguna coincide con exámenes de tu catálogo (ni por código ni por nombre).";
             U.toast(msg, "error");
             return;
           }
