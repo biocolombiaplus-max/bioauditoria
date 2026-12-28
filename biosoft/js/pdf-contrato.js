@@ -497,7 +497,10 @@
       }
 
       var col2f = innerMargin + innerW / 2 + 10;
-      var firmaW = 84, firmaH = firmaW * (140 / 548);
+      // Proporción real de assets/firma-proveedor.png (576x302) — la firma
+      // manuscrita real del titular, no la fuente cursiva genérica que
+      // mostraba antes (bug real reportado: "aparece la firma genérica").
+      var firmaW = 84, firmaH = firmaW * (302 / 576);
       try { doc.addImage("assets/firma-proveedor.png", "PNG", innerMargin - 4, yFirma - firmaH - 4, firmaW, firmaH); } catch (e) {}
       doc.setDrawColor(180, 180, 180); doc.line(innerMargin, yFirma, innerMargin + 170, yFirma); doc.line(col2f, yFirma, col2f + 170, yFirma);
       doc.setFont("helvetica", "bold"); doc.setFontSize(8.2); doc.setTextColor(20, 20, 20);
@@ -787,7 +790,7 @@
     checkPage(150);
     y += 40;
     var col2 = margin + maxW / 2 + 10;
-    var firmaW = 130, firmaH = firmaW * (140 / 548);
+    var firmaW = 130, firmaH = firmaW * (302 / 576);
     try { doc.addImage("assets/firma-proveedor.png", "PNG", margin - 4, y - firmaH - 4, firmaW, firmaH); } catch (e) {}
     doc.setDrawColor(180, 180, 180); doc.line(margin, y, margin + 200, y); doc.line(col2, y, col2 + 200, y);
     y += 14;
@@ -857,7 +860,7 @@
     y += lines.length * 12 + 30;
 
     y += 26;
-    var firmaWRecibo = 120, firmaHRecibo = firmaWRecibo * (140 / 548);
+    var firmaWRecibo = 120, firmaHRecibo = firmaWRecibo * (302 / 576);
     try { doc.addImage("assets/firma-proveedor.png", "PNG", margin - 4, y - firmaHRecibo - 4, firmaWRecibo, firmaHRecibo); } catch (e) {}
     doc.setDrawColor(180, 180, 180); doc.line(margin, y, margin + 220, y);
     y += 14;
