@@ -2246,7 +2246,11 @@
           : '<p class="text-muted" style="font-size:12.5px">Aún no has agregado ninguna sede.</p>') +
         '<button type="button" class="btn btn-outline btn-sm" id="btn-agregar-sede" style="margin-top:8px">' + U.icon("plus") + " Agregar Sede</button>" +
         '<div class="checkbox-row" style="margin:16px 0 4px"><input type="checkbox" id="f_inventarioPorSede" ' + (tenant.inventarioPorSede ? "checked" : "") + '/><label style="margin:0" for="f_inventarioPorSede">📦 Cada sede maneja su propio inventario de reactivos e insumos</label></div>' +
-        '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Con esto activado, cada sede lleva su propio stock, entradas y ajustes por separado (el mismo catálogo de insumos y la misma receta de consumo por examen sirven para todas — el descuento automático al validar un resultado ya sabe solo de qué sede restar, sin que el bioanalista tenga que hacer nada distinto). Déjalo apagado si todas tus sedes comparten un solo almacén/stock, como funciona hoy.</p>';
+        '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Con esto activado, cada sede lleva su propio stock, entradas y ajustes por separado (el mismo catálogo de insumos y la misma receta de consumo por examen sirven para todas — el descuento automático al validar un resultado ya sabe solo de qué sede restar, sin que el bioanalista tenga que hacer nada distinto). Déjalo apagado si todas tus sedes comparten un solo almacén/stock, como funciona hoy.</p>' +
+        '<div id="almacen-general-box" style="display:' + (tenant.inventarioPorSede ? "block" : "none") + '">' +
+        '<div class="checkbox-row" style="margin:14px 0 4px"><input type="checkbox" id="f_almacenGeneral" ' + (tenant.almacenGeneralActivo ? "checked" : "") + '/><label style="margin:0" for="f_almacenGeneral">🏭 Tener un Almacén General que reparte a cada sede</label></div>' +
+        '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Para cuando la compra de reactivos e insumos entra centralizada (no cada sede por su cuenta): aparece una ubicación más, "Almacén General", donde registras las entradas de compra — y de ahí trasladas a cada sede lo que necesite, dejando trazabilidad completa de qué salió del almacén y a qué sede llegó. Así tienes un control general (el almacén) y un control por sede, como manejan los laboratorios grandes.</p>' +
+        "</div>";
     }
     if (tenant.tomasMuestraHabilitado) {
       html += '<h4 style="margin:18px 0 6px;font-size:13.5px">Tomas de Muestra</h4>' +
@@ -2269,12 +2273,33 @@
     if (!tenant.multisede && !tenant.tomasMuestraHabilitado) return;
     var session = BIO_AUTH.getSession();
     var chkInventarioPorSede = document.getElementById("f_inventarioPorSede");
+    var boxAlmacenGeneral = document.getElementById("almacen-general-box");
+    var chkAlmacenGeneral = document.getElementById("f_almacenGeneral");
     if (chkInventarioPorSede) {
       chkInventarioPorSede.addEventListener("change", function () {
         tenant.inventarioPorSede = chkInventarioPorSede.checked;
-        S.updateTenant(tenant.id, { inventarioPorSede: tenant.inventarioPorSede });
+        var patch = { inventarioPorSede: tenant.inventarioPorSede };
+        // El Almacén General no tiene sentido sin inventario por sede — al
+        // apagar esto, se apaga también aquello (y se oculta su casilla),
+        // para no dejar una preferencia activa pero huérfana.
+        if (!tenant.inventarioPorSede && tenant.almacenGeneralActivo) {
+          tenant.almacenGeneralActivo = false;
+          patch.almacenGeneralActivo = false;
+          if (chkAlmacenGeneral) chkAlmacenGeneral.checked = false;
+        }
+        if (boxAlmacenGeneral) boxAlmacenGeneral.style.display = tenant.inventarioPorSede ? "block" : "none";
+        S.updateTenant(tenant.id, patch);
         S.addAudit(session.tenantId, session.nombre, session.rol, "CONFIG_CHANGE", "laboratorio", tenant.id,
           tenant.inventarioPorSede ? "Activó inventario independiente por sede." : "Desactivó inventario independiente por sede (vuelve a ser compartido).");
+        U.toast("Preferencia de inventario guardada.", "success");
+      });
+    }
+    if (chkAlmacenGeneral) {
+      chkAlmacenGeneral.addEventListener("change", function () {
+        tenant.almacenGeneralActivo = chkAlmacenGeneral.checked;
+        S.updateTenant(tenant.id, { almacenGeneralActivo: tenant.almacenGeneralActivo });
+        S.addAudit(session.tenantId, session.nombre, session.rol, "CONFIG_CHANGE", "laboratorio", tenant.id,
+          tenant.almacenGeneralActivo ? "Activó el Almacén General." : "Desactivó el Almacén General.");
         U.toast("Preferencia de inventario guardada.", "success");
       });
     }

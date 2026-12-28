@@ -3382,6 +3382,20 @@
       .sort(function (a, b) { return b.fecha.localeCompare(a.fecha); });
   }
 
+  // "Almacén General" (tenant.almacenGeneralActivo, solo tiene sentido con
+  // tenant.inventarioPorSede ya activo): una ubicación MÁS dentro del mismo
+  // stockPorSede, con esta clave reservada en vez del id de una sede real —
+  // así TODO lo que ya sabe operar sobre "una sede" (entradas, ajustes,
+  // consumo automático, kardex, el total en stockActual) funciona para el
+  // almacén sin ningún caso especial aparte, excepto traducir este id a su
+  // nombre bonito en pantalla (ver nombreUbicacion en views-inventario.js —
+  // catalog.js no lo reconoce, por eso nunca se le pasa a sedeNombre/
+  // sedeTagHtml directamente). Pensado para laboratorios donde la compra de
+  // reactivos/insumos entra centralizada y de ahí se reparte a cada sede
+  // (ver trasladarStockInventario), el modelo que usan los grandes
+  // laboratorios en vez de que cada sede compre por su cuenta.
+  var ALMACEN_GENERAL_ID = "_almacen";
+
   // Nota: recibe el "db" ya cargado (en vez de hacer su propio loadDB/saveDB)
   // para poder combinarse de forma atómica con otras operaciones sobre el
   // mismo db (p.ej. dentro de saveOrder), evitando que un saveDB(db) más
@@ -3487,6 +3501,43 @@
     saveDB(db);
     if (r) { fbWrite("insumos", r.insumo.id, r.insumo); fbWrite("kardexInventario", r.mov.id, r.mov); }
     return r ? r.mov : null;
+  }
+
+  // Mueve stock de UNA ubicación a OTRA (normalmente del Almacén General a
+  // una sede, pero también sirve sede-a-sede o para "devolver" de una sede
+  // al almacén — cualquier combinación de dos ubicaciones distintas). Se
+  // registra como dos movimientos de kardex LIGADOS por el mismo
+  // trasladoId (una salida en el origen, una entrada en el destino, cada
+  // una con su propio saldoAnterior/saldoNuevo de ESA ubicación) — nunca
+  // como un solo movimiento "invisible", para que el kardex de cada
+  // ubicación cuadre por separado y quede clara la trazabilidad completa
+  // de hacia dónde fue a parar cada traslado (ver tagTrasladoHtml en
+  // views-inventario.js, que es quien junta ambas filas en pantalla como
+  // "🚚 Traslado: Origen → Destino").
+  function trasladarStockInventario(tenantId, insumoId, sedeOrigenId, sedeDestinoId, cantidad, opts) {
+    opts = opts || {};
+    if (!sedeOrigenId || !sedeDestinoId || sedeOrigenId === sedeDestinoId) return { error: "Elige un origen y un destino distintos." };
+    if (!cantidad || cantidad <= 0) return { error: "Ingresa una cantidad válida." };
+    var db = loadDB();
+    var ins = db.insumos.filter(function (i) { return i.id === insumoId; })[0];
+    if (!ins) return { error: "No se encontró el insumo." };
+    var disponible = _stockEfectivo(ins, sedeOrigenId);
+    if (round2(cantidad) > disponible) return { error: "No hay suficiente stock en el origen (disponible: " + disponible + ")." };
+    var trasladoId = uid("trs");
+    // Sin texto por defecto aquí a propósito: el kardex ya arma solo un
+    // motivo claro ("Hacia X"/"Desde X") a partir de sedeOrigenId/
+    // sedeDestinoId (ver renderKardexTabla en views-inventario.js) — este
+    // campo queda libre para una referencia adicional opcional (ej. "Pedido
+    // #4521"), sin duplicar esa misma frase.
+    var motivo = opts.motivo || "";
+    var extraComun = { traslado: true, trasladoId: trasladoId, sedeOrigenId: sedeOrigenId, sedeDestinoId: sedeDestinoId, usuario: opts.usuario || "" };
+    var salida = _aplicarMovimientoInventario(db, tenantId, insumoId, "salida", cantidad, motivo, extraComun, sedeOrigenId);
+    var entrada = _aplicarMovimientoInventario(db, tenantId, insumoId, "entrada", cantidad, motivo, extraComun, sedeDestinoId);
+    saveDB(db);
+    fbWrite("insumos", ins.id, ins);
+    if (salida) fbWrite("kardexInventario", salida.mov.id, salida.mov);
+    if (entrada) fbWrite("kardexInventario", entrada.mov.id, entrada.mov);
+    return { ok: true, salida: salida.mov, entrada: entrada.mov };
   }
 
   // ---------------------------------------------------------------------
@@ -3974,7 +4025,9 @@
       listInsumos: listInsumos, getInsumo: getInsumo, createInsumo: createInsumo, updateInsumo: updateInsumo, deleteInsumo: deleteInsumo,
       listRecetas: listRecetas, guardarRecetaExamen: guardarRecetaExamen,
       listKardex: listKardex, registrarEntrada: registrarEntradaInventario, registrarAjuste: registrarAjusteInventario,
-      stockDeSede: _stockEfectivo
+      trasladar: trasladarStockInventario,
+      stockDeSede: _stockEfectivo,
+      ALMACEN_GENERAL_ID: ALMACEN_GENERAL_ID
     },
     facturacion: {
       listRipsGenerados: listRipsGenerados, guardarRipsGenerado: guardarRipsGenerado,

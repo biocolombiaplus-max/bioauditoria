@@ -48,14 +48,39 @@
     // nunca de este detalle, el descuento automático ya sabe solo de qué
     // sede restar (ver descontarInventarioPorExamenEnDB en store.js).
     var sedeInventarioId = "";
+    var ALMACEN_ID = S.inventario.ALMACEN_GENERAL_ID;
     function usaInventarioPorSede() {
       return !!(tenant && tenant.multisede && tenant.inventarioPorSede && sedesActivasInventario().length);
     }
     function sedesActivasInventario() {
       return (tenant ? C.sedesEfectivas(tenant) : []).filter(function (s) { return s.activa !== false; });
     }
-    // Stock que se ve/edita en pantalla: el de la sede elegida si el
-    // laboratorio usa Inventario por Sede, o el único stock de siempre.
+    // El Almacén General (tenant.almacenGeneralActivo) es una ubicación MÁS,
+    // junto a las sedes reales — para cuando la compra de reactivos entra
+    // centralizada y de ahí se reparte a cada sede (ver
+    // S.inventario.trasladar). Se ofrece siempre PRIMERO en cualquier
+    // selector de ubicación.
+    function usaAlmacenGeneral() {
+      return !!(usaInventarioPorSede() && tenant.almacenGeneralActivo);
+    }
+    function ubicacionesInventario() {
+      var sedes = sedesActivasInventario();
+      return usaAlmacenGeneral() ? [{ id: ALMACEN_ID, nombre: "Almacén General", esAlmacen: true }].concat(sedes) : sedes;
+    }
+    // catalog.js (sedeNombre/sedeTagHtml) no conoce el id reservado del
+    // Almacén General — por eso nunca se le pasa directo, siempre a través
+    // de estos dos envoltorios.
+    function nombreUbicacion(id) {
+      return id === ALMACEN_ID ? "Almacén General" : C.sedeNombre(tenant, id);
+    }
+    function tagUbicacionHtml(id) {
+      if (!id) return "";
+      if (id === ALMACEN_ID) return '<span class="badge-sede" style="display:inline-block;padding:2px 9px;border-radius:6px;font-size:10.5px;font-weight:700;color:#fff;background:#0f172a;white-space:nowrap;vertical-align:middle">🏭 Almacén General</span>';
+      return C.sedeTagHtml(tenant, id);
+    }
+    // Stock que se ve/edita en pantalla: el de la sede (o el Almacén
+    // General) elegida si el laboratorio usa Inventario por Sede, o el
+    // único stock de siempre.
     function stockVista(i) {
       return usaInventarioPorSede() && sedeInventarioId ? S.inventario.stockDeSede(i, sedeInventarioId) : (i.stockActual || 0);
     }
@@ -69,11 +94,13 @@
       // laboratorio) — antes de esto no existe todavía, así que no se puede
       // calcular en la declaración de recetaActiveSection más abajo.
       if (recetaActiveSection === null) recetaActiveSection = C.seccionesEfectivas(tenant)[0].id;
-      // Con Inventario por Sede activo, siempre hay UNA sede elegida (nunca
-      // "todas" — cada sede es un stock aparte, no hay un total editable):
-      // por defecto la sede propia de quien entró (si está restringido a
-      // una), si no la primera sede activa del laboratorio.
-      if (usaInventarioPorSede() && (!sedeInventarioId || !sedesActivasInventario().some(function (s) { return s.id === sedeInventarioId; }))) {
+      // Con Inventario por Sede activo, siempre hay UNA ubicación elegida
+      // (nunca "todas" — cada sede, y el almacén si está activo, es un
+      // stock aparte, no hay un total editable): por defecto la sede
+      // propia de quien entró (si está restringido a una), si no la
+      // primera sede activa del laboratorio — nunca el almacén por
+      // defecto, para no sorprender a quien entra por primera vez.
+      if (usaInventarioPorSede() && (!sedeInventarioId || !ubicacionesInventario().some(function (s) { return s.id === sedeInventarioId; }))) {
         sedeInventarioId = BIO_AUTH.sedeEnUso() || sedesActivasInventario()[0].id;
       }
       build();
@@ -89,15 +116,16 @@
         '<button type="button" class="' + (vista === "insumos" ? "active" : "") + '" data-vista="insumos">📦 Insumos</button>' +
         '<button type="button" class="' + (vista === "recetas" ? "active" : "") + '" data-vista="recetas">🧾 Recetas por Examen</button>' +
         '<button type="button" class="' + (vista === "kardex" ? "active" : "") + '" data-vista="kardex">📋 Kardex</button>' +
+        (usaInventarioPorSede() ? '<button type="button" class="' + (vista === "resumen" ? "active" : "") + '" data-vista="resumen">🏢 Resumen General</button>' : "") +
         "</div>" +
         (vista === "insumos" ? '<button class="btn btn-primary btn-sm" id="btn-nuevo-insumo">' + U.icon("plus") + " Nuevo Insumo</button>" : "") +
         "</div></div>" +
-        (vista === "insumos" ? buildInsumosHtml() : vista === "recetas" ? buildRecetasHtml() : buildKardexHtml()) +
+        (vista === "insumos" ? buildInsumosHtml() : vista === "recetas" ? buildRecetasHtml() : vista === "kardex" ? buildKardexHtml() : buildResumenHtml()) +
         "</div>";
       root.querySelectorAll("[data-vista]").forEach(function (b) { b.addEventListener("click", function () { vista = b.dataset.vista; build(); }); });
       var btnNuevo = document.getElementById("btn-nuevo-insumo");
       if (btnNuevo) btnNuevo.addEventListener("click", function () { abrirFormInsumo(null); });
-      if (vista === "insumos") wireInsumos(); else if (vista === "recetas") wireRecetas(); else wireKardex();
+      if (vista === "insumos") wireInsumos(); else if (vista === "recetas") wireRecetas(); else if (vista === "kardex") wireKardex(); else wireResumen();
     }
 
     // ---------------------------------------------------------------------
@@ -112,7 +140,7 @@
       if (!usaInventarioPorSede()) return "";
       var restringida = BIO_AUTH.sedeRestringida();
       return '<div class="field" style="margin-bottom:12px;max-width:320px"><label>🏢 Viendo el stock de</label><select id="sel-sede-inventario" ' + (restringida ? "disabled" : "") + ">" +
-        sedesActivasInventario().map(function (s) { return '<option value="' + s.id + '" ' + (s.id === sedeInventarioId ? "selected" : "") + ">" + U.esc(s.nombre) + "</option>"; }).join("") +
+        ubicacionesInventario().map(function (s) { return '<option value="' + s.id + '" ' + (s.id === sedeInventarioId ? "selected" : "") + ">" + (s.esAlmacen ? "🏭 " : "") + U.esc(s.nombre) + "</option>"; }).join("") +
         "</select></div>";
     }
     function buildInsumosHtml() {
@@ -124,7 +152,7 @@
       return selectorSedeInventarioHtml() +
         (alertas ? '<p style="margin:14px 0">' + alertas + "</p>" : "") +
         '<div class="field" style="margin-bottom:12px"><input id="insumo-search" placeholder="Buscar insumo por nombre…"/></div>' +
-        '<div class="table-wrap"><table><thead><tr><th>Insumo</th><th>Categoría</th><th>Stock' + (usaInventarioPorSede() ? " en esta sede" : "") + '</th><th>Costo Unit.</th><th>Valor en Stock</th><th>Vence</th><th></th></tr></thead><tbody id="insumos-tbody"></tbody></table></div>';
+        '<div class="table-wrap"><table><thead><tr><th>Insumo</th><th>Categoría</th><th>Stock' + (usaInventarioPorSede() ? " en esta ubicación" : "") + '</th><th>Costo Unit.</th><th>Valor en Stock</th><th>Vence</th><th></th></tr></thead><tbody id="insumos-tbody"></tbody></table></div>';
     }
 
     function renderInsumosTabla() {
@@ -144,6 +172,7 @@
           "<td><div class='flex gap-2 wrap'>" +
           "<button class='btn btn-outline btn-sm' data-editar-insumo='" + i.id + "'>Editar</button>" +
           "<button class='btn btn-outline btn-sm' data-entrada-insumo='" + i.id + "'>+ Entrada</button>" +
+          (usaInventarioPorSede() && ubicacionesInventario().length > 1 ? "<button class='btn btn-outline btn-sm' data-trasladar-insumo='" + i.id + "'>🚚 Trasladar</button>" : "") +
           "<button class='btn btn-ghost btn-sm' data-ajustar-insumo='" + i.id + "'>Ajustar</button>" +
           "<button class='btn btn-ghost btn-sm' data-eliminar-insumo='" + i.id + "' title='Eliminar insumo' style='color:#d64545'>" + U.icon("trash") + "</button>" +
           "</div></td></tr>";
@@ -151,6 +180,7 @@
 
       root.querySelectorAll("[data-editar-insumo]").forEach(function (b) { b.addEventListener("click", function () { abrirFormInsumo(insumoPorId(b.dataset.editarInsumo)); }); });
       root.querySelectorAll("[data-entrada-insumo]").forEach(function (b) { b.addEventListener("click", function () { abrirFormEntrada(insumoPorId(b.dataset.entradaInsumo)); }); });
+      root.querySelectorAll("[data-trasladar-insumo]").forEach(function (b) { b.addEventListener("click", function () { abrirFormTraslado(insumoPorId(b.dataset.trasladarInsumo)); }); });
       root.querySelectorAll("[data-ajustar-insumo]").forEach(function (b) { b.addEventListener("click", function () { abrirFormAjuste(insumoPorId(b.dataset.ajustarInsumo)); }); });
       root.querySelectorAll("[data-eliminar-insumo]").forEach(function (b) {
         b.addEventListener("click", function () {
@@ -187,7 +217,7 @@
         '<datalist id="unidades-medida-datalist">' + UNIDADES_MEDIDA.map(function (u) { return "<option value='" + u + "'></option>"; }).join("") + "</datalist></div>" +
         F.inp("insStockMinimo", "Stock Mínimo (alerta)", insumo.stockMinimo, false, "number") +
         F.inp("insCosto", "Costo Unitario", insumo.costoUnitario, false, "number") +
-        (isEdit ? "" : F.inp("insStockInicial", "Stock Inicial (opcional)" + (usaInventarioPorSede() ? " — en " + C.sedeNombre(tenant, sedeInventarioId) : ""), 0, false, "number")) +
+        (isEdit ? "" : F.inp("insStockInicial", "Stock Inicial (opcional)" + (usaInventarioPorSede() ? " — en " + nombreUbicacion(sedeInventarioId) : ""), 0, false, "number")) +
         F.inp("insProveedor", "Proveedor", insumo.proveedor) +
         F.inp("insLote", "Lote", insumo.lote) +
         F.inp("insVencimiento", "Fecha de Vencimiento", insumo.fechaVencimiento, false, "date") +
@@ -230,7 +260,7 @@
     }
 
     function abrirFormEntrada(insumo) {
-      var sedeTexto = usaInventarioPorSede() ? " en " + C.sedeNombre(tenant, sedeInventarioId) : "";
+      var sedeTexto = usaInventarioPorSede() ? " en " + nombreUbicacion(sedeInventarioId) : "";
       var wrap = U.openModal(
         '<h3 class="modal-title">Registrar Entrada — ' + U.esc(insumo.nombre) + '</h3>' +
         '<p class="text-muted" style="margin-top:0">Stock actual' + sedeTexto + ': <b>' + stockVista(insumo) + " " + U.esc(insumo.unidadMedida) + '</b></p>' +
@@ -260,7 +290,7 @@
     }
 
     function abrirFormAjuste(insumo) {
-      var sedeTexto = usaInventarioPorSede() ? " en " + C.sedeNombre(tenant, sedeInventarioId) : "";
+      var sedeTexto = usaInventarioPorSede() ? " en " + nombreUbicacion(sedeInventarioId) : "";
       var stockActualVista = stockVista(insumo);
       var wrap = U.openModal(
         '<h3 class="modal-title">Ajustar Inventario — ' + U.esc(insumo.nombre) + '</h3>' +
@@ -285,6 +315,72 @@
         cargar();
       });
     }
+
+    // Mueve stock de la ubicación que se está viendo (sedeInventarioId) a
+    // otra — el caso de siempre es "Almacén General" -> una sede, pero
+    // también sirve entre dos sedes, o para devolver de una sede al
+    // almacén. Dos movimientos de kardex ligados (ver
+    // S.inventario.trasladar en store.js), nunca uno solo "invisible".
+    function abrirFormTraslado(insumo) {
+      var origenId = sedeInventarioId;
+      var destinos = ubicacionesInventario().filter(function (u) { return u.id !== origenId; });
+      var disponible = stockVista(insumo);
+      var wrap = U.openModal(
+        '<h3 class="modal-title">🚚 Trasladar — ' + U.esc(insumo.nombre) + '</h3>' +
+        '<p class="text-muted" style="margin-top:0">Disponible en <b>' + U.esc(nombreUbicacion(origenId)) + '</b>: <b>' + disponible + " " + U.esc(insumo.unidadMedida) + '</b></p>' +
+        '<form id="traslado-form"><div class="form-grid">' +
+        F.sel("trDestino", "Trasladar a", destinos.map(function (u) { return "<option value='" + u.id + "'>" + (u.esAlmacen ? "🏭 " : "") + U.esc(u.nombre) + "</option>"; }).join("")) +
+        F.inp("trCantidad", "Cantidad a trasladar", "", true, "number") +
+        "</div>" +
+        F.inp("trMotivo", "Motivo / referencia (opcional)", "") +
+        '<div class="flex gap-2 justify-between" style="margin-top:6px"><button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button><button type="submit" class="btn btn-primary">' + U.icon("check") + " Confirmar Traslado</button></div>" +
+        "</form>"
+      );
+      wrap.querySelector("#traslado-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var g = function (id) { return wrap.querySelector("#f_" + id).value; };
+        var cantidad = parseFloat(g("trCantidad"));
+        if (!cantidad || cantidad <= 0) { U.toast("Ingresa una cantidad válida.", "error"); return; }
+        var destinoId = g("trDestino");
+        var res = S.inventario.trasladar(tenantId, insumo.id, origenId, destinoId, cantidad, {
+          motivo: g("trMotivo").trim(),
+          usuario: session.nombre
+        });
+        if (!res || res.error) { U.toast((res && res.error) || "No se pudo registrar el traslado.", "error"); return; }
+        S.addAudit(tenantId, session.nombre, session.rol, "TRASLADO_INVENTARIO", "insumo", insumo.id,
+          "Trasladó " + cantidad + " " + insumo.unidadMedida + " de " + insumo.nombre + " — " + nombreUbicacion(origenId) + " → " + nombreUbicacion(destinoId) + ".");
+        U.toast("Traslado registrado.", "success");
+        U.closeModal(wrap);
+        cargar();
+      });
+    }
+
+    // ---------------------------------------------------------------------
+    // RESUMEN GENERAL — comparativo de stock lado a lado entre TODAS las
+    // ubicaciones (el Almacén General, si está activo, y cada sede): el
+    // "control general" complementario al "control por sede" de la
+    // pestaña Insumos, que solo muestra una ubicación a la vez. Útil para
+    // decidir de un vistazo a cuál sede le falta reponer.
+    // ---------------------------------------------------------------------
+    function buildResumenHtml() {
+      if (!usaInventarioPorSede()) return '<p class="text-muted" style="margin-top:14px">Activa "Inventario por Sede" en Configuración para ver este resumen.</p>';
+      var ubicaciones = ubicacionesInventario();
+      return '<p class="text-muted" style="margin:14px 0">Stock de cada insumo en todas tus ubicaciones a la vez — para decidir de un vistazo a cuál sede le falta reponer.</p>' +
+        '<div class="table-wrap"><table><thead><tr><th>Insumo</th>' +
+        ubicaciones.map(function (u) { return "<th>" + (u.esAlmacen ? "🏭 " : "🏢 ") + U.esc(u.nombre) + "</th>"; }).join("") +
+        "<th>Total</th></tr></thead><tbody>" +
+        (insumos.length ? insumos.map(function (i) {
+          return "<tr><td><b>" + U.esc(i.nombre) + "</b></td>" +
+            ubicaciones.map(function (u) {
+              var stock = S.inventario.stockDeSede(i, u.id);
+              var bajo = stock <= (i.stockMinimo || 0);
+              return "<td>" + (bajo ? '<span class="badge badge-urgente">' + stock + "</span>" : stock) + "</td>";
+            }).join("") +
+            "<td><b>" + (i.stockActual || 0) + "</b> " + U.esc(i.unidadMedida) + "</td></tr>";
+        }).join("") : '<tr><td colspan="' + (ubicaciones.length + 2) + '" class="text-muted">Aún no has registrado insumos.</td></tr>') +
+        "</tbody></table></div>";
+    }
+    function wireResumen() {}
 
     // ---------------------------------------------------------------------
     // RECETAS POR EXAMEN
@@ -407,10 +503,20 @@
       var colspanVacio = usaInventarioPorSede() ? 8 : 7;
       document.getElementById("kardex-tbody").innerHTML = movimientos.map(function (k) {
         var insumo = insumoPorId(k.insumoId);
-        var tipoBadge = k.tipo === "entrada" ? '<span class="badge badge-validado">Entrada</span>' : k.tipo === "salida" ? '<span class="badge badge-urgente">Salida</span>' : '<span class="badge badge-pendiente">Ajuste</span>';
-        var celdaSedeKardex = usaInventarioPorSede() ? "<td>" + (k.sedeId ? C.sedeTagHtml(tenant, k.sedeId) : '<span class="text-muted">—</span>') + "</td>" : "";
+        // Un traslado (ver S.inventario.trasladar) deja DOS filas ligadas —
+        // una salida en el origen y una entrada en el destino, cada una
+        // con su propio saldo de ESA ubicación — así que aquí solo se
+        // distingue con una etiqueta y un motivo claros, nunca se intenta
+        // fusionar ambas filas en una sola.
+        var tipoBadge = k.traslado
+          ? '<span class="badge badge-rutina">🚚 Traslado</span>'
+          : k.tipo === "entrada" ? '<span class="badge badge-validado">Entrada</span>' : k.tipo === "salida" ? '<span class="badge badge-urgente">Salida</span>' : '<span class="badge badge-pendiente">Ajuste</span>';
+        var celdaSedeKardex = usaInventarioPorSede() ? "<td>" + (k.sedeId ? tagUbicacionHtml(k.sedeId) : '<span class="text-muted">—</span>') + "</td>" : "";
+        var motivo = k.traslado
+          ? U.esc((k.tipo === "salida" ? "Hacia " + nombreUbicacion(k.sedeDestinoId) : "Desde " + nombreUbicacion(k.sedeOrigenId)) + (k.motivo ? " — " + k.motivo : ""))
+          : U.esc(k.motivo || "");
         return "<tr><td>" + U.fmtFecha(k.fecha) + "</td><td>" + (insumo ? U.esc(insumo.nombre) : "—") + "</td>" + celdaSedeKardex + "<td>" + tipoBadge + "</td>" +
-          "<td>" + (k.tipo === "salida" ? "-" : "+") + k.cantidad + "</td><td>" + U.esc(k.motivo || "") + "</td>" +
+          "<td>" + (k.tipo === "salida" ? "-" : "+") + k.cantidad + "</td><td>" + motivo + "</td>" +
           "<td>" + k.saldoAnterior + " → <b>" + k.saldoNuevo + "</b></td><td>" + U.esc(k.usuario || "—") + "</td></tr>";
       }).join("") || '<tr><td colspan="' + colspanVacio + '" class="text-muted">Sin movimientos registrados todavía.</td></tr>';
     }
