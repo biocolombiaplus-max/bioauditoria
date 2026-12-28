@@ -311,7 +311,13 @@
           telefono: wrap.querySelector("#f_med-telefono").value.trim(),
           email: wrap.querySelector("#f_med-email").value.trim(),
           tipoTarifa: selTipo.value,
-          valorTarifa: parseFloat(wrap.querySelector("#med-valortarifa").value) || 0,
+          // Con "% del valor de la orden" no tiene sentido más de 100% (le
+          // pagaríamos al médico más de lo que cobró el laboratorio) — el
+          // mismo tope que ya tiene el descuento a pacientes, abajo. Con
+          // "Fijo por orden/examen" es un valor en dinero, sin tope.
+          valorTarifa: selTipo.value === "porcentaje"
+            ? Math.max(0, Math.min(100, parseFloat(wrap.querySelector("#med-valortarifa").value) || 0))
+            : Math.max(0, parseFloat(wrap.querySelector("#med-valortarifa").value) || 0),
           comisionActiva: wrap.querySelector("#med-comisionActiva").checked,
           descuentoActivo: wrap.querySelector("#med-descuentoActivo").checked,
           descuentoPorcentaje: Math.max(0, Math.min(100, parseFloat(wrap.querySelector("#med-descuentoPorcentaje").value) || 0)),
