@@ -927,3 +927,7 @@ tbody tr:hover { background: var(--surface-2); }
   .content { padding: 0 !important; }
   .print-sheet { box-shadow: none !important; border: none !important; }
 }
+/* Imprimir Todas las Hojas Pendientes (Hojas de Trabajo): cada sección
+   arranca en su propia página impresa, menos la última. */
+.hw-pagina-seccion { page-break-after: always; }
+.hw-pagina-seccion:last-child { page-break-after: auto; }
