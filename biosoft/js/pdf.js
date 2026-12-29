@@ -1163,7 +1163,13 @@
           if (p.tipo === "panel") {
             var entry = ex.valores.filter(function (v) { return v.codigo === p.codigo; })[0];
             var items = C.parsePanelValor(entry ? entry.valor : "");
-            if (items.length) panelesDeSeccion.push({ exNombre: exCat.nombre, exId: ex.examId, p: p, items: items });
+            // Un cultivo con 2 o más microorganismos aislados (ej. una
+            // infección mixta) necesita su propio antibiograma por germen —
+            // ver "ANTIBIOGRAMA POR MICROORGANISMO" en catalog.js. Con 0 o 1
+            // germen (la gran mayoría de cultivos) la tabla sale exactamente
+            // igual que siempre, sin ninguna columna de más.
+            var organismosPanel = p.panelTipo === "antibiograma" ? C.organismosDeExamen(exCat, ex.valores) : [];
+            if (items.length) panelesDeSeccion.push({ exNombre: exCat.nombre, exId: ex.examId, p: p, items: items, organismos: organismosPanel, nOrganismos: organismosPanel.length || 1 });
             return;
           }
           if (p.grupo && p.grupo !== grupoAnteriorPdf) {
@@ -1540,6 +1546,44 @@
               }
             });
           }
+        } else if (panelInfo.nOrganismos > 1) {
+          // Cultivo polimicrobiano: una columna de resultado (y de CIM, si
+          // aplica) POR CADA microorganismo aislado, encabezada con su
+          // nombre — igual que lo reportan los laboratorios de referencia
+          // grandes para una infección mixta.
+          var conCIMMulti = !!tenant.reportarCIM;
+          var columnasMulti = ["Antibiótico"];
+          var colIndicesResultado = [];
+          var cursorCol = 1;
+          panelInfo.organismos.forEach(function (nombreOrg) {
+            columnasMulti.push(sanitizarTextoPDF(nombreOrg));
+            colIndicesResultado.push(cursorCol);
+            cursorCol += 1;
+            if (conCIMMulti) { columnasMulti.push("CIM (µg/mL)"); cursorCol += 1; }
+          });
+          var resultadosPorFila = panelInfo.items.map(function (it) { return C.resultadosItemAntibiograma(it, panelInfo.nOrganismos); });
+          var cimsPorFila = panelInfo.items.map(function (it) { return C.cimsItemAntibiograma(it, panelInfo.nOrganismos); });
+          doc.autoTable({
+            startY: y, margin: autoTableMargin, willDrawPage: willDrawPageSeguro,
+            head: [columnasMulti],
+            body: panelInfo.items.map(function (it, i) {
+              var fila = [it.nombre];
+              resultadosPorFila[i].forEach(function (r, orgIdx) {
+                fila.push(r || "-");
+                if (conCIMMulti) fila.push(cimsPorFila[i][orgIdx] || "-");
+              });
+              return fila;
+            }),
+            theme: "grid", styles: { font: fontFam, fontSize: tamanoBase, cellPadding: 4, textColor: estiloDiscreto ? [0, 0, 0] : [20, 20, 20] }, headStyles: { fillColor: [240, 244, 247], textColor: estiloDiscreto ? [0, 0, 0] : 40, fontStyle: "bold" },
+            didParseCell: function (data) {
+              if (data.section !== "body") return;
+              var orgIdx = colIndicesResultado.indexOf(data.column.index);
+              if (orgIdx === -1) return;
+              if (resultadosPorFila[data.row.index][orgIdx] === "Resistente") {
+                data.cell.styles.textColor = [214, 69, 69]; data.cell.styles.fontStyle = "bold";
+              }
+            }
+          });
         } else {
           // La columna de CIM (Concentración Inhibitoria Mínima) solo se
           // imprime si el laboratorio la activó en Configuración — la
