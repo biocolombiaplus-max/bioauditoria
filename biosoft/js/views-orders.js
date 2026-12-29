@@ -2346,6 +2346,33 @@
     if (btnCompartir) btnCompartir.addEventListener("click", function () { U.compartirPDF(bytes, "Orden_" + order.numeroOrden + ".pdf", mensaje); });
   }
 
+  // Confirma (una sola vez) el Valor a Cobrar de una orden que nunca lo
+  // trajo porque el laboratorio no activó "Permitir indicar el valor a
+  // cobrar al crear una orden" — sugerido según el precio efectivo de
+  // cada examen de la orden (el mismo precio que usa el Cotizador),
+  // editable a mano. Al continuar, queda guardado en la orden como
+  // cualquier otro Valor a Cobrar y se entra directo al flujo de siempre
+  // de Recibo/Factura (abrirReciboOrden) — no duplica esa lógica.
+  function abrirConfirmarValorCobrarOrden(order, tenant, onDone) {
+    var precios = {};
+    S.cotizador.listPreciosEfectivos(order.tenantId, order.sedeId).forEach(function (p) { precios[p.examId] = p.precio; });
+    var sugerido = order.examenes.reduce(function (sum, ex) { return sum + (precios[ex.examId] || 0); }, 0);
+    var wrap = U.openModal(
+      '<h3 class="modal-title">Valor a Cobrar — Orden ' + order.numeroOrden + '</h3>' +
+      '<p class="text-muted" style="margin-top:0">Tu laboratorio no indica el valor a cobrar al crear la orden — confírmalo aquí una sola vez para darle su recibo de caja o factura. Sugerido según el precio de sus exámenes, puedes ajustarlo.</p>' +
+      '<div class="field"><label>Valor a Cobrar</label><input id="conf-valor-cobrar" type="text" inputmode="decimal" value="' + (sugerido || "") + '"/></div>' +
+      '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="conf-valor-continuar">' + U.icon("check") + " Continuar</button></div>"
+    );
+    wrap.querySelector("#conf-valor-continuar").addEventListener("click", function () {
+      var valor = U.parseMonto(wrap.querySelector("#conf-valor-cobrar").value);
+      if (!valor || valor <= 0) { U.toast("Ingresa un valor mayor a cero.", "error"); return; }
+      order.valorCobrar = valor;
+      S.saveOrder(order);
+      U.closeModal(wrap);
+      abrirReciboOrden(order, tenant, onDone);
+    });
+  }
+
   function abrirMasAccionesOrden(order, pac, tenant, saldoOrden, remisiones, onDone) {
     var session = BIO_AUTH.getSession();
     var grupos = [
@@ -2365,6 +2392,24 @@
       if (order.pago && saldoOrden > 0) accionesPago.push({ label: "Agregar Abono", icon: "plus", onClick: function () { abrirAgregarAbono(order, tenant, onDone); } });
       if (order.pago && (order.abonos || []).length) accionesPago.push({ label: "Corregir Monto de Pago", icon: "lock", onClick: function () { abrirCorregirMontoPago(order, tenant, onDone); } });
       grupos.push({ titulo: "Pagos", acciones: accionesPago });
+    } else {
+      // El laboratorio no activó "Permitir indicar el valor a cobrar al
+      // crear una orden" (Configuración → Operación → Facturación), así
+      // que esta orden nunca llegó con un Valor a Cobrar propio — pero
+      // eso no debería significar que nunca se le pueda dar un recibo de
+      // caja o una factura a este cliente. Se le pide confirmar el valor
+      // una sola vez (sugerido según el precio de sus propios exámenes,
+      // editable) y desde ahí se reutiliza EXACTAMENTE el mismo flujo de
+      // Recibo/Factura de siempre (ver abrirReciboOrden) — mismo PDF,
+      // mismo botón de WhatsApp/correo, misma lógica de Cashea/copago si
+      // aplica. Si ya se generó antes, se reenvía directo sin volver a
+      // preguntar (order.pago ya queda guardado).
+      grupos.push({ titulo: "Cobro y Facturación", acciones: [
+        { label: order.pago ? "Reenviar Recibo de Pago" : "Generar Recibo de Caja / Factura", icon: "send", onClick: function () {
+          if (order.valorCobrar > 0) { abrirReciboOrden(order, tenant, onDone); return; }
+          abrirConfirmarValorCobrarOrden(order, tenant, onDone);
+        } }
+      ]});
     }
     if (tenant.pais === "CO") {
       grupos.push({ titulo: "Consentimiento Informado", acciones: [
