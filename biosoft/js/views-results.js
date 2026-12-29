@@ -860,14 +860,26 @@
         // abajo), sin ninguna columna de más.
         if (organismos.length > 1) {
           var nOrg = organismos.length;
+          // Separación bien marcada entre microorganismos (pedido real: "que
+          // no dé pie a ninguna duda al médico que lo lee") — cada germen
+          // tiene su propio tono de fondo y un borde grueso de su mismo
+          // color a la izquierda, de la cabecera hasta la última fila, así
+          // la columna se seguir "en bloque" de un vistazo sin tener que
+          // leer cada encabezado para saber a cuál germen pertenece.
+          var ORGANISMO_FONDO = ["#eff6ff", "#fff7ed", "#f0fdf4", "#fdf2f8", "#f5f3ff"];
+          var ORGANISMO_BORDE = ["#60a5fa", "#fb923c", "#4ade80", "#f472b6", "#a78bfa"];
           return '<div class="panel-tabla-wrap table-wrap"><table><thead><tr><th>Antibiótico</th>' +
-            organismos.map(function (nombreOrg) { return "<th style='text-align:center'>" + U.esc(nombreOrg) + (conCIM ? "<br/><span style='font-weight:400;font-size:11px'>S&nbsp;I&nbsp;R&nbsp;·&nbsp;CIM</span>" : "<br/><span style='font-weight:400;font-size:11px'>S&nbsp;&nbsp;I&nbsp;&nbsp;R</span>") + "</th>"; }).join("") +
+            organismos.map(function (nombreOrg, orgIdx) {
+              var fondo = ORGANISMO_FONDO[orgIdx % ORGANISMO_FONDO.length], borde = ORGANISMO_BORDE[orgIdx % ORGANISMO_BORDE.length];
+              return "<th style='text-align:center;background:" + fondo + ";border-left:3px solid " + borde + "'>" + U.esc(nombreOrg) + (conCIM ? "<br/><span style='font-weight:400;font-size:11px'>S&nbsp;I&nbsp;R&nbsp;·&nbsp;CIM</span>" : "<br/><span style='font-weight:400;font-size:11px'>S&nbsp;&nbsp;I&nbsp;&nbsp;R</span>") + "</th>";
+            }).join("") +
             (interactivo ? "<th></th>" : "") + "</tr></thead><tbody>" +
             items.map(function (it) {
               var resultados = C.resultadosItemAntibiograma(it, nOrg);
               var cims = C.cimsItemAntibiograma(it, nOrg);
               var celdasOrganismo = organismos.map(function (nombreOrg, orgIdx) {
-                return "<td><div class='sir-group'>" +
+                var fondo = ORGANISMO_FONDO[orgIdx % ORGANISMO_FONDO.length], borde = ORGANISMO_BORDE[orgIdx % ORGANISMO_BORDE.length];
+                return "<td style='background:" + fondo + ";border-left:3px solid " + borde + "'><div class='sir-group'>" +
                   C.RESULTADOS_ANTIBIOGRAMA.map(function (o) {
                     return '<button type="button" class="sir-btn ' + SIR_CLASE[o] + (resultados[orgIdx] === o ? " activo" : "") + '" data-panel-sir="' + p.codigo + ":" + it.codigo + ":" + orgIdx + '" data-valor="' + o + '" ' + (!interactivo ? "disabled" : "") + ">" + SIR_LETRA[o] + "</button>";
                   }).join("") +

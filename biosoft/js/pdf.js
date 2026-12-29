@@ -1554,12 +1554,23 @@
           var conCIMMulti = !!tenant.reportarCIM;
           var columnasMulti = ["Antibiótico"];
           var colIndicesResultado = [];
+          // Separación bien marcada entre microorganismos (pedido real: "que
+          // no dé pie a ninguna duda al médico que lo lee") — cada germen
+          // tiene su propio tono de fondo (de la cabecera a la última fila)
+          // y un borde grueso de su mismo color a la izquierda, igual que
+          // en la pantalla de captura (ver panelTablaHtml en views-results.js).
+          var ORGANISMO_FONDO_PDF = [[239, 246, 255], [255, 247, 237], [240, 253, 244], [253, 242, 248], [245, 243, 255]];
+          var ORGANISMO_BORDE_PDF = [[96, 165, 250], [251, 146, 60], [74, 222, 128], [244, 114, 182], [167, 139, 250]];
+          var colOrganismo = {};
+          var colInicioGrupo = {};
           var cursorCol = 1;
-          panelInfo.organismos.forEach(function (nombreOrg) {
+          panelInfo.organismos.forEach(function (nombreOrg, orgIdx) {
             columnasMulti.push(sanitizarTextoPDF(nombreOrg));
             colIndicesResultado.push(cursorCol);
+            colOrganismo[cursorCol] = orgIdx;
+            colInicioGrupo[cursorCol] = true;
             cursorCol += 1;
-            if (conCIMMulti) { columnasMulti.push("CIM (µg/mL)"); cursorCol += 1; }
+            if (conCIMMulti) { columnasMulti.push("CIM (µg/mL)"); colOrganismo[cursorCol] = orgIdx; cursorCol += 1; }
           });
           var resultadosPorFila = panelInfo.items.map(function (it) { return C.resultadosItemAntibiograma(it, panelInfo.nOrganismos); });
           var cimsPorFila = panelInfo.items.map(function (it) { return C.cimsItemAntibiograma(it, panelInfo.nOrganismos); });
@@ -1576,10 +1587,18 @@
             }),
             theme: "grid", styles: { font: fontFam, fontSize: tamanoBase, cellPadding: 4, textColor: estiloDiscreto ? [0, 0, 0] : [20, 20, 20] }, headStyles: { fillColor: [240, 244, 247], textColor: estiloDiscreto ? [0, 0, 0] : 40, fontStyle: "bold" },
             didParseCell: function (data) {
+              var orgIdx = colOrganismo[data.column.index];
+              if (orgIdx != null) {
+                if (!estiloDiscreto) data.cell.styles.fillColor = ORGANISMO_FONDO_PDF[orgIdx % ORGANISMO_FONDO_PDF.length];
+                if (colInicioGrupo[data.column.index]) {
+                  data.cell.styles.lineWidth = { top: 0.1, right: 0.1, bottom: 0.1, left: 1.3 };
+                  data.cell.styles.lineColor = estiloDiscreto ? [0, 0, 0] : ORGANISMO_BORDE_PDF[orgIdx % ORGANISMO_BORDE_PDF.length];
+                }
+              }
               if (data.section !== "body") return;
-              var orgIdx = colIndicesResultado.indexOf(data.column.index);
-              if (orgIdx === -1) return;
-              if (resultadosPorFila[data.row.index][orgIdx] === "Resistente") {
+              var orgIdxResultado = colIndicesResultado.indexOf(data.column.index);
+              if (orgIdxResultado === -1) return;
+              if (resultadosPorFila[data.row.index][orgIdxResultado] === "Resistente") {
                 data.cell.styles.textColor = [214, 69, 69]; data.cell.styles.fontStyle = "bold";
               }
             }
