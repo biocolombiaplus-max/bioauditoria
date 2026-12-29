@@ -1388,11 +1388,70 @@
       return Array.isArray(arr) ? arr : [];
     } catch (e) { return []; }
   }
-  function panelCompleto(valor, panelTipo) {
+  function panelCompleto(valor, panelTipo, nOrganismos) {
     var items = parsePanelValor(valor);
     if (!items.length) return false;
     if (panelTipo === "alergia") return items.every(function (it) { return it.valor !== "" && it.valor != null && !isNaN(parseFloat(it.valor)); });
+    if (panelTipo === "antibiograma" && nOrganismos > 1) {
+      return items.every(function (it) { return resultadosItemAntibiograma(it, nOrganismos).every(Boolean); });
+    }
     return items.every(function (it) { return !!it.resultado; });
+  }
+
+  // -------------------------------------------------------------------
+  // ANTIBIOGRAMA POR MICROORGANISMO — un cultivo (urocultivo, coprocultivo,
+  // etc.) puede aislar 2 o más gérmenes a la vez (ej. una infección mixta),
+  // y cada uno necesita su PROPIO antibiograma — igual que lo reportan los
+  // laboratorios de referencia grandes (una columna de resultado por
+  // microorganismo aislado, en la misma tabla de antibióticos). El campo de
+  // texto donde se eligen los gérmenes (ver sugerencias/segmentosGermen) ya
+  // identifica cuántos y cuáles son; el antibiograma solo necesita saber
+  // CUÁNTOS para decidir si sigue viéndose como una sola columna (0 o 1
+  // germen — exactamente igual que siempre, cero cambios) o como varias (2
+  // o más).
+  //
+  // Para no romper ni un solo resultado ya guardado, un ítem de
+  // antibiograma sigue aceptando su forma de SIEMPRE, un solo
+  // "resultado"/"cim" plano (1 microorganismo) — eso NUNCA se reescribe
+  // solo. La forma nueva, con un arreglo "resultados"/"cims" (uno por
+  // microorganismo, alineado por posición con segmentosGermen), se usa
+  // desde que haya 2 o más gérmenes. resultadosItemAntibiograma/
+  // cimsItemAntibiograma migran de una forma a la otra SOLO AL LEER (sin
+  // tocar el ítem), y setResultadoItemAntibiograma/setCimItemAntibiograma
+  // son las únicas que de verdad migran el ítem a la forma nueva, al
+  // escribir un resultado.
+  function segmentosGermen(texto) {
+    return (texto || "").split(/\s*—\s*/).map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+  function resultadosItemAntibiograma(it, n) {
+    var arr = Array.isArray(it.resultados) ? it.resultados.slice(0, n) : (it.resultado ? [it.resultado] : []);
+    while (arr.length < n) arr.push("");
+    return arr;
+  }
+  function cimsItemAntibiograma(it, n) {
+    var arr = Array.isArray(it.cims) ? it.cims.slice(0, n) : (it.cim ? [it.cim] : []);
+    while (arr.length < n) arr.push("");
+    return arr;
+  }
+  function setResultadoItemAntibiograma(it, idx, valor, n) {
+    it.resultados = resultadosItemAntibiograma(it, Math.max(n, idx + 1));
+    it.resultados[idx] = valor;
+    delete it.resultado;
+  }
+  function setCimItemAntibiograma(it, idx, valor, n) {
+    it.cims = cimsItemAntibiograma(it, Math.max(n, idx + 1));
+    it.cims[idx] = valor;
+    delete it.cim;
+  }
+  // Encuentra, dentro de los parámetros YA capturados de un examen, el
+  // campo de texto con sugerencias de microorganismos (ej. "urocultivo") y
+  // devuelve la lista de gérmenes que contiene — [] si no hay ninguno
+  // seleccionado todavía (o el examen no tiene ese tipo de campo).
+  function organismosDeExamen(exCat, valores) {
+    var campoGermen = exCat.parametros.filter(function (p) { return (p.tipo === "texto" || p.tipo === "descriptivo") && p.sugerencias; })[0];
+    if (!campoGermen) return [];
+    var entry = (valores || []).filter(function (v) { return v.codigo === campoGermen.codigo; })[0];
+    return segmentosGermen(entry ? entry.valor : "");
   }
 
   function antibioticosEfectivos(tenant) {
@@ -3385,6 +3444,12 @@
     panelEditarPersonalizado: panelEditarPersonalizado,
     panelEliminarPersonalizado: panelEliminarPersonalizado,
     parsePanelValor: parsePanelValor,
+    segmentosGermen: segmentosGermen,
+    resultadosItemAntibiograma: resultadosItemAntibiograma,
+    cimsItemAntibiograma: cimsItemAntibiograma,
+    setResultadoItemAntibiograma: setResultadoItemAntibiograma,
+    setCimItemAntibiograma: setCimItemAntibiograma,
+    organismosDeExamen: organismosDeExamen,
     panelCompleto: panelCompleto,
     RIPS_DISCLAIMER: RIPS_DISCLAIMER,
     ripsTipoDocumento: ripsTipoDocumento,
