@@ -34,6 +34,15 @@ body {
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
+  /* Red de seguridad para celular: ninguna fila puntual con muchos
+     botones, una tabla ancha sin su propio scroll, etc. puede arrastrar
+     la PÁGINA ENTERA a desplazarse de lado — eso es justo lo que se
+     siente "desordenado" y obliga a hacer scroll horizontal para
+     encontrar el resto del contenido. Una tabla ancha sigue siendo
+     accesible con su propio scroll horizontal (ver .table-wrap, que ya
+     tiene overflow-x:auto), así que esto no esconde ningún dato, solo
+     evita que el cuerpo de la página se ensanche de más. */
+  overflow-x: hidden;
 }
 h1, h2, h3, h4, .brand-font { font-family: 'Poppins', 'Inter', sans-serif; }
 a { color: inherit; }
@@ -648,12 +657,39 @@ tbody tr:hover { background: var(--surface-2); }
 @media (max-width: 640px) {
   .content { padding: 16px 14px 50px; }
   .login-form { padding: 30px 22px; }
-  #topbar-buy-cta .cta-text { display: none; }
-  .topbar { padding: 0 12px; gap: 8px; }
+  .topbar .cta-text { display: none; }
+  .topbar { padding: 0 10px; gap: 8px; }
   .card { padding: 16px; }
   .existing-login { padding: 18px 16px; }
   .role-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .role-tab { text-align: center; padding: 9px 10px; }
+
+  /* ---- Pulido general de celular: que se sienta como una app a pantalla
+     completa, no como la versión de escritorio apretada en una pantalla
+     chica. Nada de lo de acá se aplica en escritorio (>640px). ---- */
+
+  /* El nombre y rol completos del usuario ("Carolina Restrepo
+     (Administradora)" / "Administrador de Laboratorio") no caben junto
+     al título de la pantalla en un celular sin partirse en 2-3 líneas —
+     eso es justo lo que se veía desbordado/encimado con el contenido de
+     abajo (bug real reportado). En celular basta con el avatar; el clic
+     ahí sigue abriendo el menú de cuenta con el nombre completo. */
+  .user-chip .flex-col { display: none; }
+  .topbar .title { font-size: 15px; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Cualquier fila de botones (ej. el encabezado de una tarjeta con
+     "Nueva Orden" + un par de botones secundarios) se acomoda en más de
+     una línea en vez de desbordar hacia la derecha — con overflow-x
+     bloqueado a nivel de toda la página (ver body más arriba), una fila
+     que no cupiera habría quedado directamente cortada e inalcanzable. */
+  .flex { flex-wrap: wrap; }
+  .card-header { row-gap: 10px; }
+  .card-header > .flex { width: 100%; }
+  .card-header .btn { flex: 1 1 auto; justify-content: center; }
+
+  /* Formularios de un solo ítem por fila — más fácil de leer y de tocar
+     con el dedo que varias columnas angostas apretadas. */
+  .form-grid { grid-template-columns: 1fr; }
 }
 
 /* ---------------- Marketing Digital ---------------- */
