@@ -3092,8 +3092,8 @@
       equiposCardHtml(tenant) +
       sedesCardHtml(tenant) +
       perfilesEtiquetaCardHtml(tenant) +
-      '<div class="card"><div class="card-header"><h3 class="card-title">Identidad y Datos del Laboratorio</h3></div>' +
       '<form id="cfg-form">' +
+      '<div class="card"><div class="card-header"><h3 class="card-title">Identidad y Datos del Laboratorio</h3></div>' +
         '<div class="form-grid">' +
           F.inp("nombre", "Nombre del Laboratorio", tenant.nombre, true) +
           F.inp("slogan", "Eslogan (aparece bajo el nombre en el encabezado de los resultados)", tenant.slogan) +
@@ -3118,7 +3118,8 @@
           F.inp("bactRegistro", "Registro Profesional", tenant.bacteriologoResponsable ? tenant.bacteriologoResponsable.registro : "") +
         "</div>" +
         '<p class="text-muted" style="margin:2px 0 14px;font-size:12.5px">💡 El "Correo del Laboratorio" es el que verán los pacientes en los reportes y documentos — puede ser distinto del correo personal con el que cada usuario (administrador, ' + U.esc(C.rolLabel("bacteriologo", tenant.pais)) + ', etc.) inicia sesión. Para cambiar el correo de ingreso de un usuario, ve a "Usuarios del Laboratorio" → Editar.</p>' +
-        '<fieldset><legend>Marca e Identidad Visual</legend>' +
+      "</div>" +
+      '<div class="card"><div class="card-header"><h3 class="card-title">🎨 Marca e Identidad Visual</h3></div>' +
         '<div class="form-grid">' +
           '<div class="field"><label>Color Primario</label><input type="color" id="f_colorPrimario" value="' + (tenant.colorPrimario || "#f97316") + '"/></div>' +
           '<div class="field"><label>Color Secundario (fondo del menú)</label><input type="color" id="f_colorSecundario" value="' + (tenant.colorSecundario || "#2e1065") + '"/></div>' +
@@ -3169,8 +3170,8 @@
             "</select>" +
             '<p class="text-muted" style="margin:4px 0 0;font-size:12px">Si tu acuerdo con el aliado es solo para una sede en particular (no para todo el laboratorio), elígela aquí — su logo solo aparecerá en el menú y los informes de ESA sede.</p></div>'
           : "") +
-        "</fieldset>" +
-        '<fieldset><legend>Operación</legend>' +
+      "</div>" +
+      '<div class="card"><div class="card-header"><h3 class="card-title">⚙️ Operación General</h3></div>' +
         '<div class="field" style="max-width:420px"><label>Ingreso del nombre del paciente</label><select id="f_ingresoNombrePaciente">' +
         '<option value="separado"' + (!tenant.ingresoNombrePaciente || tenant.ingresoNombrePaciente === "separado" ? " selected" : "") + '>Por partes (Primer Nombre, Segundo Nombre, Primer Apellido, Segundo Apellido)</option>' +
         '<option value="completo"' + (tenant.ingresoNombrePaciente === "completo" ? " selected" : "") + '>Un solo campo (Nombre Completo)</option>' +
@@ -3182,10 +3183,12 @@
         '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Actívalo solo si tu laboratorio determina la CIM (µg/mL) de cada antibiótico, además de Sensible/Intermedio/Resistente — agrega un campo opcional de CIM en la captura y el informe de todos los antibiogramas (Urocultivo, Hemocultivo, cultivos de secreción, Coprocultivo, etc.). Se queda desactivado por defecto, ya que muchos laboratorios trabajan solo con disco-difusión.</p>' +
         '<div class="checkbox-row"><input type="checkbox" id="f_calcularIndicesHematimetricos" ' + (tenant.calcularIndicesHematimetricos ? "checked" : "") + '/><label style="margin:0" for="f_calcularIndicesHematimetricos">Calcular automáticamente VCM, HCM y CHCM en el Cuadro Hemático</label></div>' +
         '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Actívalo si tu laboratorio hace el cuadro hemático de forma manual o si tu equipo no entrega estos índices — BIOsoft los calcula solo, a partir de Hemoglobina, Hematocrito y Eritrocitos (fórmulas estándar), y quedan como campos de solo lectura en la captura y marcados "(calculado)" en el informe. Se queda desactivado por defecto: si tu equipo ya entrega VCM/HCM/CHCM directamente, déjalo así y síguelos digitando igual que siempre.</p>' +
-        '<div class="checkbox-row"><input type="checkbox" id="f_reciboConvenioComoCredito" ' + (tenant.reciboConvenioComoCredito ? "checked" : "") + '/><label style="margin:0" for="f_reciboConvenioComoCredito">Recibo de Pago detallado (Valor Unitario por examen; convenios como crédito, sin método de pago)</label></div>' +
-        '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Actívalo para que el Recibo de Pago muestre el precio de cada examen (columna "Valor Unitario" en vez de "Sección"). Si la orden pertenece a un convenio, el recibo muestra el nombre del convenio arriba, no pide método de pago (todo convenio se maneja a crédito) y dice "Saldo a Cargo del Convenio" en vez de "Pagado". Si es particular, se agrega el desglose de Valor Total / Abono / Saldo junto al método de pago.</p>' +
         '<div class="checkbox-row"><input type="checkbox" id="f_pdfAnexoHabilitado" ' + (tenant.pdfAnexoHabilitado ? "checked" : "") + '/><label style="margin:0" for="f_pdfAnexoHabilitado">Permitir anexar el PDF que genera el equipo, como respaldo del resultado</label></div>' +
         '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Actívalo si tu laboratorio tiene equipos (ej. inmunoanálisis, biología molecular) que generan su propio informe en PDF y quieres dejarlo anexado al informe final, sin marcar el examen como remitido a un laboratorio externo. No todos los exámenes lo necesitan: una vez activado, elige examen por examen cuáles lo permiten desde Catálogo → Valores de Referencia. Se queda desactivado por defecto — si tu laboratorio no usa esto, nadie ve el campo adicional al capturar resultados.</p>' +
+      "</div>" +
+      '<div class="card"><div class="card-header"><h3 class="card-title">🧾 Facturación y Recibos</h3></div>' +
+        '<div class="checkbox-row"><input type="checkbox" id="f_reciboConvenioComoCredito" ' + (tenant.reciboConvenioComoCredito ? "checked" : "") + '/><label style="margin:0" for="f_reciboConvenioComoCredito">Recibo de Pago detallado (Valor Unitario por examen; convenios como crédito, sin método de pago)</label></div>' +
+        '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Actívalo para que el Recibo de Pago muestre el precio de cada examen (columna "Valor Unitario" en vez de "Sección"). Si la orden pertenece a un convenio, el recibo muestra el nombre del convenio arriba, no pide método de pago (todo convenio se maneja a crédito) y dice "Saldo a Cargo del Convenio" en vez de "Pagado". Si es particular, se agrega el desglose de Valor Total / Abono / Saldo junto al método de pago.</p>' +
         '<div class="field" style="max-width:420px"><label>Formato de Factura / Recibo</label><select id="f_formatoFactura">' +
         '<option value="biosoft"' + (!tenant.formatoFactura || tenant.formatoFactura === "biosoft" ? " selected" : "") + '>Recibo de Pago BIOsoft (el de siempre)</option>' +
         '<option value="clasica"' + (tenant.formatoFactura === "clasica" ? " selected" : "") + '>Factura Estilo Clásico (código / descripción / precio / cant. / importe, con N° de Factura)</option>' +
@@ -3256,8 +3259,8 @@
             '<div class="field" style="max-width:260px"><label>Recargo por pago con Cashea (%)</label><input type="number" id="f_casheaRecargoPorcentaje" min="0" max="100" step="0.1" value="' + (tenant.casheaRecargoPorcentaje || "") + '"/></div>' +
             '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Si defines un porcentaje aquí, cuando se elija "Cashea" como método de pago (en una orden o en el Cotizador), el precio de cada examen sube automáticamente ese porcentaje — repartido DENTRO del precio de cada examen, nunca como una línea aparte visible: el cliente nunca ve en el recibo ni en la factura que hubo un aumento por el método de pago. El detalle exacto de cuánto se cobró de más (examen por examen, con totales del periodo) solo lo puede ver el Administrador, en Cotizaciones → "💳 Informe Cashea". Déjalo vacío o en 0 si tu laboratorio no cobra ningún recargo por Cashea.</p>'
           : "") +
-        "</fieldset>" +
-        '<fieldset><legend>🌐 Página Web (sitio real, con consulta de resultados)' + (tenant.paginaWebAutorizada ? "" : ' <span class="badge" style="background:#fef3c7;color:#92400e;font-weight:700;vertical-align:middle">🔒 Premium</span>') + '</legend>' +
+      "</div>" +
+      '<div class="card"><div class="card-header"><h3 class="card-title">🌐 Página Web (sitio real, con consulta de resultados)' + (tenant.paginaWebAutorizada ? "" : ' <span class="badge" style="background:#fef3c7;color:#92400e;font-weight:700;vertical-align:middle">🔒 Premium</span>') + '</h3></div>' +
         '<p class="text-muted" style="margin:0 0 12px;font-size:12.5px">Tu propia página web pública (sitio-web.html), con tus secciones, tu ubicación en el mapa y un portal para que cada paciente consulte y descargue su resultado con su documento y el código que le enviamos por WhatsApp al crear su orden. 100% editable desde aquí, sin tocar código.</p>' +
         '<div class="checkbox-row"><input type="checkbox" id="f_pw_activo" ' + (tenant.paginaWeb && tenant.paginaWeb.activo ? "checked" : "") + '/><label style="margin:0" for="f_pw_activo">Activar mi Página Web real</label></div>' +
         '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Con esto activado, cada orden nueva genera su propio código de consulta (se envía por WhatsApp al crearla y queda impreso en el Recibo/Factura), y "Enviar Resultados" publica el PDF para que el paciente lo descargue solo.</p>' +
@@ -3312,8 +3315,8 @@
         '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">Un servicio por línea: nombre, una barra vertical " | ", y la descripción corta. Déjalo vacío para mostrar una lista genérica mientras lo completas.</p>' +
         '<div class="field"><label>Testimonios (opcional)</label><textarea id="f_pw_testimonios" rows="4" placeholder="Un testimonio por línea, así: Texto del testimonio | Nombre del paciente">' + U.esc(paresATexto(tenant.paginaWeb && tenant.paginaWeb.testimonios, "texto", "nombre")) + "</textarea></div>" +
         "</div>" +
-        "</fieldset>" +
-        '<fieldset><legend>Diseño del Reporte de Resultados</legend>' +
+      "</div>" +
+      '<div class="card"><div class="card-header"><h3 class="card-title">Diseño del Informe de Resultados</h3></div>' +
         '<div class="checkbox-row"><input type="checkbox" id="f_logoGrandeReporte" ' + (tenant.logoGrandeReporte ? "checked" : "") + '/><label style="margin:0" for="f_logoGrandeReporte">Mostrar tu logo grande y centrado en el encabezado del informe, como un membrete</label></div>' +
         '<p class="text-muted" style="margin:4px 0 12px;font-size:12.5px">En vez del logo chico a la izquierda, tu logo sale grande y centrado arriba de la página, con el nombre de tu laboratorio también centrado debajo — un encabezado tipo membrete. Necesitas tener un logo cargado arriba para que se vea.</p>' +
         '<div id="logo-grande-opciones" class="hidden" style="margin:0 0 12px;padding-left:2px">' +
@@ -3353,12 +3356,12 @@
         "</div>" +
         '<div class="field"><label>Pie de página personalizado (aparece justo antes de la firma en cada informe)</label><textarea id="f_piePaginaPersonalizado" rows="2" placeholder="Ej: Nuestro laboratorio garantiza la calidad de sus análisis y el cumplimiento del sistema de control de calidad.">' + U.esc(tenant.piePaginaPersonalizado || "") + "</textarea></div>" +
         '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Déjalo vacío si no quieres ningún texto adicional — el pie de página estándar de BIOsoft se sigue mostrando siempre, con o sin este texto.</p>' +
-        "</fieldset>" +
         '<fieldset><legend>Orden de las Secciones en el Informe</legend>' +
         '<p class="text-muted" style="margin-top:0;font-size:12.5px">Define en qué orden aparecen las secciones (Hematología, Química Sanguínea, etc.) en el informe de resultados — ej. que Hematología siempre salga primero y Química después, sin importar en qué orden se agregaron los exámenes a esa orden en particular. Usa las flechas para acomodarlas a gusto; el cambio se guarda solo, al instante.</p>' +
         '<div id="orden-secciones-box"></div>' +
         "</fieldset>" +
-        '<fieldset><legend>Orden de Laboratorio (PDF)</legend>' +
+      "</div>" +
+      '<div class="card"><div class="card-header"><h3 class="card-title">Orden de Laboratorio (PDF)</h3></div>' +
         '<p class="text-muted" style="margin-top:0;font-size:12.5px">Afecta el PDF de "Orden de Laboratorio" que se genera desde "Más acciones" de una orden (imprimir, descargar o enviar por WhatsApp) — el documento con los exámenes solicitados, no el informe de resultados.</p>' +
         '<div class="field" style="max-width:320px"><label>Tamaño de impresión</label><select id="f_ordenLabTamano">' +
         '<option value="completa" ' + (tenant.ordenLaboratorioTamano !== "mediacarta" ? "selected" : "") + '>Página completa (carta)</option>' +
@@ -3368,19 +3371,22 @@
         '<div class="checkbox-row"><input type="checkbox" id="f_ordenLabMostrarMuestra" ' + (tenant.ordenLaboratorioMostrarMuestra !== false ? "checked" : "") + '/><label style="margin:0" for="f_ordenLabMostrarMuestra">Mostrar la columna "Muestra / Tubo"</label></div>' +
         '<div class="checkbox-row" style="margin-top:6px"><input type="checkbox" id="f_ordenLabMostrarPrecio" ' + (tenant.ordenLaboratorioMostrarPrecio ? "checked" : "") + '/><label style="margin:0" for="f_ordenLabMostrarPrecio">Mostrar la columna "Precio" de cada examen</label></div>' +
         '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Apagada por defecto — actívala si quieres que esta orden también sirva como cotización impresa para el paciente.</p>' +
-        "</fieldset>" +
-        '<fieldset><legend>Control de Calidad</legend>' +
+      "</div>" +
+      '<div class="card"><div class="card-header"><h3 class="card-title">Control de Calidad</h3></div>' +
         '<div class="checkbox-row"><input type="checkbox" id="f_qcPermitirFechaAtrasada" ' + (tenant.qcPermitirFechaAtrasada ? "checked" : "") + '/><label style="margin:0" for="f_qcPermitirFechaAtrasada">Permitir registrar un control de calidad con fecha anterior</label></div>' +
         '<p class="text-muted" style="margin:4px 0 0;font-size:12.5px">Útil cuando se olvida digitar el valor de un día — con esto activado, en Control de Calidad → "Captura de Hoy" aparece la opción de elegir una fecha pasada para registrarlo. Nunca se puede elegir hoy ni una fecha futura (esas siguen el flujo normal). Apagado por defecto.</p>' +
-        "</fieldset>" +
-        '<fieldset><legend>Seguridad — Clave de Administrador para Correcciones</legend>' +
+      "</div>" +
+      '<div class="card"><div class="card-header"><h3 class="card-title">Seguridad — Clave de Administrador para Correcciones</h3></div>' +
         '<p class="text-muted" style="margin-top:0">Esta clave se solicita cuando un bacteriólogo necesita corregir un resultado ya validado, garantizando trazabilidad y control.</p>' +
         '<div class="form-grid">' +
           '<div class="field"><label>Clave Actual</label><div class="password-field-wrap"><input type="password" id="f_claveActual"/>' + U.passwordToggleBtnHtml() + "</div></div>" +
           '<div class="field"><label>Nueva Clave de Administrador</label><div class="password-field-wrap"><input type="password" id="f_claveNueva"/>' + U.passwordToggleBtnHtml() + "</div></div>" +
-        "</div></fieldset>" +
+        "</div>" +
+      "</div>" +
+      '<div class="card"><div class="flex justify-end">' +
         '<button type="submit" class="btn btn-primary">' + U.icon("check") + " Guardar Configuración</button>" +
-      "</form></div>";
+      "</div></div>" +
+      "</form>";
 
     wireEquiposCard(tenant, function () { window.BIO_VIEWS.config(root); });
     wireSedesCard(tenant, function () { window.BIO_VIEWS.config(root); });
