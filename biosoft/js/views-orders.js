@@ -2144,6 +2144,21 @@
           '<div class="table-wrap"><table><thead><tr><th>Examen</th><th>Sección</th><th>Tubo</th><th>Estado</th><th>Validado / Remitido por</th><th>Fecha</th><th></th></tr></thead><tbody>' +
           order.examenes.map(function (ex, idx) {
             var exCat = C.examenEfectivo(ex.examId, tenant);
+            // Un examen que ya no existe en el catálogo (se eliminó o
+            // renombró desde Configuración → Catálogo después de crear
+            // esta orden) hacía que examenEfectivo() devolviera undefined
+            // — exCat.tubo reventaba ahí mismo, con TODA la pantalla de la
+            // orden quedando en blanco sin ningún aviso (bug real
+            // reportado: "le da en Ver y se queda en blanco", ni siquiera
+            // los demás exámenes de esa misma orden se alcanzaban a ver).
+            // Mismo criterio ya usado en Resultados (ver "Examen no
+            // disponible" en views-results.js): se aísla SOLO esta fila,
+            // el resto de la orden (y sus demás exámenes) se sigue viendo
+            // y editando con total normalidad.
+            if (!exCat) {
+              return "<tr><td colspan='6' class='text-danger'>" + U.icon("lock") + " Examen no disponible (código " + U.esc(ex.examId) + ") — se eliminó o renombró del catálogo. Contacta a soporte de BIOsoft para revisarlo.</td>" +
+                '<td><div class="flex gap-1 wrap">' + (order.examenes.length > 1 ? '<button class="btn btn-ghost btn-sm" data-quitar-examen="' + idx + '" title="Quitar este examen de la orden">' + U.icon("trash") + "</button>" : "") + "</div></td></tr>";
+            }
             var tubo = C.tuboInfo(exCat.tubo);
             return "<tr><td>" + U.esc(exCat.nombre) + "</td><td>" + C.seccionNombre(ex.seccion, tenant) + "</td>" +
               '<td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:' + tubo.color + ';margin-right:5px;vertical-align:middle"></span>' + U.esc(tubo.nombre) + "</td>" +
@@ -2254,7 +2269,11 @@
         b.addEventListener("click", function () {
           var idx = parseInt(b.dataset.quitarExamen, 10);
           var ex = order.examenes[idx];
-          var exCat = C.examenEfectivo(ex.examId, tenant);
+          // Mismo caso que en la tabla de arriba: un examen ya eliminado
+          // del catálogo no tiene exCat — se usa un nombre genérico en su
+          // lugar para poder quitarlo igual, en vez de que este modal
+          // también reviente al leer exCat.nombre.
+          var exCat = C.examenEfectivo(ex.examId, tenant) || { nombre: "Examen no disponible (código " + ex.examId + ")", tubo: "" };
           abrirQuitarExamen(order, ex, exCat, idx, tenant, build);
         });
       });
