@@ -2339,20 +2339,37 @@
     var preciosEspecialesSearchTerm = "";
     function abrirPreciosEspeciales(convenio) {
       var conPaquetes = paquetesActivos().length > 0;
+      // El "catálogo de pruebas" de este convenio, en la práctica, es
+      // justo esta lista — todo lo que tiene tarifa especial (puesta a
+      // mano o cargada por Excel). Se cuenta aparte, antes de abrir el
+      // modal, para que el encabezado deje clarísimo cuántas hay sin
+      // tener que contarlas en la tabla.
+      function totalEspecialesActual() {
+        var mapa = convenioPreciosPorConvenio[convenio.id] || {};
+        return Object.keys(mapa).length;
+      }
       var wrap = U.openModal(
         '<h3 class="modal-title">💲 Precios Especiales — ' + U.esc(convenio.nombre) + '</h3>' +
-        '<p class="text-muted" style="margin-top:0">Define un precio fijo o un % de descuento puntual para exámenes y/o paquetes específicos de este convenio. Lo que no tenga precio especial usa el descuento general (' + (convenio.descuentoGeneral || 0) + '%, solo aplica a exámenes) o el precio regular.</p>' +
+        '<p class="text-muted" style="margin-top:0">Este es el catálogo de pruebas con tarifa especial de este convenio — agrégalas o quítalas aquí, a mano o con el botón "📥 Excel de Precios" de la tarjeta del convenio. Lo que no tenga precio especial usa el descuento general (' + (convenio.descuentoGeneral || 0) + '%, solo aplica a exámenes) o el precio regular.</p>' +
+        '<p id="pe-contador" style="margin:0 0 12px;font-weight:700;font-size:13px"></p>' +
         (conPaquetes ?
           '<h4 style="margin:14px 0 6px">📦 Paquetes</h4>' +
           '<div class="table-wrap" style="max-height:220px;overflow-y:auto"><table><thead><tr><th>Paquete</th><th>Precio Base</th><th>Tipo</th><th style="min-width:120px">Valor</th><th></th></tr></thead><tbody id="pe-paq-tbody"></tbody></table></div>'
           : "") +
         '<h4 style="margin:14px 0 6px">🧪 Exámenes</h4>' +
-        '<div class="field" style="margin-bottom:10px"><input id="pe-search" placeholder="Buscar examen por nombre o código CUPS…"/></div>' +
+        '<div class="field" style="margin-bottom:10px"><input id="pe-search" placeholder="Buscar examen por nombre o código CUPS para agregarlo…"/></div>' +
         '<div class="table-wrap" style="max-height:340px;overflow-y:auto"><table><thead><tr><th>Examen</th><th>Precio Base</th><th>Tipo</th><th style="min-width:120px">Valor</th><th></th></tr></thead><tbody id="pe-tbody"></tbody></table></div>' +
         '<div class="flex justify-between" style="margin-top:16px"><button type="button" class="btn btn-ghost" data-modal-close>Cerrar</button><span></span></div>',
         { lg: true }
       );
       preciosEspecialesSearchTerm = "";
+      function actualizarContador() {
+        var n = totalEspecialesActual();
+        wrap.querySelector("#pe-contador").textContent = n
+          ? "📋 " + n + " prueba(s)/paquete(s) con tarifa especial en este convenio"
+          : "Aún no hay ninguna prueba con tarifa especial — búscala abajo para agregarla, o carga tu Excel de precios.";
+      }
+      actualizarContador();
 
       function renderTablaPaquetes() {
         if (!conPaquetes) return;
@@ -2363,7 +2380,8 @@
             "<td>" + fmtMoneda(p.precio || 0) + "</td>" +
             '<td><select data-pe-paq-modo="' + p.id + '"><option value="" ' + (!especial ? "selected" : "") + '>— Sin especial —</option><option value="descuento" ' + (especial && especial.modo === "descuento" ? "selected" : "") + '>% Descuento</option><option value="fijo" ' + (especial && especial.modo === "fijo" ? "selected" : "") + ">Precio Fijo</option></select></td>" +
             '<td><input type="number" step="any" min="0" data-pe-paq-valor="' + p.id + '" value="' + (especial ? especial.valor : "") + '" ' + (!especial ? 'style="display:none"' : "") + '/></td>' +
-            '<td><button type="button" class="btn btn-primary btn-sm" data-pe-paq-guardar="' + p.id + '">' + U.icon("check") + "</button></td>" +
+            '<td class="flex gap-2"><button type="button" class="btn btn-primary btn-sm" data-pe-paq-guardar="' + p.id + '" title="Guardar">' + U.icon("check") + "</button>" +
+            (especial ? '<button type="button" class="btn btn-ghost btn-sm" data-pe-paq-quitar="' + p.id + '" title="Quitar tarifa especial">' + U.icon("trash") + "</button>" : "") + "</td>" +
             "</tr>";
         }).join("");
 
@@ -2371,6 +2389,16 @@
           sel.addEventListener("change", function () {
             var input = wrap.querySelector('[data-pe-paq-valor="' + sel.dataset.pePaqModo + '"]');
             input.style.display = sel.value ? "" : "none";
+          });
+        });
+        wrap.querySelectorAll("[data-pe-paq-quitar]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var paqueteId = btn.dataset.pePaqQuitar;
+            S.cotizador.quitarConvenioPrecio(tenantId, convenio.id, paqueteId);
+            delete convenioPreciosPorConvenio[convenio.id][paqueteId];
+            U.toast("Tarifa exclusiva del paquete quitada.", "success");
+            actualizarContador();
+            renderTablaPaquetes();
           });
         });
         wrap.querySelectorAll("[data-pe-paq-guardar]").forEach(function (btn) {
@@ -2388,6 +2416,7 @@
               convenioPreciosPorConvenio[convenio.id][paqueteId] = { modo: modo, valor: valor };
               U.toast("Tarifa exclusiva del paquete guardada.", "success");
             }
+            actualizarContador();
             renderTablaPaquetes();
           });
         });
@@ -2412,7 +2441,8 @@
             "<td>" + fmtMoneda(precioDe(e.id)) + "</td>" +
             '<td><select data-pe-modo="' + e.id + '"><option value="" ' + (!especial ? "selected" : "") + '>— Sin especial —</option><option value="descuento" ' + (especial && especial.modo === "descuento" ? "selected" : "") + '>% Descuento</option><option value="fijo" ' + (especial && especial.modo === "fijo" ? "selected" : "") + ">Precio Fijo</option></select></td>" +
             '<td><input type="number" step="any" min="0" data-pe-valor="' + e.id + '" value="' + (especial ? especial.valor : "") + '" ' + (!especial ? 'style="display:none"' : "") + '/></td>' +
-            '<td><button type="button" class="btn btn-primary btn-sm" data-pe-guardar="' + e.id + '">' + U.icon("check") + "</button></td>" +
+            '<td class="flex gap-2"><button type="button" class="btn btn-primary btn-sm" data-pe-guardar="' + e.id + '" title="Guardar">' + U.icon("check") + "</button>" +
+            (especial ? '<button type="button" class="btn btn-ghost btn-sm" data-pe-quitar="' + e.id + '" title="Quitar tarifa especial">' + U.icon("trash") + "</button>" : "") + "</td>" +
             "</tr>";
         }).join("");
 
@@ -2420,6 +2450,16 @@
           sel.addEventListener("change", function () {
             var input = wrap.querySelector('[data-pe-valor="' + sel.dataset.peModo + '"]');
             input.style.display = sel.value ? "" : "none";
+          });
+        });
+        wrap.querySelectorAll("[data-pe-quitar]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var examId = btn.dataset.peQuitar;
+            S.cotizador.quitarConvenioPrecio(tenantId, convenio.id, examId);
+            delete convenioPreciosPorConvenio[convenio.id][examId];
+            U.toast("Precio especial quitado.", "success");
+            actualizarContador();
+            renderTabla();
           });
         });
         wrap.querySelectorAll("[data-pe-guardar]").forEach(function (btn) {
@@ -2437,6 +2477,7 @@
               convenioPreciosPorConvenio[convenio.id][examId] = { modo: modo, valor: valor };
               U.toast("Precio especial guardado.", "success");
             }
+            actualizarContador();
             renderTabla();
           });
         });
@@ -2540,6 +2581,11 @@
         U.toast((aplicados.length ? aplicados.length + " precio(s) especial(es) aplicados" : "Nada quedó marcado para aplicar") + ".", aplicados.length ? "success" : "error");
         U.closeModal(wrap);
         cargar();
+        // Deja al laboratorio justo en la pantalla de "revisar y agregar o
+        // quitar" (caso real pedido), con el catálogo recién cargado por
+        // Excel ya listo para ajustar, en vez de tener que volver a buscar
+        // el botón "💲 Precios Especiales" por su cuenta.
+        if (aplicados.length) abrirPreciosEspeciales(convenio);
       });
     }
 
