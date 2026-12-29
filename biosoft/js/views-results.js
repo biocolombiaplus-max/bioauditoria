@@ -1415,7 +1415,11 @@
         });
 
         parametrosPanel.forEach(wirePanelBox);
-        exCat.parametros.filter(function (p) { return p.tipo === "texto" && p.sugerencias && editable; }).forEach(wireSugerencias);
+        // "descriptivo" también entra aquí: un campo de Texto Libre
+        // personalizado (ver "Agregar Campo Personalizado" en Catálogo) ya
+        // puede traer sugerencias de microorganismos configuradas igual
+        // que los exámenes de microbiología de fábrica (tipo "texto").
+        exCat.parametros.filter(function (p) { return (p.tipo === "texto" || p.tipo === "descriptivo") && p.sugerencias && editable; }).forEach(wireSugerencias);
 
         function collectValues() {
           return exCat.parametros.map(function (p) {

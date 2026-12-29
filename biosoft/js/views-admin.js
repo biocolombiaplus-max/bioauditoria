@@ -1195,6 +1195,33 @@
     });
   }
 
+  // Mismos catálogos de microorganismos que ya usan los exámenes de
+  // microbiología de fábrica (Urocultivo, Coprocultivo, etc. — ver
+  // germenesEfectivos()/texto() en catalog.js), ahora elegibles también
+  // para un campo de "Texto libre" que el laboratorio cree por su cuenta
+  // (caso real pedido: "si creó un urocultivo o prueba nueva pueda
+  // ajustarla y que salga el listado de bacterias") — así un examen de
+  // microbiología 100% propio obtiene exactamente la misma selección
+  // rápida de gérmenes, sin depender de que BIOsoft ya lo traiga de
+  // fábrica.
+  var TIPOS_SUGERENCIAS_GERMENES = [
+    { id: "urocultivo", label: "Urocultivo (orina)" },
+    { id: "hemocultivo", label: "Hemocultivo (sangre)" },
+    { id: "respiratorio", label: "Respiratorio (esputo)" },
+    { id: "faringeo", label: "Faríngeo" },
+    { id: "otico", label: "Ótico" },
+    { id: "piel_heridas", label: "Piel / Heridas" },
+    { id: "vaginal", label: "Vaginal (secreción)" },
+    { id: "coprocultivo", label: "Coprocultivo (heces)" }
+  ];
+  function sugerenciasGermenesSelectHtml(valorActual) {
+    return '<div class="field"><label>🧫 Sugerencias de microorganismos (opcional)</label><select data-sugerencias>' +
+      '<option value="">— Ninguna —</option>' +
+      TIPOS_SUGERENCIAS_GERMENES.map(function (t) { return '<option value="' + t.id + '" ' + (t.id === valorActual ? "selected" : "") + ">" + t.label + "</option>"; }).join("") +
+      "</select></div>" +
+      '<p class="text-muted" style="margin:4px 0 0;font-size:11.5px">Si este campo es para anotar el germen aislado de un cultivo (ej. tu propio Urocultivo o Coprocultivo), elige aquí el tipo de muestra — al capturar el resultado aparecerán los mismos botones rápidos de microorganismos (puedes elegir varios) que ya usan los exámenes de microbiología de BIOsoft.</p>';
+  }
+
   // Encuentra la definición "de origen" de un parámetro: la del catálogo
   // global si es un campo de fábrica, o la definición con la que se creó si
   // es un campo personalizado (para poder compararla y ofrecer
@@ -1299,7 +1326,8 @@
       }
       if (p.tipo === "cualitativo" || p.tipo === "descriptivo") {
         var overCual = base && (p.normal !== base.normal || p.refText !== base.refText || p.nombre !== base.nombre ||
-          (p.tipo === "cualitativo" && JSON.stringify(p.opciones || []) !== JSON.stringify(base.opciones || [])));
+          (p.tipo === "cualitativo" && JSON.stringify(p.opciones || []) !== JSON.stringify(base.opciones || [])) ||
+          (p.tipo === "descriptivo" && (p.sugerencias || "") !== ((base && base.sugerencias) || "")));
         var ocultarRefHtmlCual = '<label class="checkbox-row" style="margin:4px 0 0;font-size:10.5px;font-weight:400"><input type="checkbox" data-ocultarref ' + (p.ocultarEnInforme ? "checked" : "") + '/> No mostrar en el informe</label>';
         var ocultarInterpHtmlCual = p.tipo === "cualitativo" ? '<label class="checkbox-row" style="margin:2px 0 0;font-size:10.5px;font-weight:400"><input type="checkbox" data-ocultarinterp ' + (p.ocultarInterpretacionEnInforme ? "checked" : "") + '/> No mostrar la interpretación en el informe</label>' : "";
         // "Editar opciones" abre un modal aparte en vez de permitir editar la
@@ -1317,7 +1345,7 @@
           '<td colspan="2">' +
           (p.tipo === "cualitativo"
             ? '<label class="text-muted" style="font-size:11px">Valor normal</label><select data-normal>' + p.opciones.map(function (o) { return "<option " + (o === p.normal ? "selected" : "") + ">" + o + "</option>"; }).join("") + "</select>"
-            : '<span class="text-muted" style="font-size:11px">Campo descriptivo (sin interpretación automática)</span>') +
+            : '<span class="text-muted" style="font-size:11px">Campo descriptivo (sin interpretación automática)</span><div style="margin-top:6px;max-width:220px">' + sugerenciasGermenesSelectHtml(p.sugerencias) + "</div>") +
           "</td>" +
           '<td><input data-reftext value="' + U.esc(p.refText) + '"/>' + ocultarRefHtmlCual + ocultarInterpHtmlCual + "</td>" +
           '<td class="text-muted" style="font-size:11px">' + (esDeFabrica ? "Fábrica: " + U.esc(base.normal || "—") : "—") + "</td>" +
@@ -1611,8 +1639,11 @@
           cambios++;
         } else if (p.tipo === "descriptivo") {
           var refText3 = row.querySelector("[data-reftext]").value.trim();
-          if (base && refText3 === base.refText && nombreNuevo === base.nombre && ocultarRef === ocultarRefBase) { C.clearOverride(tenant, examId, p.codigo); return; }
-          C.setOverride(tenant, examId, p.codigo, { nombre: nombreNuevo, refText: refText3, ocultarEnInforme: ocultarRef });
+          var sugerenciasEl = row.querySelector("[data-sugerencias]");
+          var sugerenciasNuevo = sugerenciasEl ? sugerenciasEl.value : (p.sugerencias || "");
+          var sugerenciasBase = (base && base.sugerencias) || "";
+          if (base && refText3 === base.refText && nombreNuevo === base.nombre && ocultarRef === ocultarRefBase && sugerenciasNuevo === sugerenciasBase) { C.clearOverride(tenant, examId, p.codigo); return; }
+          C.setOverride(tenant, examId, p.codigo, { nombre: nombreNuevo, refText: refText3, ocultarEnInforme: ocultarRef, sugerencias: sugerenciasNuevo || null });
           cambios++;
         } else {
           // Paneles y campos de texto libre no tienen rango/valor normal
@@ -2041,7 +2072,7 @@
             : "El bacteriólogo elegirá, al capturar cada resultado, qué alérgenos se probaron (de un catálogo que también puede ampliar sobre la marcha); la Clase y la Interpretación (Positivo/Negativo) se calculan automáticamente según la concentración de IgE.") +
           "</p>" + F.inp("reftext", "Texto de Referencia o instrucción (opcional)", "");
       } else {
-        box.innerHTML = F.inp("reftext", "Texto de Referencia o instrucción (opcional)", "");
+        box.innerHTML = F.inp("reftext", "Texto de Referencia o instrucción (opcional)", "") + sugerenciasGermenesSelectHtml("");
       }
     }
     wrap.querySelector("#f_tipo").addEventListener("change", renderExtra);
@@ -2096,6 +2127,8 @@
         nuevo.refText = g("reftext") || "";
       } else {
         nuevo.refText = g("reftext") || "";
+        var sugerenciasEl = wrap.querySelector("[data-sugerencias]");
+        if (sugerenciasEl && sugerenciasEl.value) nuevo.sugerencias = sugerenciasEl.value;
       }
       var session = BIO_AUTH.getSession();
       C.agregarCampoPersonalizado(tenant, examId, nuevo);
