@@ -404,6 +404,16 @@
           wrap.querySelectorAll("[data-permrestr]").forEach(function (chk) { chk.checked = (cargo.permisosRestringidos || []).indexOf(chk.dataset.permrestr) !== -1; });
         });
       }
+      // Roles que pueden recibir el permiso "Puede gestionar remisiones..."
+      // (ver abajo) — Bacteriólogo(a)/Bioanalista lo tenía desde siempre;
+      // Cajero(a) y Recepción/Auxiliar/Asistente se agregan a pedido
+      // explícito, para que un laboratorio pequeño pueda dejar que
+      // cualquiera de esos roles genere la Hoja de Remisión si así lo
+      // decide, sin depender de que siempre haya un Bacteriólogo(a)
+      // disponible para hacerlo. Un Administrador/Superadmin siempre puede,
+      // sin necesidad de este permiso (ver puedeGestionarRemision en
+      // views-orders.js).
+      var ROLES_CON_PERMISO_REMISIONES = ["bacteriologo", "cajero", "recepcion"];
       function renderSecciones() {
         var rol = wrap.querySelector("#f_rol").value;
         var box = wrap.querySelector("#secciones-box");
@@ -413,16 +423,20 @@
         // cualquier sección — nunca valida/firma. Solo el Bacteriólogo(a)/
         // Bioanalista sigue usando este checklist, para asignarle
         // puntualmente en qué secciones captura y valida.
-        if (rol !== "bacteriologo") { box.innerHTML = ""; return; }
-        box.innerHTML = "<label>Secciones que puede capturar y validar</label><div class='form-grid'>" +
-          // "Veterinaria" (ver tenant.veterinariaHabilitada) no se ofrece
-          // aquí si el laboratorio no la activó — ni siquiera como una
-          // casilla suelta sin usar, para que de verdad no vea nada nuevo.
-          C.seccionesEfectivas(tenant).filter(function (s) { return s.id !== "veterinaria" || tenant.veterinariaHabilitada; }).map(function (s) {
-            var checked = (user.secciones || []).indexOf(s.id) !== -1;
-            return '<div class="checkbox-row"><input type="checkbox" data-sec="' + s.id + '" ' + (checked ? "checked" : "") + '/><label style="margin:0">' + s.nombre + "</label></div>";
-          }).join("") + "</div>" +
-          '<div class="checkbox-row" style="margin-top:10px"><input type="checkbox" id="f_puedeGestionarRemisiones" ' + (user.puedeGestionarRemisiones ? "checked" : "") + '/><label style="margin:0" for="f_puedeGestionarRemisiones">Puede gestionar remisiones a laboratorio de referencia (generar Hoja de Remisión, marcar exámenes remitidos y cargar los resultados externos)</label></div>';
+        var htmlSecciones = rol === "bacteriologo"
+          ? "<label>Secciones que puede capturar y validar</label><div class='form-grid'>" +
+            // "Veterinaria" (ver tenant.veterinariaHabilitada) no se ofrece
+            // aquí si el laboratorio no la activó — ni siquiera como una
+            // casilla suelta sin usar, para que de verdad no vea nada nuevo.
+            C.seccionesEfectivas(tenant).filter(function (s) { return s.id !== "veterinaria" || tenant.veterinariaHabilitada; }).map(function (s) {
+              var checked = (user.secciones || []).indexOf(s.id) !== -1;
+              return '<div class="checkbox-row"><input type="checkbox" data-sec="' + s.id + '" ' + (checked ? "checked" : "") + '/><label style="margin:0">' + s.nombre + "</label></div>";
+            }).join("") + "</div>"
+          : "";
+        var htmlRemisiones = ROLES_CON_PERMISO_REMISIONES.indexOf(rol) !== -1
+          ? '<div class="checkbox-row" style="margin-top:10px"><input type="checkbox" id="f_puedeGestionarRemisiones" ' + (user.puedeGestionarRemisiones ? "checked" : "") + '/><label style="margin:0" for="f_puedeGestionarRemisiones">Puede gestionar remisiones a laboratorio de referencia (generar Hoja de Remisión, marcar exámenes remitidos y cargar los resultados externos)</label></div>'
+          : "";
+        box.innerHTML = htmlSecciones + htmlRemisiones;
       }
       // Cualquier usuario que no sea Administrador (Bacteriólogo(a)/
       // Bioanalista, Recepción/Auxiliar/Asistente o Cajero(a)) puede
@@ -606,7 +620,7 @@
           puedeEliminarOrdenes: !!(chkEliminarOrdenes && chkEliminarOrdenes.checked),
           cargoId: selCargo ? selCargo.value : ""
         };
-        if (data.rol === "bacteriologo" && chkRemisiones) data.puedeGestionarRemisiones = chkRemisiones.checked;
+        if (ROLES_CON_PERMISO_REMISIONES.indexOf(data.rol) !== -1 && chkRemisiones) data.puedeGestionarRemisiones = chkRemisiones.checked;
         if (BIO_ROUTER.permisosBaseRestringiblesParaRol(data.rol).length) {
           data.permisosRestringidos = Array.prototype.slice.call(wrap.querySelectorAll("[data-permrestr]:checked")).map(function (c) { return c.dataset.permrestr; });
         } else {
