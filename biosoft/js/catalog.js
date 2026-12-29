@@ -648,7 +648,14 @@
       { v: "VCI", t: "Cédula de Identidad (V)" },
       { v: "ECI", t: "Cédula de Identidad (E - Extranjero)" },
       { v: "PA", t: "Pasaporte" },
-      { v: "RIF", t: "RIF" }
+      { v: "RIF", t: "RIF" },
+      // Pensado para un paciente MENOR de edad: a diferencia de una Cédula,
+      // su número casi nunca se conoce de memoria al momento de tomar la
+      // muestra (y muchos niños todavía no tienen una) — con este tipo
+      // elegido, el Número de Documento deja de ser obligatorio (ver
+      // actualizarRequeridoDocumento en views-dashboard-patients.js). Solo
+      // aplica a Venezuela; el resto de países sigue sin este tipo.
+      { v: "DI", t: "Documento de Identidad (Menor)" }
     ],
     EC: [
       { v: "CI", t: "Cédula de Identidad" },

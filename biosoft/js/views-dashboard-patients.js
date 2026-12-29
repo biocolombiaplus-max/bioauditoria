@@ -825,9 +825,8 @@
       // dejaba de funcionar en varios laboratorios) las hacen más simples
       // y más seguras de encontrar.
       var lblTipoDoc = wrap.querySelector("#lbl-tipoDocumento");
-      var lblNumDoc = wrap.querySelector("#lbl-numeroDocumento");
       lblTipoDoc.textContent = animal ? "Tipo de Documento del Dueño" : "Tipo de Documento";
-      lblNumDoc.textContent = animal ? "Número de Documento del Dueño *" : "Número de Documento *";
+      actualizarRequeridoDocumento();
       wrap.querySelector("#pac-nombres-legend").textContent = animal ? "Nombre de la Mascota" : "Nombres";
       // Una mascota solo necesita un renglón con su nombre — los 4 campos
       // de nombre/apellidos de un humano (y el "required" de Primer
@@ -893,6 +892,27 @@
       actualizarPreviewNombre();
     }
 
+    // Venezuela, Tipo de Documento "Documento de Identidad (Menor)" (ver
+    // TIPOS_DOCUMENTO.VE en catalog.js): pensado para un paciente menor de
+    // edad, cuyo número casi nunca se conoce de memoria al tomar la
+    // muestra — con este tipo elegido, el Número de Documento deja de ser
+    // obligatorio. Ningún otro país ni ningún otro tipo de documento de
+    // Venezuela (Cédula/Pasaporte/RIF) se ve afectado; siguen exigiendo su
+    // número exactamente como siempre. Se revisa en vivo (país, tipo de
+    // documento, y en modo Animal el documento es del dueño, nunca opcional).
+    function actualizarRequeridoDocumento() {
+      var pais = wrap.querySelector("#f_pais").value;
+      var tipoDoc = wrap.querySelector("#f_tipoDocumento").value;
+      var elTipoPaciente = wrap.querySelector("#f_tipoPaciente");
+      var animal = veterinariaOn && elTipoPaciente && elTipoPaciente.value === "animal";
+      var opcionalVE = !animal && pais === "VE" && tipoDoc === "DI";
+      wrap.querySelector("#f_numeroDocumento").required = !opcionalVE;
+      wrap.querySelector("#lbl-numeroDocumento").textContent = animal
+        ? "Número de Documento del Dueño *"
+        : opcionalVE ? "Número de Documento (opcional)" : "Número de Documento *";
+    }
+    wrap.querySelector("#f_tipoDocumento").addEventListener("change", actualizarRequeridoDocumento);
+
     function refreshDependentSelects() {
       var pais = wrap.querySelector("#f_pais").value;
       wrap.querySelector("#f_tipoDocumento").innerHTML = docOptions(pais, patient.tipoDocumento);
@@ -923,6 +943,7 @@
           if (celCod) celCod.value = U.indicativoPais(pais);
         }
       }
+      actualizarRequeridoDocumento();
     }
     wrap.querySelector("#f_pais").addEventListener("change", refreshDependentSelects);
 
@@ -1128,7 +1149,12 @@
           telefono: U.leerTelefonoCompuesto(wrap, "terceroTelefono"), direccion: g("terceroDireccion")
         }
       };
-      if (!data.numeroDocumento || !data.primerNombre || (!esAnimal && !data.primerApellido)) {
+      // Venezuela, "Documento de Identidad (Menor)" (ver
+      // actualizarRequeridoDocumento más arriba): único caso donde el
+      // Número de Documento del paciente puede quedar vacío — el resto de
+      // países y tipos de documento lo siguen exigiendo como siempre.
+      var numeroDocumentoOpcional = !esAnimal && data.pais === "VE" && data.tipoDocumento === "DI";
+      if ((!data.numeroDocumento && !numeroDocumentoOpcional) || !data.primerNombre || (!esAnimal && !data.primerApellido)) {
         U.toast(esAnimal ? "Completa el documento del dueño y el nombre de la mascota." : ingresoNombreCompleto ? "Completa el documento y escribe al menos el nombre y el apellido del paciente." : "Completa los campos obligatorios: documento, primer nombre y primer apellido.", "error");
         return;
       }
