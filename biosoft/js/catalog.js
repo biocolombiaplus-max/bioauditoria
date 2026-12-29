@@ -2672,6 +2672,65 @@
     );
     ordenarCampos(tenant, examId, ["COLOR", "CONSIST", "MOCO", "SANGREF", "RESTAL", "LEUF", "HEMF", "LEVAF", "PROTOZOOS", "HELMINTOS"]);
   }
+  // Un solo clic para dejar el Parcial de Orina (URO-001) organizado por
+  // secciones — Examen Físico / Examen Químico / Examen Microscópico —
+  // exactamente como lo reportan los laboratorios de referencia grandes
+  // (ver el botón "✨ Usar Plantilla Profesional de Uroanálisis" en
+  // Catálogo → Valores de Referencia de ese examen). Mismo mecanismo que
+  // aplicarPlantillaCoprologico: idempotente, no toca ningún otro examen
+  // ni laboratorio, y nunca modifica un examen de orina 100% personalizado
+  // que el laboratorio haya creado desde cero (eso es un examId distinto,
+  // en tenant.examenesPersonalizados, que esta función ni siquiera toca).
+  //   1. Agrupa los campos de fábrica que ya existían (Color, Aspecto,
+  //      Densidad, pH, Glucosa, Nitritos, Proteínas, Cetonas, Sangre,
+  //      Leucocitos y Hematíes del sedimento, Otros hallazgos) en sus 3
+  //      secciones — cualquier texto de referencia, nombre u otro ajuste
+  //      que el laboratorio ya les hubiera puesto se respeta tal cual
+  //      (setOverride solo AGREGA el campo "grupo", nunca reemplaza lo
+  //      demás), y ningún valor YA CAPTURADO/VALIDADO se toca ni se pierde
+  //      (siguen guardados por el mismo código de siempre).
+  //   2. Agrega los campos estándar que todavía faltaban para un reporte
+  //      completo: Cantidad y Olor (examen físico); Bilirrubina,
+  //      Hemoglobina, Urobilinógeno y Leucocitos por tira reactiva (examen
+  //      químico); Células Epiteliales Planas, Bacterias y Filamentos de
+  //      Mucina (examen microscópico) — todos opcionales de diligenciar,
+  //      con sus opciones y valor normal ya cargados.
+  function aplicarPlantillaUroanalisis(tenant) {
+    var examId = "URO-001";
+    var GRUPO_FISICO = "1. Examen Físico";
+    var GRUPO_QUIMICO = "2. Examen Químico";
+    var GRUPO_MICRO = "3. Examen Microscópico";
+    ["COLOR", "ASPECTO"].forEach(function (codigo) { setOverride(tenant, examId, codigo, { grupo: GRUPO_FISICO }); });
+    ["DENS", "PH", "GLUO", "NIT", "SANG", "PROT", "CET"].forEach(function (codigo) { setOverride(tenant, examId, codigo, { grupo: GRUPO_QUIMICO }); });
+    ["LEUO", "HEMO", "SEDOBS"].forEach(function (codigo) { setOverride(tenant, examId, codigo, { grupo: GRUPO_MICRO }); });
+    var c = asegurarExamCustom(tenant, examId);
+    var nuevosCodigos = ["CANTIDAD", "OLOR", "BILI", "HGB", "UROB", "LEUQ", "CELEPIT", "BACT", "FILMUC"];
+    c.personalizados = (c.personalizados || []).filter(function (p) { return nuevosCodigos.indexOf(p.codigo) === -1; });
+    c.personalizados.push(
+      { codigo: "CANTIDAD", nombre: "Cantidad", tipo: "descriptivo", grupo: GRUPO_FISICO, refText: "" },
+      { codigo: "OLOR", nombre: "Olor", tipo: "cualitativo", grupo: GRUPO_FISICO,
+        opciones: ["Sui Generis", "Amoniacal", "Fétido", "Afrutado", "Otro"], normal: "Sui Generis", refText: "Normal: Sui Generis" },
+      { codigo: "BILI", nombre: "Bilirrubina", tipo: "cualitativo", grupo: GRUPO_QUIMICO,
+        opciones: ["Negativo", "Trazas", "1+", "2+", "3+"], normal: "Negativo", refText: "Normal: Negativo" },
+      { codigo: "HGB", nombre: "Hemoglobina", tipo: "cualitativo", grupo: GRUPO_QUIMICO,
+        opciones: ["Negativo", "Trazas", "1+", "2+", "3+"], normal: "Negativo", refText: "Normal: Negativo" },
+      { codigo: "UROB", nombre: "Urobilinógeno", tipo: "cualitativo", grupo: GRUPO_QUIMICO,
+        opciones: ["Normal", "Aumentado"], normal: "Normal", refText: "Normal: Normal" },
+      { codigo: "LEUQ", nombre: "Leucocitos (tira reactiva)", tipo: "cualitativo", grupo: GRUPO_QUIMICO,
+        opciones: ["Negativo", "Trazas", "1+", "2+", "3+"], normal: "Negativo", refText: "Normal: Negativo" },
+      { codigo: "CELEPIT", nombre: "Células Epiteliales Planas", tipo: "cualitativo", grupo: GRUPO_MICRO,
+        opciones: ["Ausentes", "Escasas", "Moderadas", "Abundantes"], normal: "Escasas", refText: "Normal: Escasas" },
+      { codigo: "BACT", nombre: "Bacterias", tipo: "cualitativo", grupo: GRUPO_MICRO,
+        opciones: ["Ausentes", "Escasas", "Moderadas", "Abundantes"], normal: "Escasas", refText: "Normal: Escasas" },
+      { codigo: "FILMUC", nombre: "Filamentos de Mucina", tipo: "cualitativo", grupo: GRUPO_MICRO,
+        opciones: ["Ausentes", "Escasos", "Moderados", "Abundantes"], normal: "Escasos", refText: "Normal: Escasos" }
+    );
+    ordenarCampos(tenant, examId, [
+      "CANTIDAD", "COLOR", "ASPECTO", "OLOR",
+      "DENS", "PH", "GLUO", "BILI", "HGB", "UROB", "NIT", "LEUQ", "SANG", "PROT", "CET",
+      "CELEPIT", "BACT", "LEUO", "HEMO", "FILMUC", "SEDOBS"
+    ]);
+  }
   function quitarCampoPersonalizado(tenant, examId, codigo) {
     var c = examCustomDe(examId, tenant);
     if (c && c.personalizados) c.personalizados = c.personalizados.filter(function (p) { return p.codigo !== codigo; });
@@ -3271,6 +3330,7 @@
     mostrarCampo: mostrarCampo,
     agregarCampoPersonalizado: agregarCampoPersonalizado,
     aplicarPlantillaCoprologico: aplicarPlantillaCoprologico,
+    aplicarPlantillaUroanalisis: aplicarPlantillaUroanalisis,
     quitarCampoPersonalizado: quitarCampoPersonalizado,
     ordenarPorExamen: ordenarPorExamen, ordenarSecciones: ordenarSecciones, moverSeccionOrden: moverSeccionOrden,
     getBandas: getBandas,

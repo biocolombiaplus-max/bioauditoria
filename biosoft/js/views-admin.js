@@ -1557,6 +1557,7 @@
         "</div></div>" : "") +
       '<button type="button" class="btn btn-outline btn-sm" id="btn-agregar-campo" style="margin-top:12px">' + U.icon("plus") + " Agregar Campo Personalizado</button>" +
       (examId === "COP-001" ? ' <button type="button" class="btn btn-outline btn-sm" id="btn-plantilla-coprologico" style="margin-top:12px">✨ Usar Plantilla Profesional de Coprológico</button>' : "") +
+      (examId === "URO-001" ? ' <button type="button" class="btn btn-outline btn-sm" id="btn-plantilla-uroanalisis" style="margin-top:12px">✨ Usar Plantilla Profesional de Uroanálisis</button>' : "") +
       '<div class="flex gap-2 justify-between wrap" style="margin-top:14px">' +
       '<div class="flex gap-2">' +
       '<button class="btn btn-ghost" data-modal-close>Cerrar</button>' +
@@ -1701,6 +1702,15 @@
       C.aplicarPlantillaCoprologico(tenant);
       S.updateTenant(tenant.id, { refOverrides: tenant.refOverrides, examCustom: tenant.examCustom });
       S.addAudit(session.tenantId, session.nombre, session.rol, "APLICAR_PLANTILLA_COPROLOGICO", "catalogo", examId, "Aplicó la plantilla profesional de Coprológico.");
+      U.toast("Plantilla aplicada.", "success");
+      reabrir();
+    });
+    var btnPlantillaUro = wrap.querySelector("#btn-plantilla-uroanalisis");
+    if (btnPlantillaUro) btnPlantillaUro.addEventListener("click", function () {
+      if (!confirm('Esto va a:\n\n• Agrupar los campos ya existentes en "Examen Físico", "Examen Químico" y "Examen Microscópico" (sin tocar sus textos de referencia ni nombres).\n• Agregar los campos estándar que todavía faltaban para un reporte completo: Cantidad y Olor (físico); Bilirrubina, Hemoglobina, Urobilinógeno y Leucocitos por tira reactiva (químico); Células Epiteliales Planas, Bacterias y Filamentos de Mucina (microscópico) — todos opcionales de diligenciar.\n\nNinguna orden ya validada se ve afectada. Puedes ampliar o quitar estos campos cuando quieras. ¿Aplicar la plantilla?')) return;
+      C.aplicarPlantillaUroanalisis(tenant);
+      S.updateTenant(tenant.id, { refOverrides: tenant.refOverrides, examCustom: tenant.examCustom });
+      S.addAudit(session.tenantId, session.nombre, session.rol, "APLICAR_PLANTILLA_UROANALISIS", "catalogo", examId, "Aplicó la plantilla profesional de Uroanálisis.");
       U.toast("Plantilla aplicada.", "success");
       reabrir();
     });
