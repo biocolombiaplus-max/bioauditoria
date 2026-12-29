@@ -1425,7 +1425,19 @@
       // ocultó "Glucosa" y agregó "Resultado" aparte, y el Mindray dejó de
       // poder guardar la glicemia porque ya no encontraba el código GLU
       // activo en el examen).
-      var nombreHtml = '<input type="text" data-pnombre="' + p.codigo + '" value="' + U.esc(p.nombre) + '" style="font-weight:600;border:none;background:transparent;padding:2px 0;width:100%;color:inherit;font-size:inherit"/>' + codigoHtml + (esDeFabrica ? "" : ' <span class="badge badge-preliminar" style="font-size:9px">Personalizado</span>');
+      // Grupo/Subsección (opcional): el mismo campo que ya se podía elegir
+      // al "Agregar Campo Personalizado" (y el que arman de un solo clic
+      // las plantillas profesionales de Coprológico/Uroanálisis), ahora
+      // disponible para CUALQUIER parámetro de CUALQUIER examen — un
+      // laboratorio puede organizar un examen propio con muchos campos (o
+      // reorganizar uno de fábrica) en sus propias subsecciones, sin
+      // depender de que exista un botón de plantilla para ese examen en
+      // particular. Dos parámetros consecutivos con el mismo texto (sin
+      // importar mayúsculas/espacios) quedan bajo un solo encabezado — ver
+      // filasConGruposHtml más abajo, y wireSugerencias/pdf.js para cómo se
+      // ve en la captura y en el informe.
+      var grupoHtml = '<div style="margin-top:4px"><input type="text" data-pgrupo value="' + U.esc(p.grupo || "") + '" placeholder="Grupo/Subsección (opcional)" style="width:100%;max-width:230px;font-size:10.5px;padding:3px 6px;border:1px solid var(--border);border-radius:4px;background:var(--surface-2);color:var(--text-muted)"/></div>';
+      var nombreHtml = '<input type="text" data-pnombre="' + p.codigo + '" value="' + U.esc(p.nombre) + '" style="font-weight:600;border:none;background:transparent;padding:2px 0;width:100%;color:inherit;font-size:inherit"/>' + codigoHtml + (esDeFabrica ? "" : ' <span class="badge badge-preliminar" style="font-size:9px">Personalizado</span>') + grupoHtml;
 
       if (p.tipo === "numerico") {
         var overNum = base && (p.min !== base.min || p.max !== base.max || p.refText !== base.refText || p.nombre !== base.nombre || (p.unidad || "") !== (base.unidad || ""));
@@ -1522,6 +1534,28 @@
         "<td><div class='flex gap-1 wrap'>" + restablecerNombreHtml + quitarHtml + "</div></td></tr>";
     }
 
+    // Con un examen de muchos campos organizado por grupos (ej. Parcial de
+    // Orina con "Examen Físico/Químico/Microscópico", o Coprológico con sus
+    // 2-3 secciones — ver aplicarPlantillaUroanalisis/Coprologico), esta
+    // misma agrupación visual se repite aquí, en el editor de Valores de
+    // Referencia — antes esta tabla siempre salía como una lista plana de
+    // hasta 20+ filas sin ninguna división, difícil de recorrer para
+    // encontrar un campo puntual. Un examen sin ningún campo agrupado (la
+    // gran mayoría) se sigue viendo exactamente igual que siempre, sin
+    // ninguna fila de más.
+    function filasConGruposHtml(parametros) {
+      var html = "";
+      var grupoAnterior = null;
+      parametros.forEach(function (p, idx) {
+        if (p.grupo && p.grupo !== grupoAnterior) {
+          html += '<tr><td colspan="7" style="background:#f6f7f9;font-weight:700;font-size:12.5px;padding:8px 10px;color:#334155">' + U.esc(p.grupo) + "</td></tr>";
+        }
+        grupoAnterior = p.grupo || null;
+        html += paramRow(p, idx, parametros.length);
+      });
+      return html;
+    }
+
     var wrap = U.openModal(
       '<h3 class="modal-title">Valores de Referencia — ' + U.esc(exCat.nombre) + '</h3>' +
       '<p class="text-muted" style="margin-top:0">' + (exCat.cups ? "CUPS " + U.esc(exCat.cups) + " — " : "") + "reordena los campos con ▲▼, quita los que no uses o agrega uno propio, tal como lo trabajas en tu laboratorio.</p>" +
@@ -1550,7 +1584,7 @@
       // un hemograma manual).
       (tenant.pdfAnexoHabilitado ? '<div class="checkbox-row" style="margin:10px 0"><input type="checkbox" id="f_cat_permiteAnexo" ' + (C.examenPermiteAnexo(tenant, examId) ? "checked" : "") + '/><label style="margin:0" for="f_cat_permiteAnexo">Permitir anexar el PDF del equipo en este examen</label></div>' : "") +
       '<div class="table-wrap"><table><thead><tr><th></th><th>Parámetro</th><th>Mínimo</th><th>Máximo</th><th>Texto de referencia</th><th>Original</th><th></th></tr></thead><tbody>' +
-      efectivo.parametros.map(function (p, idx) { return paramRow(p, idx, efectivo.parametros.length); }).join("") +
+      filasConGruposHtml(efectivo.parametros) +
       "</tbody></table></div>" +
       (ocultos.length ? '<div style="margin-top:10px"><p class="text-muted" style="margin:0 0 6px;font-size:12.5px">Campos ocultos en tu laboratorio:</p><div class="flex gap-2 wrap">' +
         ocultos.map(function (o) { return '<span class="chip">' + U.esc(o.nombre) + ' <button type="button" class="btn btn-ghost btn-sm" data-mostrar-campo="' + o.codigo + '" style="padding:2px 6px">Mostrar de nuevo</button></span>'; }).join("") +
@@ -1768,6 +1802,11 @@
         // tenía (nunca se guarda un parámetro sin nombre).
         var nombreInput = row.querySelector("[data-pnombre]");
         var nombreNuevo = nombreInput && nombreInput.value.trim() ? nombreInput.value.trim() : p.nombre;
+        // Grupo/Subsección (opcional, ver grupoHtml en paramRow) — igual en
+        // los 4 tipos de parámetro, así que se lee una sola vez acá.
+        var grupoInput = row.querySelector("[data-pgrupo]");
+        var grupoNuevo = grupoInput ? grupoInput.value.trim() : (p.grupo || "");
+        var grupoBase = (base && base.grupo) || "";
         if (p.tipo === "numerico") {
           var min = parseFloat(row.querySelector("[data-min]").value);
           var max = parseFloat(row.querySelector("[data-max]").value);
@@ -1785,8 +1824,8 @@
           // porque setOverride() reemplaza TODO el override del
           // parámetro de una vez, no solo lo que cambió en esta tabla.
           var calcIgualBase = !p.calculado === !(base && base.calculado) && (p.formula || "") === ((base && base.formula) || "");
-          if (base && min === base.min && max === base.max && refText === base.refText && nombreNuevo === base.nombre && unidadNueva === (base.unidad || "") && calcIgualBase && ocultarRef === ocultarRefBase && ocultarInterp === ocultarInterpBase && ocultarFila === ocultarFilaBase) { C.clearOverride(tenant, examId, p.codigo); return; }
-          C.setOverride(tenant, examId, p.codigo, { nombre: nombreNuevo, unidad: unidadNueva, min: min, max: max, refText: refText || (min + " - " + max + " " + (unidadNueva || "")), calculado: !!p.calculado, formula: p.formula || "", ocultarEnInforme: ocultarRef, ocultarInterpretacionEnInforme: ocultarInterp, ocultarFilaEnInforme: ocultarFila });
+          if (base && min === base.min && max === base.max && refText === base.refText && nombreNuevo === base.nombre && unidadNueva === (base.unidad || "") && calcIgualBase && ocultarRef === ocultarRefBase && ocultarInterp === ocultarInterpBase && ocultarFila === ocultarFilaBase && grupoNuevo === grupoBase) { C.clearOverride(tenant, examId, p.codigo); return; }
+          C.setOverride(tenant, examId, p.codigo, { nombre: nombreNuevo, unidad: unidadNueva, min: min, max: max, refText: refText || (min + " - " + max + " " + (unidadNueva || "")), calculado: !!p.calculado, formula: p.formula || "", ocultarEnInforme: ocultarRef, ocultarInterpretacionEnInforme: ocultarInterp, ocultarFilaEnInforme: ocultarFila, grupo: grupoNuevo || null });
           cambios++;
         } else if (p.tipo === "cualitativo") {
           var normalSel = row.querySelector("[data-normal]");
@@ -1798,23 +1837,23 @@
           // y borrar en silencio una lista de opciones ya personalizada solo
           // porque el nombre/normal/texto de referencia siguen igual a fábrica.
           var opcionesIgualBase = !base || JSON.stringify(p.opciones || []) === JSON.stringify(base.opciones || []);
-          if (base && normal === base.normal && refText2 === base.refText && nombreNuevo === base.nombre && ocultarRef === ocultarRefBase && ocultarInterp === ocultarInterpBase && opcionesIgualBase) { C.clearOverride(tenant, examId, p.codigo); return; }
-          C.setOverride(tenant, examId, p.codigo, { nombre: nombreNuevo, normal: normal, refText: refText2 || ("Normal: " + normal), ocultarEnInforme: ocultarRef, ocultarInterpretacionEnInforme: ocultarInterp, opciones: p.opciones });
+          if (base && normal === base.normal && refText2 === base.refText && nombreNuevo === base.nombre && ocultarRef === ocultarRefBase && ocultarInterp === ocultarInterpBase && opcionesIgualBase && grupoNuevo === grupoBase) { C.clearOverride(tenant, examId, p.codigo); return; }
+          C.setOverride(tenant, examId, p.codigo, { nombre: nombreNuevo, normal: normal, refText: refText2 || ("Normal: " + normal), ocultarEnInforme: ocultarRef, ocultarInterpretacionEnInforme: ocultarInterp, opciones: p.opciones, grupo: grupoNuevo || null });
           cambios++;
         } else if (p.tipo === "descriptivo") {
           var refText3 = row.querySelector("[data-reftext]").value.trim();
           var sugerenciasEl = row.querySelector("[data-sugerencias]");
           var sugerenciasNuevo = sugerenciasEl ? sugerenciasEl.value : (p.sugerencias || "");
           var sugerenciasBase = (base && base.sugerencias) || "";
-          if (base && refText3 === base.refText && nombreNuevo === base.nombre && ocultarRef === ocultarRefBase && sugerenciasNuevo === sugerenciasBase) { C.clearOverride(tenant, examId, p.codigo); return; }
-          C.setOverride(tenant, examId, p.codigo, { nombre: nombreNuevo, refText: refText3, ocultarEnInforme: ocultarRef, sugerencias: sugerenciasNuevo || null });
+          if (base && refText3 === base.refText && nombreNuevo === base.nombre && ocultarRef === ocultarRefBase && sugerenciasNuevo === sugerenciasBase && grupoNuevo === grupoBase) { C.clearOverride(tenant, examId, p.codigo); return; }
+          C.setOverride(tenant, examId, p.codigo, { nombre: nombreNuevo, refText: refText3, ocultarEnInforme: ocultarRef, sugerencias: sugerenciasNuevo || null, grupo: grupoNuevo || null });
           cambios++;
         } else {
           // Paneles y campos de texto libre no tienen rango/valor normal
           // que guardar aquí — lo único editable en esta tabla es el
-          // nombre, así que es el único override posible para ellos.
-          if (base && nombreNuevo === base.nombre) { C.clearOverride(tenant, examId, p.codigo); return; }
-          C.setOverride(tenant, examId, p.codigo, { nombre: nombreNuevo });
+          // nombre y el grupo/subsección.
+          if (base && nombreNuevo === base.nombre && grupoNuevo === grupoBase) { C.clearOverride(tenant, examId, p.codigo); return; }
+          C.setOverride(tenant, examId, p.codigo, { nombre: nombreNuevo, grupo: grupoNuevo || null });
           cambios++;
         }
       });
