@@ -98,6 +98,7 @@
     var labRefSeleccionadoId = ""; // cuál de ellos se está viendo/editando ahora mismo
     var refSearchTerm = "";
     var paquetes = []; // paquetes de exámenes con un precio total propio (ver "📦 Paquetes")
+    var patients = []; // pacientes ya registrados — para "¿Ya es tu paciente? Búscalo aquí" en Nueva Cotización/Recibo Directo
     var carteraDesde = "", carteraHasta = ""; // rango de fechas de "📊 Cartera por Convenio"
     var carteraExpandido = {}; // convenio (índice del grupo) -> si su detalle de órdenes está desplegado
 
@@ -194,6 +195,7 @@
         S.cotizador.listPreciosDeSede(tenantId, sedeListaPreciosId).forEach(function (p) { preciosPropiosDeSede[p.examId] = true; });
       }
       cotizaciones = S.cotizador.listCotizaciones(tenantId);
+      patients = S.listPatients(tenantId);
       customExams = S.cotizador.listExamenesPersonalizados(tenantId);
       paquetes = S.cotizador.listPaquetes(tenantId);
       convenios = S.cotizador.listConvenios(tenantId);
@@ -414,11 +416,83 @@
       return c ? { id: c.id, nombre: c.nombre, tipo: c.tipo } : null;
     }
 
+    // "¿Ya es tu paciente? Búscalo aquí" — igual en espíritu al buscador de
+    // Nueva Orden (views-orders.js), pero mucho más simple: acá solo sirve
+    // para PRELLENAR nombre/documento/WhatsApp/correo del formulario de
+    // Cotización/Recibo Directo — no crea ni edita ningún paciente, así
+    // que no hace falta ningún modal de confirmación ni aviso de "orden de
+    // hoy". El cliente de una cotización no tiene por qué ser ya paciente
+    // (puede ser alguien que solo está preguntando precio), así que esto es
+    // puramente opcional y nunca bloquea escribir el nombre a mano.
+    function buscadorPacienteHtml(prefix) {
+      return '<div class="field" style="position:relative;max-width:420px">' +
+        '<label>¿Ya es tu paciente? Búscalo aquí (opcional)</label>' +
+        '<input type="text" id="' + prefix + '-pac-search" placeholder="Buscar por nombre o número de documento…" autocomplete="off"/>' +
+        '<div id="' + prefix + '-pac-results" class="hidden" style="position:absolute;z-index:15;top:100%;left:0;right:0;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 10px 24px rgba(15,23,42,.12);max-height:260px;overflow-y:auto;margin-top:4px"></div>' +
+        '<div id="' + prefix + '-pac-selected" class="hidden" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:9px 12px">' +
+        '<span id="' + prefix + '-pac-selected-txt" style="font-weight:600;font-size:13.5px"></span>' +
+        '<button type="button" class="btn btn-ghost btn-sm" id="' + prefix + '-pac-cambiar" style="padding:2px 8px;font-size:11.5px">✕ Cambiar</button>' +
+        "</div></div>";
+    }
+    function wireBuscadorPaciente(prefix) {
+      var inpBusqueda = document.getElementById(prefix + "-pac-search");
+      var elResultados = document.getElementById(prefix + "-pac-results");
+      var elSeleccionado = document.getElementById(prefix + "-pac-selected");
+      var elSeleccionadoTxt = document.getElementById(prefix + "-pac-selected-txt");
+      if (!inpBusqueda) return;
+      function textoPaciente(p) { return (p.tipoDocumento || "") + " " + (p.numeroDocumento || "") + " — " + U.nombreCompleto(p); }
+      function seleccionar(p) {
+        var nombreEl = document.getElementById(prefix + "-cliente-nombre");
+        if (nombreEl) nombreEl.value = U.nombreCompleto(p);
+        var docEl = document.getElementById(prefix + "-cliente-doc");
+        if (docEl) docEl.value = p.numeroDocumento || "";
+        var waEl = document.getElementById(prefix + "-cliente-wa");
+        if (waEl && p.celular) waEl.value = p.celular;
+        var correoEl = document.getElementById(prefix + "-cliente-correo");
+        if (correoEl && p.email) correoEl.value = p.email;
+        elSeleccionadoTxt.textContent = textoPaciente(p);
+        elSeleccionado.classList.remove("hidden");
+        inpBusqueda.classList.add("hidden");
+        elResultados.classList.add("hidden");
+      }
+      function renderResultados(termino) {
+        var t = U.normalizar(termino);
+        if (!t) { elResultados.classList.add("hidden"); elResultados.innerHTML = ""; return; }
+        var encontrados = patients.filter(function (p) {
+          return U.normalizar(U.nombreCompleto(p)).indexOf(t) !== -1 || U.normalizar(p.numeroDocumento).indexOf(t) !== -1;
+        }).slice(0, 20);
+        elResultados.innerHTML = encontrados.length
+          ? encontrados.map(function (p) { return '<div class="pac-result-item" data-pid="' + p.id + '" style="padding:9px 12px;cursor:pointer;border-bottom:1px solid #f1f5f9;font-size:13px">' + U.esc(textoPaciente(p)) + "</div>"; }).join("")
+          : '<div class="text-muted" style="padding:12px;font-size:12.5px">Sin coincidencias — puedes escribir el nombre directamente abajo.</div>';
+        elResultados.querySelectorAll("[data-pid]").forEach(function (el) {
+          el.addEventListener("mouseenter", function () { el.style.background = "#f8fafc"; });
+          el.addEventListener("mouseleave", function () { el.style.background = ""; });
+          el.addEventListener("click", function () {
+            var p = patients.filter(function (x) { return x.id === el.dataset.pid; })[0];
+            if (p) seleccionar(p);
+          });
+        });
+        elResultados.classList.remove("hidden");
+      }
+      inpBusqueda.addEventListener("input", function (e) { renderResultados(e.target.value); });
+      inpBusqueda.addEventListener("focus", function () { if (inpBusqueda.value) renderResultados(inpBusqueda.value); });
+      document.addEventListener("click", function (e) {
+        if (!elResultados.contains(e.target) && e.target !== inpBusqueda) elResultados.classList.add("hidden");
+      });
+      document.getElementById(prefix + "-pac-cambiar").addEventListener("click", function () {
+        elSeleccionado.classList.add("hidden");
+        inpBusqueda.classList.remove("hidden");
+        inpBusqueda.value = "";
+        inpBusqueda.focus();
+      });
+    }
+
     // ---------------------------------------------------------------------
     // NUEVA COTIZACIÓN
     // ---------------------------------------------------------------------
     function buildNuevaHtml() {
-      return '<div class="form-grid" style="margin-top:14px">' +
+      return buscadorPacienteHtml("cot") +
+        '<div class="form-grid" style="margin-top:14px">' +
         '<div class="field"><label>Nombre o Razón Social del Cliente</label><input id="cot-cliente-nombre"/></div>' +
         '<div class="field"><label>' + documentoClienteLabelCot(tenant) + '</label><input id="cot-cliente-doc"/></div>' +
         '<div class="field"><label>WhatsApp (con indicativo)</label><input id="cot-cliente-wa" placeholder="573001234567"/></div>' +
@@ -430,6 +504,7 @@
 
     function wireNueva() {
       wirePicker("cot", pickerNueva);
+      wireBuscadorPaciente("cot");
       document.getElementById("btn-generar-cot").addEventListener("click", generarCotizacion);
     }
 
@@ -488,6 +563,7 @@
       var usuarios = S.listUsers(tenantId).filter(function (u) { return u.activo; });
       var hoy = new Date().toISOString().slice(0, 10);
       return '<p class="text-muted" style="margin-top:14px">Genera y envía el recibo de pago de una vez, cuando el cliente ya pagó y no hace falta una cotización previa.</p>' +
+        buscadorPacienteHtml("rec") +
         '<div class="form-grid">' +
         '<div class="field"><label>Nombre o Razón Social del Cliente</label><input id="rec-cliente-nombre"/></div>' +
         '<div class="field"><label>' + documentoClienteLabelCot(tenant) + '</label><input id="rec-cliente-doc"/></div>' +
@@ -509,6 +585,7 @@
 
     function wireReciboDirecto() {
       wirePicker("rec", pickerRecibo);
+      wireBuscadorPaciente("rec");
       document.getElementById("btn-generar-recibo").addEventListener("click", generarReciboDirecto);
     }
 
