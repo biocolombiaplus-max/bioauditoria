@@ -52,11 +52,11 @@
   function buildFacturaConvenioPDF(tenant, factura) {
     _tenantMoneda = tenant;
     var conMembrete = tenant.facturaConMembrete !== false;
-    // Con membrete siempre carta vertical (el de siempre); sin membrete, el
-    // laboratorio puede haber configurado otro tamaño/orientación para que
-    // coincida con su papel pre-impreso (ver "Tamaño de la hoja pre-impresa"
-    // en Configuración → Operación — ej. un talonario a media carta).
-    var papelFactura = conMembrete ? { format: "letter", orientation: "p" } : C.formatoPapelFactura(tenant);
+    // Tamaño y orientación los elige el laboratorio en Configuración →
+    // Facturación y Recibos ("Tamaño de la hoja"/"Orientación de
+    // impresión") — aplica con o sin membrete (ej. un talonario a media
+    // carta con membrete, o un papel pre-impreso de otra medida sin él).
+    var papelFactura = C.formatoPapelFactura(tenant);
     var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
     var doc = new jsPDFCtor({ unit: "pt", format: papelFactura.format, orientation: papelFactura.orientation });
     var pageW = doc.internal.pageSize.getWidth();
@@ -111,8 +111,10 @@
     // laboratorio puede reservar también un espacio en blanco ABAJO para no
     // pisar un pie de página ya impreso de fábrica (términos, firma, etc.)
     // — el pie que genera BIOsoft ("Documento generado...") se recorre
-    // hacia arriba para no invadir esa franja reservada.
-    var yPiePaginaLimite = conMembrete ? 770 : Math.min(770, pageH - margin - (tenant.facturaMembreteEspacioInferior || 0) * 28.3465);
+    // hacia arriba para no invadir esa franja reservada. Con membrete (o
+    // sin reserva de espacio) queda a 22pt del borde inferior REAL de la
+    // hoja elegida, sea cual sea su tamaño.
+    var yPiePaginaLimite = pageH - ((!conMembrete && tenant.facturaMembreteEspacioInferior) ? (margin + tenant.facturaMembreteEspacioInferior * 28.3465) : 22);
 
     // ---- Datos del CONVENIO (no de un paciente) + periodo facturado -------
     var col1 = margin, col2 = pageW / 2 + 10;

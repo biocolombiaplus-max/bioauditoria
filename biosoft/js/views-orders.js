@@ -1549,7 +1549,7 @@
       '<div class="field"><label id="fc-impuesto-label">' + (tenant.cobraIva ? U.esc(C.nombreImpuesto(tenant)) + " (" + tenant.porcentajeIva + "%)" : "Impuesto") + '</label><input id="fc-impuesto" type="number" step="any" min="0" value="0"/></div>' +
       '<div class="field"><label>Abono</label><input id="fc-abono" type="number" step="any" min="0" value="' + (order.valorCobrar || 0) + '"/></div>' +
       "</div>" +
-      (tenant.cobraIva ? '<p class="text-muted" style="margin:-6px 0 10px;font-size:12px">El ' + U.esc(C.nombreImpuesto(tenant)) + ' se calcula solo sobre el Subtotal según el ' + tenant.porcentajeIva + '% configurado en Configuración → Operación — puedes ajustarlo a mano si este caso es distinto.</p>' : "") +
+      (tenant.cobraIva ? '<p class="text-muted" style="margin:-6px 0 10px;font-size:12px">El ' + U.esc(C.nombreImpuesto(tenant)) + ' se calcula solo sobre el Subtotal según el ' + tenant.porcentajeIva + '% configurado en Configuración → Facturación y Recibos — puedes ajustarlo a mano si este caso es distinto.</p>' : "") +
       '<div class="field"><label>Observaciones</label><textarea id="fc-observaciones" rows="2" placeholder="Ej. 2do paciente atendido: Nombre — Documento"></textarea></div>' +
       '<p id="fc-totales" class="text-muted" style="text-align:right;font-weight:700;margin-top:10px"></p>' +
       '<div class="flex justify-between" style="margin-top:16px"><button class="btn btn-ghost" data-modal-close>Cancelar</button><button class="btn btn-primary" id="fc-generar">Generar Factura</button></div>'
