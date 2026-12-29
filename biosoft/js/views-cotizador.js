@@ -13,6 +13,14 @@
   function pctRecargoCasheaCot(tenant) {
     return (tenant && tenant.pais === "VE" && tenant.casheaRecargoPorcentaje > 0) ? tenant.casheaRecargoPorcentaje : 0;
   }
+  // Campo opcional de documento del cliente en Cotizador — se llama
+  // "Cédula o NIT/RIF/..." según el país del laboratorio (reutiliza la
+  // misma etiqueta que ya usa Convenios para su documento tributario), ya
+  // que el cliente de una cotización puede ser tanto una persona natural
+  // (cédula) como una empresa (razón social con NIT/RIF).
+  function documentoClienteLabelCot(tenant) {
+    return "Cédula o " + C.documentoTributarioLabel(tenant && tenant.pais) + " (opcional)";
+  }
   function opcionesMetodoPagoCotHtml(tenant) {
     var pct = pctRecargoCasheaCot(tenant);
     return C.metodosPagoEfectivos(tenant).map(function (m) {
@@ -411,7 +419,8 @@
     // ---------------------------------------------------------------------
     function buildNuevaHtml() {
       return '<div class="form-grid" style="margin-top:14px">' +
-        '<div class="field"><label>Nombre del Cliente</label><input id="cot-cliente-nombre"/></div>' +
+        '<div class="field"><label>Nombre o Razón Social del Cliente</label><input id="cot-cliente-nombre"/></div>' +
+        '<div class="field"><label>' + documentoClienteLabelCot(tenant) + '</label><input id="cot-cliente-doc"/></div>' +
         '<div class="field"><label>WhatsApp (con indicativo)</label><input id="cot-cliente-wa" placeholder="573001234567"/></div>' +
         '<div class="field"><label>Correo Electrónico</label><input id="cot-cliente-correo" type="email"/></div>' +
         "</div>" +
@@ -426,14 +435,15 @@
 
     async function generarCotizacion() {
       if (!pickerNueva.selected.length && !pickerNueva.selectedPaquetes.length) { U.toast("Selecciona al menos un examen o paquete.", "error"); return; }
+      var tenant = S.getTenant(tenantId);
       var nombre = document.getElementById("cot-cliente-nombre").value.trim();
+      var documento = C.normalizarDocumentoTributario(document.getElementById("cot-cliente-doc").value.trim(), tenant.pais);
       var whatsapp = document.getElementById("cot-cliente-wa").value.trim();
       var correo = document.getElementById("cot-cliente-correo").value.trim();
-      var tenant = S.getTenant(tenantId);
       var examenes = examenesSeleccionados(pickerNueva);
       var total = examenes.reduce(function (a, e) { return a + e.precio; }, 0);
       var cot = S.cotizador.createCotizacion({
-        tenantId: tenantId, cliente: { nombre: nombre, whatsapp: whatsapp, correo: correo }, examenes: examenes, total: total, convenio: convenioAplicado(pickerNueva)
+        tenantId: tenantId, cliente: { nombre: nombre, documento: documento, whatsapp: whatsapp, correo: correo }, examenes: examenes, total: total, convenio: convenioAplicado(pickerNueva)
       });
       var bytes = await BIO_PDF_COTIZACION.buildCotizacionPDF(cot, tenant);
       var nombreArchivo = "Cotizacion_" + (nombre || "Cliente").replace(/\s+/g, "_") + ".pdf";
@@ -479,7 +489,8 @@
       var hoy = new Date().toISOString().slice(0, 10);
       return '<p class="text-muted" style="margin-top:14px">Genera y envía el recibo de pago de una vez, cuando el cliente ya pagó y no hace falta una cotización previa.</p>' +
         '<div class="form-grid">' +
-        '<div class="field"><label>Nombre del Cliente</label><input id="rec-cliente-nombre"/></div>' +
+        '<div class="field"><label>Nombre o Razón Social del Cliente</label><input id="rec-cliente-nombre"/></div>' +
+        '<div class="field"><label>' + documentoClienteLabelCot(tenant) + '</label><input id="rec-cliente-doc"/></div>' +
         '<div class="field"><label>WhatsApp (con indicativo)</label><input id="rec-cliente-wa" placeholder="573001234567"/></div>' +
         '<div class="field"><label>Correo Electrónico</label><input id="rec-cliente-correo" type="email"/></div>' +
         "</div>" +
@@ -504,6 +515,7 @@
     function generarReciboDirecto() {
       if (!pickerRecibo.selected.length && !pickerRecibo.selectedPaquetes.length) { U.toast("Selecciona al menos un examen o paquete.", "error"); return; }
       var nombre = document.getElementById("rec-cliente-nombre").value.trim();
+      var documento = C.normalizarDocumentoTributario(document.getElementById("rec-cliente-doc").value.trim(), tenant.pais);
       var whatsapp = document.getElementById("rec-cliente-wa").value.trim();
       var correo = document.getElementById("rec-cliente-correo").value.trim();
       var metodoPago = document.getElementById("rec-metodoPago").value;
@@ -523,7 +535,7 @@
       if (pctCashea > 0) examenes = examenes.map(function (e) { return Object.assign({}, e, { precio: e.precio * factorCashea }); });
       var total = subtotal * factorCashea;
       var cot = S.cotizador.createCotizacion({
-        tenantId: tenantId, cliente: { nombre: nombre, whatsapp: whatsapp, correo: correo }, examenes: examenes, total: total, convenio: convenioAplicado(pickerRecibo),
+        tenantId: tenantId, cliente: { nombre: nombre, documento: documento, whatsapp: whatsapp, correo: correo }, examenes: examenes, total: total, convenio: convenioAplicado(pickerRecibo),
         estado: "pagada", pago: { fecha: fechaPago, monto: total, metodoPago: metodoPago, vendedorNombre: vendedorNombre },
         casheaRecargoPorcentaje: pctCashea > 0 ? pctCashea : 0, casheaRecargoValor: pctCashea > 0 ? total - subtotal : 0
       });

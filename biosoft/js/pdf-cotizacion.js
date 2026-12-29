@@ -38,9 +38,10 @@
     var fechaValidez = new Date(fechaEmision.getTime() + 15 * 864e5);
     var cliente = cotizacion.cliente || {};
     var left = [
-      ["Cliente:", cliente.nombre || "—"],
-      ["WhatsApp:", cliente.whatsapp || "—"]
+      ["Cliente:", cliente.nombre || "—"]
     ];
+    if (cliente.documento) left.push(["Cédula/" + C.documentoTributarioLabel(tenant.pais) + ":", cliente.documento]);
+    left.push(["WhatsApp:", cliente.whatsapp || "—"]);
     if (cotizacion.convenio) left.push(["Convenio:", cotizacion.convenio.nombre + " (" + cotizacion.convenio.tipo + ")"]);
     var right = [
       ["N° Cotización:", cotizacion.id],
