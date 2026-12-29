@@ -3383,13 +3383,40 @@
     var db = loadDB();
     return db.recetasReactivos.filter(function (r) { return r.tenantId === tenantId && (!examId || r.examId === examId); });
   }
-  function guardarRecetaExamen(tenantId, examId, lineas) {
-    // Reemplaza por completo las líneas de consumo configuradas para ese examen.
+  // Receta que de verdad aplica al procesar un examen en una sede concreta
+  // (ver "receta por sede" más abajo): si esa sede tiene su PROPIA receta
+  // configurada para este examen, es la que se usa — si no, se usa la
+  // receta general del laboratorio (la de siempre, sin sede). Un
+  // laboratorio que nunca configura recetas por sede sigue funcionando
+  // exactamente igual que antes (todo cae en la receta general).
+  function _recetasEfectivasEnDB(db, tenantId, examId, sedeId) {
+    var todas = db.recetasReactivos.filter(function (r) { return r.tenantId === tenantId && r.examId === examId; });
+    if (sedeId) {
+      var propiasDeLaSede = todas.filter(function (r) { return r.sedeId === sedeId; });
+      if (propiasDeLaSede.length) return propiasDeLaSede;
+    }
+    return todas.filter(function (r) { return !r.sedeId; });
+  }
+  function listRecetasEfectivas(tenantId, examId, sedeId) {
+    return _recetasEfectivasEnDB(loadDB(), tenantId, examId, sedeId);
+  }
+  // Reemplaza por completo las líneas de consumo configuradas para ese
+  // examen — de la receta GENERAL del laboratorio (sedeId vacío/nulo, el
+  // caso de siempre) o de la receta PROPIA de una sede en particular
+  // (sedeId indicado), para un laboratorio donde no todas las sedes usan
+  // el mismo equipo/proceso para un examen. Guardar sin ninguna línea
+  // elimina la receta de esa sede en particular (vuelve a usar la
+  // general) — nunca borra ni afecta la receta general ni la de otras
+  // sedes.
+  function guardarRecetaExamen(tenantId, examId, lineas, sedeId) {
     var db = loadDB();
-    var aBorrar = db.recetasReactivos.filter(function (r) { return r.tenantId === tenantId && r.examId === examId; });
-    db.recetasReactivos = db.recetasReactivos.filter(function (r) { return !(r.tenantId === tenantId && r.examId === examId); });
+    var coincide = function (r) { return r.tenantId === tenantId && r.examId === examId && (r.sedeId || null) === (sedeId || null); };
+    var aBorrar = db.recetasReactivos.filter(coincide);
+    db.recetasReactivos = db.recetasReactivos.filter(function (r) { return !coincide(r); });
     var creadas = lineas.filter(function (l) { return l.insumoId && l.cantidad > 0; }).map(function (l) {
-      return { id: uid("rec"), tenantId: tenantId, examId: examId, insumoId: l.insumoId, cantidad: l.cantidad };
+      var rec = { id: uid("rec"), tenantId: tenantId, examId: examId, insumoId: l.insumoId, cantidad: l.cantidad };
+      if (sedeId) rec.sedeId = sedeId;
+      return rec;
     });
     db.recetasReactivos = db.recetasReactivos.concat(creadas);
     saveDB(db);
@@ -3480,7 +3507,7 @@
   // catalog.js) — nunca la de toma — para que el consumo automático le
   // reste al stock correcto cuando el laboratorio usa Inventario por Sede.
   function descontarInventarioPorExamenEnDB(db, tenantId, examId, motivo, ordenId, sedeId) {
-    var recetas = db.recetasReactivos.filter(function (r) { return r.tenantId === tenantId && r.examId === examId; });
+    var recetas = _recetasEfectivasEnDB(db, tenantId, examId, sedeId);
     recetas.forEach(function (r) {
       var res = _aplicarMovimientoInventario(db, tenantId, r.insumoId, "salida", r.cantidad, motivo, { examId: examId, ordenId: ordenId, usuario: "Sistema (automático)" }, sedeId);
       if (res) { fbWrite("insumos", res.insumo.id, res.insumo); fbWrite("kardexInventario", res.mov.id, res.mov); }
@@ -4046,7 +4073,7 @@
     },
     inventario: {
       listInsumos: listInsumos, getInsumo: getInsumo, createInsumo: createInsumo, updateInsumo: updateInsumo, deleteInsumo: deleteInsumo,
-      listRecetas: listRecetas, guardarRecetaExamen: guardarRecetaExamen,
+      listRecetas: listRecetas, listRecetasEfectivas: listRecetasEfectivas, guardarRecetaExamen: guardarRecetaExamen,
       listKardex: listKardex, registrarEntrada: registrarEntradaInventario, registrarAjuste: registrarAjusteInventario,
       trasladar: trasladarStockInventario,
       stockDeSede: _stockEfectivo,

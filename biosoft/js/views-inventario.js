@@ -390,18 +390,53 @@
     // ---------------------------------------------------------------------
     var recetaSearchTerm = "";
     var recetaActiveSection = null;
+    // Receta GENERAL del laboratorio (recetaSedeId === "", el caso de
+    // siempre) o receta PROPIA de una sede en particular — pensado para un
+    // laboratorio con varias sedes que NO usan el mismo equipo/proceso para
+    // un mismo examen (ej. un químico seco en una sede, un analizador
+    // automatizado en otra: el reactivo y la cantidad que gastan son
+    // distintos). Si una sede no tiene su propia receta para un examen, se
+    // sigue usando la General — nunca hace falta configurar las 2 si el
+    // proceso es igual en todas las sedes (ver listRecetasEfectivas /
+    // descontarInventarioPorExamenEnDB en store.js, que resuelven esto
+    // mismo al descontar el inventario de verdad).
+    var recetaSedeId = "";
+
+    function selectorSedeRecetaHtml() {
+      if (!usaInventarioPorSede()) return "";
+      return '<div class="field" style="margin-bottom:4px;max-width:380px"><label>🏢 Configurando la receta de</label><select id="sel-sede-receta">' +
+        '<option value="">🧾 Receta General (todas las sedes)</option>' +
+        sedesActivasInventario().map(function (s) { return '<option value="' + s.id + '" ' + (s.id === recetaSedeId ? "selected" : "") + ">" + U.esc(s.nombre) + "</option>"; }).join("") +
+        "</select></div>" +
+        '<p class="text-muted" style="margin:0 0 12px;font-size:12.5px">Si eliges una sede, puedes darle su propia receta para un examen puntual (ej. porque usa otro equipo) — si no se la configuras, sigue usando la Receta General. Guardar la receta de una sede sin ningún insumo vuelve a dejarla con la Receta General.</p>';
+    }
 
     function buildRecetasHtml() {
       return '<p class="text-muted" style="margin:14px 0">Configura cuánto reactivo o insumo consume cada examen. Cada vez que se ingrese un resultado por primera vez, BIOsoft descuenta automáticamente esas cantidades del inventario.</p>' +
+        selectorSedeRecetaHtml() +
         (insumos.length ? "" : '<div class="callout-ia">⚠️ Primero registra tus insumos en la pestaña "📦 Insumos" para poder asignarlos a un examen.</div>') +
         '<div class="field" style="margin:12px 0"><input id="rec-exam-search" placeholder="Buscar examen por nombre o código CUPS en todas las secciones…"/></div>' +
         '<div class="exam-picker"><div class="exam-picker-sections" id="rec-sec-list"></div><div class="exam-picker-list" id="rec-exam-list"></div></div>';
     }
 
     function recetasDeExamen(examId) { return recetas.filter(function (r) { return r.examId === examId; }); }
+    // Lo que de verdad aplica para un examen en la sede que se está
+    // configurando ahora mismo (o la Receta General si recetaSedeId está
+    // vacío) — mismo criterio exacto que usa el descuento automático de
+    // inventario (ver _recetasEfectivasEnDB en store.js), para que lo que
+    // se ve/edita aquí sea siempre lo que de verdad se va a aplicar.
+    function recetaEfectivaDeExamen(examId) {
+      if (recetaSedeId) {
+        var propias = recetas.filter(function (r) { return r.examId === examId && r.sedeId === recetaSedeId; });
+        if (propias.length) return { lineas: propias, esPropia: true };
+      }
+      return { lineas: recetas.filter(function (r) { return r.examId === examId && !r.sedeId; }), esPropia: false };
+    }
 
     function wireRecetas() {
       document.getElementById("rec-exam-search").addEventListener("input", function (e) { recetaSearchTerm = e.target.value; renderRecSections(); renderRecExams(); });
+      var selSedeReceta = document.getElementById("sel-sede-receta");
+      if (selSedeReceta) selSedeReceta.addEventListener("change", function () { recetaSedeId = selSedeReceta.value; renderRecExams(); });
       renderRecSections();
       renderRecExams();
     }
@@ -432,11 +467,21 @@
         : todos.filter(function (e) { return e.seccion === recetaActiveSection; });
 
       document.getElementById("rec-exam-list").innerHTML = pool.map(function (e) {
-        var n = recetasDeExamen(e.id).length;
+        var info = recetaEfectivaDeExamen(e.id);
+        var n = info.lineas.length;
+        // Con una sede elegida (recetaSedeId), el badge aclara si lo que
+        // se ve es la receta PROPIA de esa sede o si está cayendo en la
+        // General por no tener una propia todavía — para que el
+        // Administrador vea de un vistazo, examen por examen, cuáles
+        // sedes ya tienen su proceso particular configurado.
+        var badge = !n ? '<span class="text-muted" style="font-size:12px">Sin configurar</span>'
+          : (recetaSedeId && info.esPropia) ? '<span class="badge badge-validado">' + n + " insumo(s) — propia de esta sede</span>"
+          : recetaSedeId ? '<span class="badge badge-rutina">' + n + " insumo(s) — Receta General</span>"
+          : '<span class="badge badge-validado">' + n + " insumo(s)</span>";
         return '<button type="button" class="exam-row" data-config-receta="' + e.id + '" style="width:100%;text-align:left;border:none;background:none;cursor:pointer">' +
           '<div class="grow"><div>' + U.esc(e.nombre) + (term ? ' <span class="text-muted" style="font-size:11px">— ' + C.seccionNombre(e.seccion, tenant) + "</span>" : "") + "</div>" +
           '<div class="meta">CUPS ' + (e.cups || "—") + "</div></div>" +
-          (n ? '<span class="badge badge-validado">' + n + " insumo(s)</span>" : '<span class="text-muted" style="font-size:12px">Sin configurar</span>') +
+          badge +
           "</button>";
       }).join("") || '<p class="text-muted" style="padding:14px">Sin resultados para tu búsqueda.</p>';
 
@@ -447,42 +492,81 @@
 
     function abrirFormReceta(examen) {
       if (!insumos.length) { U.toast("Registra al menos un insumo primero.", "error"); return; }
-      var lineasIniciales = recetasDeExamen(examen.id).map(function (r) { return { insumoId: r.insumoId, cantidad: r.cantidad }; });
-      if (!lineasIniciales.length) lineasIniciales = [{ insumoId: "", cantidad: "" }];
+      var sedeId = recetaSedeId;
+      var nombreSede = sedeId ? nombreUbicacion(sedeId) : "";
+      var info = recetaEfectivaDeExamen(examen.id);
+      // Fuera de una sede concreta (receta General, el caso de siempre):
+      // nada cambia, mismo formulario simple de siempre.
+      var propia = !sedeId ? true : info.esPropia;
+
+      function lineasDesde(items) {
+        var l = items.map(function (r) { return { insumoId: r.insumoId, cantidad: r.cantidad }; });
+        return l.length ? l : [{ insumoId: "", cantidad: "" }];
+      }
+      // Si la sede todavía no tiene receta propia, se parte de la General
+      // como punto de partida (para no reescribir desde cero los insumos
+      // que SÍ son iguales) — guardar sin tocar nada crea una receta propia
+      // idéntica a la General para esta sede, lo cual es inofensivo (sigue
+      // dando el mismo resultado), pero lo normal es que el Administrador
+      // ajuste aquí mismo lo que cambia antes de guardar.
+      var lineas = lineasDesde(info.lineas);
+
+      var togglePropiaHtml = sedeId
+        ? '<div class="checkbox-row" style="margin-bottom:10px"><input type="checkbox" id="chk-receta-propia" ' + (propia ? "checked" : "") + '/><label style="margin:0" for="chk-receta-propia">' + U.esc(nombreSede) + " usa una receta propia para este examen (distinta a la Receta General)</label></div>"
+        : "";
 
       var wrap = U.openModal(
-        '<h3 class="modal-title">Receta de Consumo — ' + U.esc(examen.nombre) + '</h3>' +
+        '<h3 class="modal-title">Receta de Consumo — ' + U.esc(examen.nombre) + (sedeId ? " — " + U.esc(nombreSede) : "") + '</h3>' +
         '<p class="text-muted" style="margin-top:0">Indica qué insumos y cuánto se gasta cada vez que se realiza este examen.</p>' +
+        togglePropiaHtml +
         '<div id="receta-lineas"></div>' +
         '<button type="button" class="btn btn-outline btn-sm" id="btn-add-linea" style="margin-top:8px">' + U.icon("plus") + " Agregar Insumo</button>" +
         '<div class="flex gap-2 justify-between" style="margin-top:16px"><button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button><button type="button" class="btn btn-primary" id="btn-guardar-receta">' + U.icon("check") + " Guardar Receta</button></div>",
         { lg: true }
       );
 
-      var lineas = lineasIniciales.slice();
       function opcionesInsumos(seleccionado) {
         return '<option value="">Selecciona…</option>' + insumos.map(function (i) { return "<option value='" + i.id + "' " + (i.id === seleccionado ? "selected" : "") + ">" + U.esc(i.nombre) + " (" + U.esc(i.unidadMedida) + ")</option>"; }).join("");
       }
+      function interactivo() { return !sedeId || propia; }
       function renderLineas() {
-        wrap.querySelector("#receta-lineas").innerHTML = lineas.map(function (l, i) {
-          return '<div class="form-grid" style="grid-template-columns:2fr 1fr auto;align-items:end;margin-top:8px" data-linea="' + i + '">' +
-            '<div class="field"><label>Insumo</label><select data-linea-insumo="' + i + '">' + opcionesInsumos(l.insumoId) + "</select></div>" +
-            '<div class="field"><label>Cantidad por prueba</label><input type="number" step="any" min="0" value="' + (l.cantidad || "") + '" data-linea-cantidad="' + i + '"/></div>' +
-            '<button type="button" class="btn btn-ghost btn-sm" data-quitar-linea="' + i + '">✕</button>' +
-            "</div>";
-        }).join("");
+        var activo = interactivo();
+        wrap.querySelector("#receta-lineas").innerHTML =
+          (sedeId && !activo ? '<p class="text-muted" style="font-size:12.5px;margin:0 0 8px">Mostrando la Receta General — actívala arriba para personalizarla en ' + U.esc(nombreSede) + ".</p>" : "") +
+          lineas.map(function (l, i) {
+            return '<div class="form-grid" style="grid-template-columns:2fr 1fr auto;align-items:end;margin-top:8px" data-linea="' + i + '">' +
+              '<div class="field"><label>Insumo</label><select data-linea-insumo="' + i + '" ' + (!activo ? "disabled" : "") + '>' + opcionesInsumos(l.insumoId) + "</select></div>" +
+              '<div class="field"><label>Cantidad por prueba</label><input type="number" step="any" min="0" value="' + (l.cantidad || "") + '" data-linea-cantidad="' + i + '" ' + (!activo ? "disabled" : "") + '/></div>' +
+              (activo ? "<button type='button' class='btn btn-ghost btn-sm' data-quitar-linea='" + i + "'>✕</button>" : "<span></span>") +
+              "</div>";
+          }).join("");
         wrap.querySelectorAll("[data-linea-insumo]").forEach(function (s) { s.addEventListener("change", function () { lineas[Number(s.dataset.lineaInsumo)].insumoId = s.value; }); });
         wrap.querySelectorAll("[data-linea-cantidad]").forEach(function (inp) { inp.addEventListener("input", function () { lineas[Number(inp.dataset.lineaCantidad)].cantidad = parseFloat(inp.value) || 0; }); });
         wrap.querySelectorAll("[data-quitar-linea]").forEach(function (b) {
           b.addEventListener("click", function () { lineas.splice(Number(b.dataset.quitarLinea), 1); renderLineas(); });
         });
+        wrap.querySelector("#btn-add-linea").disabled = !activo;
       }
       renderLineas();
       wrap.querySelector("#btn-add-linea").addEventListener("click", function () { lineas.push({ insumoId: "", cantidad: "" }); renderLineas(); });
+      var chkPropia = wrap.querySelector("#chk-receta-propia");
+      if (chkPropia) chkPropia.addEventListener("change", function () {
+        propia = chkPropia.checked;
+        // Al activarla recién ahora, se arranca siempre desde lo que se
+        // estaba mostrando (la General) como punto de partida — nunca se
+        // pierde lo ya escrito si la persona la activa y desactiva varias
+        // veces mientras decide.
+        renderLineas();
+      });
       wrap.querySelector("#btn-guardar-receta").addEventListener("click", function () {
-        var validas = lineas.filter(function (l) { return l.insumoId && l.cantidad > 0; });
-        S.inventario.guardarRecetaExamen(tenantId, examen.id, validas);
-        U.toast("Receta guardada para " + examen.nombre + ".", "success");
+        // Receta General (sin sede), o sede SIN marcar "propia": en este
+        // último caso se guarda vacío para esa sede — vuelve a quedar
+        // usando la Receta General, sin importar qué hubiera antes.
+        var validas = (!sedeId || propia) ? lineas.filter(function (l) { return l.insumoId && l.cantidad > 0; }) : [];
+        S.inventario.guardarRecetaExamen(tenantId, examen.id, validas, sedeId || undefined);
+        U.toast(sedeId
+          ? (propia ? "Receta propia guardada para " + examen.nombre + " en " + nombreSede + "." : nombreSede + " ahora usa la Receta General para " + examen.nombre + ".")
+          : "Receta General guardada para " + examen.nombre + ".", "success");
         U.closeModal(wrap);
         cargar();
       });
