@@ -16,6 +16,132 @@
   }
 
   // ------------------------------------------------------------------
+  // CARGOS — opcional: un "puesto de trabajo" con nombre propio (ej.
+  // "Coordinación Administrativa") que agrupa de una vez los mismos
+  // permisos adicionales/restringidos que ya existían uno por uno en
+  // "Nuevo/Editar Usuario" — caso real pedido: "poder crearle un cargo
+  // solo si el laboratorio lo desea... y asignarle permisos según el
+  // cargo". Vive en tenant.cargos; cada usuario guarda solo la
+  // REFERENCIA (user.cargoId, para mostrarla y poder reaplicarla), pero
+  // lo que de verdad se usa para los permisos sigue siendo
+  // user.permisosExtra/permisosRestringidos de siempre — elegir un cargo
+  // solo PRE-LLENA esas casillas (el administrador las puede ajustar
+  // después sin problema, por usuario).
+  //
+  // Solo tiene sentido para un rol que de verdad tenga algo que marcar
+  // (permisos extra y/o restringibles) — Administrador y Aliado no usan
+  // ninguno de los dos (ver ROLES_SIN_PERMISOS_EXTRA en router.js), así
+  // que no aparecen aquí como rol base de un cargo.
+  function rolesConCargo(tenant) {
+    return ["bacteriologo", "recepcion", "cajero"].concat(tenant && tenant.moduloContableAutorizado ? ["contador"] : []);
+  }
+  function cargosDelTenant(tenant) { return (tenant && tenant.cargos) || []; }
+  function resumenPermisosCargo(cargo, tenant) {
+    var partes = [];
+    if (cargo.permisosExtra && cargo.permisosExtra.length) partes.push("+" + cargo.permisosExtra.length + " adicional(es)");
+    if (cargo.permisosRestringidos && cargo.permisosRestringidos.length) partes.push("−" + cargo.permisosRestringidos.length + " quitado(s)");
+    return partes.length ? partes.join(" · ") : "Sin permisos extra configurados";
+  }
+  function cargosCardHtml(tenant) {
+    var cargos = cargosDelTenant(tenant);
+    return '<div class="card"><div class="card-header"><h3 class="card-title">🏷️ Cargos (opcional)</h3>' +
+      '<button class="btn btn-outline btn-sm" id="btn-new-cargo">' + U.icon("plus") + " Nuevo Cargo</button></div>" +
+      '<p class="text-muted" style="margin-top:0;font-size:12.5px">Si tu laboratorio quiere agrupar permisos por puesto de trabajo (ej. "Coordinación Administrativa"), crea aquí el cargo una sola vez y asígnalo a cada usuario — en vez de marcar los mismos permisos uno por uno cada vez.</p>' +
+      (cargos.length
+        ? '<div class="flex gap-2 wrap">' + cargos.map(function (c) {
+            return '<div class="card" style="width:260px;padding:12px"><b>' + U.esc(c.nombre) + '</b>' +
+              '<div class="text-muted" style="font-size:11.5px;margin:2px 0 8px">' + U.esc(C.rolLabel(c.rol, tenant && tenant.pais)) + " · " + resumenPermisosCargo(c, tenant) + "</div>" +
+              '<div class="flex gap-2"><button type="button" class="btn btn-ghost btn-sm" data-editar-cargo="' + c.id + '">' + U.icon("edit") + " Editar</button>" +
+              '<button type="button" class="btn btn-ghost btn-sm" data-eliminar-cargo="' + c.id + '">' + U.icon("trash") + " Eliminar</button></div></div>";
+          }).join("") + "</div>"
+        : '<p class="text-muted" style="font-size:12.5px">Aún no tienes ningún cargo creado — es totalmente opcional, puedes seguir asignando permisos usuario por usuario como siempre.</p>') +
+      "</div>";
+  }
+  function abrirFormCargo(tenant, cargo, onSaved) {
+    var isEdit = !!cargo;
+    cargo = cargo || { nombre: "", rol: rolesConCargo(tenant)[0], permisosExtra: [], permisosRestringidos: [] };
+    var wrap = U.openModal(
+      '<h3 class="modal-title">' + (isEdit ? "Editar Cargo" : "Nuevo Cargo") + '</h3>' +
+      '<form id="cargo-form">' +
+      '<div class="form-grid">' +
+      F.inp("cargoNombre", "Nombre del Cargo", cargo.nombre, true) +
+      F.sel("cargoRol", "Rol base", rolesConCargo(tenant).map(function (r) { return '<option value="' + r + '" ' + (r === cargo.rol ? "selected" : "") + ">" + U.esc(C.rolLabel(r, tenant && tenant.pais)) + "</option>"; }).join("")) +
+      "</div>" +
+      '<p class="text-muted" style="margin:-8px 0 10px;font-size:12px">Los permisos de abajo son los mismos que ya existen al crear un usuario de este rol — elegir este cargo solo se los pre-llena, para no tener que marcarlos de nuevo cada vez.</p>' +
+      '<div id="cargo-permisos-extra-box" class="field"></div>' +
+      '<div id="cargo-permisos-restringidos-box" class="field"></div>' +
+      '<div class="flex gap-2 justify-between" style="margin-top:6px"><button type="button" class="btn btn-ghost" data-modal-close>Cancelar</button><button type="submit" class="btn btn-primary">' + U.icon("check") + " Guardar Cargo</button></div>" +
+      "</form>"
+    );
+    function renderPermisos() {
+      var rol = wrap.querySelector("#f_cargoRol").value;
+      var boxExtra = wrap.querySelector("#cargo-permisos-extra-box");
+      var disponibles = BIO_ROUTER.permisosExtraDisponiblesParaRol(rol, tenant);
+      boxExtra.innerHTML = !disponibles.length ? "" : "<label>Permisos adicionales</label><div class='form-grid'>" +
+        disponibles.map(function (p) {
+          var checked = (cargo.permisosExtra || []).indexOf(p.route) !== -1;
+          return '<div class="checkbox-row"><input type="checkbox" data-cargo-permextra="' + p.route + '" ' + (checked ? "checked" : "") + '/><label style="margin:0">' + U.esc(p.label) + "</label></div>";
+        }).join("") + "</div>";
+      var boxRestr = wrap.querySelector("#cargo-permisos-restringidos-box");
+      var restringibles = BIO_ROUTER.permisosBaseRestringiblesParaRol(rol);
+      boxRestr.innerHTML = !restringibles.length ? "" : "<label>Quitarle estos permisos (los tiene por defecto)</label><div class='form-grid'>" +
+        restringibles.map(function (p) {
+          var checked = (cargo.permisosRestringidos || []).indexOf(p.route) !== -1;
+          return '<div class="checkbox-row"><input type="checkbox" data-cargo-permrestr="' + p.route + '" ' + (checked ? "checked" : "") + '/><label style="margin:0">' + U.esc(p.label) + "</label></div>";
+        }).join("") + "</div>";
+    }
+    wrap.querySelector("#f_cargoRol").addEventListener("change", renderPermisos);
+    renderPermisos();
+    wrap.querySelector("#cargo-form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var session = BIO_AUTH.getSession();
+      var nombre = wrap.querySelector("#f_cargoNombre").value.trim();
+      if (!nombre) { U.toast("Ponle un nombre al cargo.", "error"); return; }
+      var data = {
+        nombre: nombre, rol: wrap.querySelector("#f_cargoRol").value,
+        permisosExtra: Array.prototype.slice.call(wrap.querySelectorAll("[data-cargo-permextra]:checked")).map(function (c) { return c.dataset.cargoPermextra; }),
+        permisosRestringidos: Array.prototype.slice.call(wrap.querySelectorAll("[data-cargo-permrestr]:checked")).map(function (c) { return c.dataset.cargoPermrestr; })
+      };
+      tenant.cargos = tenant.cargos || [];
+      if (isEdit) {
+        Object.assign(cargo, data);
+      } else {
+        cargo = Object.assign({ id: "cargo-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, data);
+        tenant.cargos.push(cargo);
+      }
+      S.updateTenant(tenant.id, { cargos: tenant.cargos });
+      S.addAudit(session.tenantId, session.nombre, session.rol, isEdit ? "UPDATE_CARGO" : "CREATE_CARGO", "cargo", cargo.id, (isEdit ? "Editó" : "Creó") + ' el cargo "' + nombre + '".');
+      U.toast("Cargo guardado.", "success");
+      U.closeModal(wrap);
+      onSaved();
+    });
+  }
+  function wireCargosCard(tenant, rebuild) {
+    var btnNuevo = document.getElementById("btn-new-cargo");
+    if (btnNuevo) btnNuevo.addEventListener("click", function () { abrirFormCargo(tenant, null, rebuild); });
+    document.querySelectorAll("[data-editar-cargo]").forEach(function (b) {
+      b.addEventListener("click", function () { abrirFormCargo(tenant, cargosDelTenant(tenant).filter(function (c) { return c.id === b.dataset.editarCargo; })[0], rebuild); });
+    });
+    document.querySelectorAll("[data-eliminar-cargo]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var cargo = cargosDelTenant(tenant).filter(function (c) { return c.id === b.dataset.eliminarCargo; })[0];
+        if (!cargo) return;
+        var enUso = S.listUsers(tenant.id).filter(function (u) { return u.cargoId === cargo.id; }).length;
+        if (!confirm('¿Eliminar el cargo "' + cargo.nombre + '"?' + (enUso ? " " + enUso + " usuario(s) lo tienen asignado — conservan los permisos que ya tienen, solo dejan de mostrar este cargo." : ""))) return;
+        var session = BIO_AUTH.getSession();
+        tenant.cargos = tenant.cargos.filter(function (c) { return c.id !== cargo.id; });
+        S.updateTenant(tenant.id, { cargos: tenant.cargos });
+        if (enUso) {
+          S.listUsers(tenant.id).filter(function (u) { return u.cargoId === cargo.id; }).forEach(function (u) { S.updateUser(u.id, { cargoId: "" }); });
+        }
+        S.addAudit(session.tenantId, session.nombre, session.rol, "DELETE_CARGO", "cargo", cargo.id, 'Eliminó el cargo "' + cargo.nombre + '".');
+        U.toast("Cargo eliminado.", "success");
+        rebuild();
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------
   // USUARIOS
   // ------------------------------------------------------------------
   window.BIO_VIEWS.usuarios = function (root) {
@@ -30,11 +156,13 @@
       var alLimite = !!(limite && activos >= limite);
       var contadorTxt = limite ? activos + " de " + limite + " según tu plan" : String(users.length);
       root.innerHTML =
-        '<div class="card"><div class="card-header"><h3 class="card-title">Usuarios del Laboratorio (' + contadorTxt + ')</h3>' +
+        cargosCardHtml(tenant) +
+        '<div class="card" style="margin-top:16px"><div class="card-header"><h3 class="card-title">Usuarios del Laboratorio (' + contadorTxt + ')</h3>' +
         '<button class="btn btn-primary" id="btn-new-user">' + U.icon("plus") + ' Nuevo Usuario</button></div>' +
         (alLimite ? '<p class="text-muted" style="margin:0 0 14px;font-size:12.5px">🔒 Alcanzaste el límite de usuarios activos de tu plan actual. Desactiva a alguien para liberar un cupo, o escríbenos para subir de plan.</p>' : "") +
         '<div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Secciones Asignadas</th><th>Estado</th><th></th></tr></thead><tbody>' +
         users.map(rowHtml).join("") + "</tbody></table></div></div>";
+      wireCargosCard(tenant, build);
       document.getElementById("btn-new-user").addEventListener("click", function () {
         var activosAhora = S.listUsers(session.tenantId).filter(function (u) { return u.activo; }).length;
         if (limite && activosAhora >= limite) { abrirLimiteAlcanzado(limite, tenant); return; }
@@ -113,7 +241,8 @@
     function rowHtml(u) {
       var contacto = [u.numeroDocumento ? "Doc. " + u.numeroDocumento : "", u.telefonoContacto || "", u.correoContacto || ""].filter(Boolean).join(" · ");
       var convenioDelAliado = u.rol === "aliado" && u.convenioId ? S.cotizador.listConvenios(tenant.id).filter(function (c) { return c.id === u.convenioId; })[0] : null;
-      return "<tr><td><b>" + U.esc(u.nombre) + "</b>" + (contacto ? "<div class='text-muted' style='font-size:11px'>" + U.esc(contacto) + "</div>" : "") + "</td><td>" + U.esc(u.username) + "</td><td>" + U.esc(C.rolLabel(u.rol, tenant && tenant.pais)) + "</td>" +
+      var cargoDelUsuario = u.cargoId ? cargosDelTenant(tenant).filter(function (c) { return c.id === u.cargoId; })[0] : null;
+      return "<tr><td><b>" + U.esc(u.nombre) + "</b>" + (contacto ? "<div class='text-muted' style='font-size:11px'>" + U.esc(contacto) + "</div>" : "") + "</td><td>" + U.esc(u.username) + "</td><td>" + U.esc(C.rolLabel(u.rol, tenant && tenant.pais)) + (cargoDelUsuario ? ' <span class="badge" style="font-size:10px">🏷️ ' + U.esc(cargoDelUsuario.nombre) + "</span>" : "") + "</td>" +
         "<td>" + (u.rol === "aliado" ? (convenioDelAliado ? "🤝 " + U.esc(convenioDelAliado.nombre) : '<span class="text-danger">⚠ Sin convenio asignado</span>') : u.rol === "bacteriologo" ? (u.secciones && u.secciones.length ? u.secciones.map(function (s) { return C.seccionNombre(s, tenant); }).join(", ") : "—") : "") +
         (u.puedeGestionarRemisiones ? ' <span class="badge badge-preliminar" title="Puede gestionar remisiones a laboratorio de referencia">Remisiones</span>' : "") +
         (u.puedeEliminarOrdenes ? ' <span class="badge badge-preliminar" title="Puede eliminar órdenes (con clave de administrador)">🔒 Eliminar Órdenes</span>' : "") +
@@ -241,6 +370,7 @@
             '<p class="text-muted" style="margin:-10px 0 10px;font-size:12px">Si le asignas una sede, este usuario solo verá y podrá trabajar los pacientes/órdenes de ESA sede.</p>'
             : "") +
           '<div id="ver-todas-sedes-box"></div>' +
+          '<div id="cargo-box" class="field"></div>' +
           '<div id="secciones-box" class="field"></div>' +
           '<div id="permisos-extra-box" class="field"></div>' +
           '<div id="permisos-restringidos-box" class="field"></div>' +
@@ -253,6 +383,27 @@
           "</div>" +
         "</form>", { lg: true }
       );
+      // Elegir un cargo PRE-LLENA los permisos adicionales/restringidos de
+      // abajo (que el administrador igual puede seguir ajustando a mano) —
+      // nunca los toca solo porque el formulario se abrió, para no borrar
+      // en silencio un ajuste puntual que ya tenía un usuario existente.
+      function renderCargo() {
+        var rol = wrap.querySelector("#f_rol").value;
+        var box = wrap.querySelector("#cargo-box");
+        var cargos = cargosDelTenant(tenant).filter(function (c) { return c.rol === rol; });
+        if (!cargos.length) { box.innerHTML = ""; return; }
+        box.innerHTML = "<label>Cargo (opcional)</label><select id='f_cargoId'>" +
+          '<option value="">— Sin cargo específico —</option>' +
+          cargos.map(function (c) { return '<option value="' + c.id + '" ' + (c.id === user.cargoId ? "selected" : "") + ">" + U.esc(c.nombre) + "</option>"; }).join("") +
+          "</select>" +
+          '<p class="text-muted" style="margin:4px 0 0;font-size:12px">Al elegir uno, los permisos de abajo se ajustan solos a los de ese cargo — los puedes corregir después sin problema, sin afectar al cargo ni a los demás usuarios que lo tengan.</p>';
+        wrap.querySelector("#f_cargoId").addEventListener("change", function (e) {
+          var cargo = cargos.filter(function (c) { return c.id === e.target.value; })[0];
+          if (!cargo) return;
+          wrap.querySelectorAll("[data-permextra]").forEach(function (chk) { chk.checked = (cargo.permisosExtra || []).indexOf(chk.dataset.permextra) !== -1; });
+          wrap.querySelectorAll("[data-permrestr]").forEach(function (chk) { chk.checked = (cargo.permisosRestringidos || []).indexOf(chk.dataset.permrestr) !== -1; });
+        });
+      }
       function renderSecciones() {
         var rol = wrap.querySelector("#f_rol").value;
         var box = wrap.querySelector("#secciones-box");
@@ -406,12 +557,13 @@
           reader.readAsDataURL(file);
         });
       }
-      wrap.querySelector("#f_rol").addEventListener("change", function () { renderSecciones(); renderPermisosExtra(); renderPermisosRestringidos(); renderVerTodasSedes(); renderPuedeEliminarOrdenes(); renderConvenioAliado(); renderFirma(); });
+      wrap.querySelector("#f_rol").addEventListener("change", function () { renderSecciones(); renderPermisosExtra(); renderPermisosRestringidos(); renderCargo(); renderVerTodasSedes(); renderPuedeEliminarOrdenes(); renderConvenioAliado(); renderFirma(); });
       var selSedeForm = wrap.querySelector("#f_sedeId");
       if (selSedeForm) selSedeForm.addEventListener("change", renderVerTodasSedes);
       renderSecciones();
       renderPermisosExtra();
       renderPermisosRestringidos();
+      renderCargo();
       renderVerTodasSedes();
       renderPuedeEliminarOrdenes();
       renderConvenioAliado();
@@ -445,12 +597,14 @@
         var selSede = wrap.querySelector("#f_sedeId");
         var chkVerTodasSedes = wrap.querySelector("#f_verTodasLasSedes");
         var chkEliminarOrdenes = wrap.querySelector("#f_puedeEliminarOrdenes");
+        var selCargo = wrap.querySelector("#f_cargoId");
         var data = {
           nombre: g("nombre"), numeroDocumento: g("numeroDocumento"), correoContacto: g("correoContacto"), telefonoContacto: U.leerTelefonoCompuesto(wrap, "telefonoContacto"),
           username: g("username"), rol: g("rol"), secciones: secciones, tenantId: session.tenantId, activo: true,
           puedeGestionarRemisiones: false, sedeId: selSede ? selSede.value : "",
           verTodasLasSedes: !!(chkVerTodasSedes && chkVerTodasSedes.checked),
-          puedeEliminarOrdenes: !!(chkEliminarOrdenes && chkEliminarOrdenes.checked)
+          puedeEliminarOrdenes: !!(chkEliminarOrdenes && chkEliminarOrdenes.checked),
+          cargoId: selCargo ? selCargo.value : ""
         };
         if (data.rol === "bacteriologo" && chkRemisiones) data.puedeGestionarRemisiones = chkRemisiones.checked;
         if (BIO_ROUTER.permisosBaseRestringiblesParaRol(data.rol).length) {

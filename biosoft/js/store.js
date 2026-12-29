@@ -556,8 +556,31 @@
           }
           return initRealtime(perfil.tenantId).then(function () {
             var user = realCache.users.filter(function (u) { return u.id === uidAuth; })[0];
-            if (!user) throw new Error("Tu cuenta de acceso existe pero no aparece como usuario de tu laboratorio en el sistema. Contacta a soporte de BIOsoft para que reparen tu perfil.");
-            return user;
+            if (user) return user;
+            // Antes de rechazar a un usuario como "no existe", se revisa
+            // DIRECTO al servidor — igual que verificarSuspensionEnServidor
+            // más arriba, por el mismo riesgo: attach()/onSnapshot() (ver
+            // initRealtime) resuelve con el PRIMER snapshot que entregue,
+            // que con el Modo Offline activo (enablePersistence, ver
+            // firebase-config.js) puede venir de la copia local en
+            // IndexedDB de ESE dispositivo — una copia de la colección
+            // "users" guardada ANTES de que el administrador creara a este
+            // usuario (ej. el mismo computador de recepción ya se había
+            // usado para entrar antes de hoy). Bug real reportado: un
+            // usuario recién creado "correctamente" desde Usuarios del
+            // Laboratorio no podía ingresar, con el mensaje de "no aparece
+            // como usuario de tu laboratorio" — el usuario sí existía en el
+            // servidor, solo que este navegador todavía no se había
+            // enterado.
+            return global.BIO_FB.db.collection("tenants").doc(perfil.tenantId).collection("users").doc(uidAuth).get({ source: "server" }).then(function (doc) {
+              if (!doc.exists) throw new Error("Tu cuenta de acceso existe pero no aparece como usuario de tu laboratorio en el sistema. Contacta a soporte de BIOsoft para que reparen tu perfil.");
+              var userData = doc.data();
+              var idx = realCache.users.findIndex(function (u) { return u.id === uidAuth; });
+              if (idx >= 0) realCache.users[idx] = userData; else realCache.users.push(userData);
+              return userData;
+            }, function () {
+              throw new Error("Tu cuenta de acceso existe pero no aparece como usuario de tu laboratorio en el sistema. Contacta a soporte de BIOsoft para que reparen tu perfil.");
+            });
           });
         });
       });
