@@ -12,10 +12,15 @@
   }
   // Con decimales cuando el precio los tiene (típico en dólares, ej.
   // "$4,50") pero sin ",00" de sobra en precios redondos.
+  // "$" es ambiguo en un laboratorio de Venezuela (maneja bolívares,
+  // dólares y a veces pesos colombianos a la vez) — con el código de la
+  // moneda base del laboratorio al lado (Bs/USD/COP, ver fmtMonedaBase en
+  // catalog.js) no hay forma de confundirse. Colombia/Ecuador/México se
+  // siguen viendo exactamente igual que siempre. _tenantMoneda lo fija
+  // cada función build...PDF() de este archivo, como primera línea.
+  var _tenantMoneda = null;
   function fmtMoneda(n) {
-    n = n || 0;
-    var dec = Math.round(n) === n ? 0 : 2;
-    return "$" + n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
+    return C.fmtMonedaBase(_tenantMoneda, n);
   }
   function numeroRecibo(cotizacion) {
     var fecha = new Date((cotizacion.pago && cotizacion.pago.fecha) || cotizacion.creadoEn);
@@ -23,6 +28,7 @@
   }
 
   async function buildReciboCotizacionPDF(cotizacion, tenant) {
+    _tenantMoneda = tenant;
     var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
     var doc = new jsPDFCtor({ unit: "pt", format: "letter" });
     var pageW = doc.internal.pageSize.getWidth();

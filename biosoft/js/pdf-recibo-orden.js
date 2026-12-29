@@ -49,10 +49,15 @@
   }
   // Con decimales cuando el precio los tiene (típico en dólares, ej.
   // "$4,50") pero sin ",00" de sobra en precios redondos.
+  // "$" es ambiguo en un laboratorio de Venezuela (maneja bolívares,
+  // dólares y a veces pesos colombianos a la vez) — con el código de la
+  // moneda base del laboratorio al lado (Bs/USD/COP, ver fmtMonedaBase en
+  // catalog.js) no hay forma de confundirse. Colombia/Ecuador/México se
+  // siguen viendo exactamente igual que siempre. _tenantMoneda lo fija
+  // cada función build...PDF() de este archivo, como primera línea.
+  var _tenantMoneda = null;
   function fmtMoneda(n) {
-    n = n || 0;
-    var dec = Math.round(n) === n ? 0 : 2;
-    return "$" + n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
+    return C.fmtMonedaBase(_tenantMoneda, n);
   }
 
   function numeroRecibo(order) {
@@ -74,6 +79,7 @@
      sin la columna de Precio en vez de una fila de guiones que se ve como
      un dato faltante/roto. */
   async function buildReciboOrdenPDF(order, pac, tenant, pago, preciosPorId) {
+    _tenantMoneda = tenant;
     pago = pago || {};
     preciosPorId = preciosPorId || {};
     var conMembrete = tenant.facturaConMembrete !== false;

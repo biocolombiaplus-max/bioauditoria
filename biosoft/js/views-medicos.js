@@ -9,10 +9,13 @@
   window.BIO_VIEWS = window.BIO_VIEWS || {};
   var U = BIO_UI, S = BIO_STORE, C = BIO_CATALOG, F = window.BIO_formHelpers;
 
+  // "$" es ambiguo en un laboratorio de Venezuela (que a diario maneja
+  // bolívares, dólares y a veces pesos colombianos a la vez) — con el
+  // código de la moneda base del laboratorio al lado (Bs/USD/COP, ver
+  // fmtMonedaBase en catalog.js) no hay forma de confundirse. Colombia/
+  // Ecuador/México se siguen viendo exactamente igual que siempre.
   function fmtMoneda(n) {
-    n = n || 0;
-    var dec = Math.round(n) === n ? 0 : 2;
-    return "$" + n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
+    return C.fmtMonedaBase(BIO_AUTH.currentTenant(), n);
   }
 
   var TIPOS_TARIFA = {

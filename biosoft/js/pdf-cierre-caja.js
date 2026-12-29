@@ -18,10 +18,15 @@
     hex = (hex || "#f97316").replace("#", "");
     return [parseInt(hex.substring(0, 2), 16), parseInt(hex.substring(2, 4), 16), parseInt(hex.substring(4, 6), 16)];
   }
+  // "$" es ambiguo en un laboratorio de Venezuela (maneja bolívares,
+  // dólares y a veces pesos colombianos a la vez) — con el código de la
+  // moneda base del laboratorio al lado (Bs/USD/COP, ver fmtMonedaBase en
+  // catalog.js) no hay forma de confundirse. Colombia/Ecuador/México se
+  // siguen viendo exactamente igual que siempre. _tenantMoneda lo fija
+  // cada función build...PDF() de este archivo, como primera línea.
+  var _tenantMoneda = null;
   function fmtMoneda(n) {
-    n = n || 0;
-    var dec = Math.round(n) === n ? 0 : 2;
-    return "$" + n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
+    return C.fmtMonedaBase(_tenantMoneda, n);
   }
   function fmtFecha(iso) { return new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }); }
 
@@ -160,6 +165,7 @@
      de "Cierre de Caja" de Reportes Administrativos cubre un rango de
      fechas libre, no un turno de una sola persona, así que no trae esto. */
   function buildCierreCajaPDF(filas, tenant, desde, hasta, monedaFiltro, arqueo, usuarios) {
+    _tenantMoneda = tenant;
     var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
     var doc = new jsPDFCtor({ unit: "pt", format: "letter" });
     var ctx = encabezado(doc, tenant, "CIERRE DE CAJA" + (monedaFiltro ? " — " + monedaFiltro : ""));

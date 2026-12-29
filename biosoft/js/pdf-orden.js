@@ -15,10 +15,15 @@
   // ",00" de sobra en precios redondos — mismo criterio que el resto de
   // PDFs de BIOsoft (cada uno vive independiente, sin depender de que otro
   // archivo haya cargado antes).
+  // "$" es ambiguo en un laboratorio de Venezuela (maneja bolívares,
+  // dólares y a veces pesos colombianos a la vez) — con el código de la
+  // moneda base del laboratorio al lado (Bs/USD/COP, ver fmtMonedaBase en
+  // catalog.js) no hay forma de confundirse. Colombia/Ecuador/México se
+  // siguen viendo exactamente igual que siempre. _tenantMoneda lo fija
+  // cada función build...PDF() de este archivo, como primera línea.
+  var _tenantMoneda = null;
   function fmtMoneda(n) {
-    n = n || 0;
-    var dec = Math.round(n) === n ? 0 : 2;
-    return "$" + n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
+    return C.fmtMonedaBase(_tenantMoneda, n);
   }
 
   /* order: el objeto de la orden tal cual lo guarda BIOsoft; patient: el
@@ -30,6 +35,7 @@
      exactamente igual que siempre: carta completa, con Muestra/Tubo, sin
      Precio. */
   function buildOrdenLaboratorioPDF(order, patient, tenant) {
+    _tenantMoneda = tenant;
     var jsPDFCtor = window.jspdf ? window.jspdf.jsPDF : window.jsPDF;
     var mediaCarta = tenant.ordenLaboratorioTamano === "mediacarta";
     // Media carta = la mitad corta de una hoja carta (8.5" x 11"): 5.5" x

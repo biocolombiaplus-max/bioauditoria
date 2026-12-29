@@ -2109,6 +2109,23 @@
     if (tenant && tenant.monedaBase) return tenant.monedaBase;
     return MONEDA_BASE_SUGERIDA_POR_PAIS[tenant && tenant.pais] || "COP";
   }
+  // Formato de dinero en la moneda BASE del laboratorio (precios, totales,
+  // recibos, facturas...) — usado en vez de un "$" suelto específicamente
+  // para Venezuela: un laboratorio venezolano trabaja todo el tiempo con
+  // varias monedas a la vez (bolívares, dólares, pesos colombianos en la
+  // frontera) y un simple "$" ahí es ambiguo — el cliente no sabe si es
+  // pesos o dólares (caso real reportado). Con el código de la moneda
+  // siempre al lado (Bs/USD/COP, según tenant.monedaBase) no hay forma de
+  // confundirse. Colombia/Ecuador/México NO cambian — ahí "$" nunca fue
+  // ambiguo (una sola moneda relevante en el día a día del laboratorio),
+  // así que se ven exactamente igual que siempre.
+  function fmtMonedaBase(tenant, n) {
+    n = n || 0;
+    var dec = Math.round(n) === n ? 0 : 2;
+    var texto = n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
+    if (tenant && tenant.pais === "VE") return monedaBaseLabel(tenant) + " " + texto;
+    return "$" + texto;
+  }
 
   /* IVA (Impuesto al Valor Agregado) — tenant.cobraIva (activarlo o no) y
      tenant.porcentajeIva (el %, editable libremente) se configuran en
@@ -3376,7 +3393,7 @@
     cambiarSeccionExamen: cambiarSeccionExamen,
     cambiarTuboExamen: cambiarTuboExamen,
     tuboInfo: tuboInfo,
-    fmtMonedaAdicional: fmtMonedaAdicional, convertirMonedaAdicional: convertirMonedaAdicional, monedaBaseLabel: monedaBaseLabel, calcularCopago: calcularCopago,
+    fmtMonedaAdicional: fmtMonedaAdicional, convertirMonedaAdicional: convertirMonedaAdicional, monedaBaseLabel: monedaBaseLabel, fmtMonedaBase: fmtMonedaBase, calcularCopago: calcularCopago,
     equivalentesOtrasMonedas: equivalentesOtrasMonedas, textoEquivalentesOtrasMonedas: textoEquivalentesOtrasMonedas,
     porcentajeIvaSugerido: porcentajeIvaSugerido, desgloseIva: desgloseIva, montoEnBolivares: montoEnBolivares, textoTasaCambio: textoTasaCambio,
     nombreImpuestoSugerido: nombreImpuestoSugerido, nombreImpuesto: nombreImpuesto,

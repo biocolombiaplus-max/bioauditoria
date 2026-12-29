@@ -23,10 +23,15 @@
     hex = (hex || "#f97316").replace("#", "");
     return [parseInt(hex.substring(0, 2), 16), parseInt(hex.substring(2, 4), 16), parseInt(hex.substring(4, 6), 16)];
   }
+  // "$" es ambiguo en un laboratorio de Venezuela (maneja bolívares,
+  // dólares y a veces pesos colombianos a la vez) — con el código de la
+  // moneda base del laboratorio al lado (Bs/USD/COP, ver fmtMonedaBase en
+  // catalog.js) no hay forma de confundirse. Colombia/Ecuador/México se
+  // siguen viendo exactamente igual que siempre. _tenantMoneda lo fija
+  // cada función build...PDF() de este archivo, como primera línea.
+  var _tenantMoneda = null;
   function fmtMoneda(n) {
-    n = n || 0;
-    var dec = Math.round(n) === n ? 0 : 2;
-    return "$" + n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
+    return C.fmtMonedaBase(_tenantMoneda, n);
   }
   function fmtFecha(iso) { return new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "2-digit", year: "numeric" }); }
   // Mismo generador de QR que pdf-recibo-orden.js/pdf-codigo-consulta.js
@@ -62,6 +67,7 @@
      factura (ver abrirEditorFacturaClasica en views-orders.js) — este
      archivo solo calcula importe = precio*cantidad y los totales. */
   function buildFacturaClasicaPDF(order, pac, tenant, factura) {
+    _tenantMoneda = tenant;
     var conMembrete = tenant.facturaConMembrete !== false;
     // Con membrete siempre carta vertical (el de siempre); sin membrete, el
     // laboratorio puede haber configurado otro tamaño/orientación para que

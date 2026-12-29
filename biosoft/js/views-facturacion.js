@@ -15,10 +15,13 @@
 
   // Con decimales cuando el precio los tiene (típico en dólares, ej.
   // "$4,50") pero sin ",00" de sobra en precios redondos.
+  // "$" es ambiguo en un laboratorio de Venezuela (que a diario maneja
+  // bolívares, dólares y a veces pesos colombianos a la vez) — con el
+  // código de la moneda base del laboratorio al lado (Bs/USD/COP, ver
+  // fmtMonedaBase en catalog.js) no hay forma de confundirse. Colombia/
+  // Ecuador/México se siguen viendo exactamente igual que siempre.
   function fmtMoneda(n) {
-    n = n || 0;
-    var dec = Math.round(n) === n ? 0 : 2;
-    return "$" + n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
+    return C.fmtMonedaBase(BIO_AUTH.currentTenant(), n);
   }
   function hoyISO() { return new Date().toISOString().slice(0, 10); }
   function primerDiaMesISO() {
