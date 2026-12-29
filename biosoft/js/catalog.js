@@ -1441,6 +1441,12 @@
   // (bacilos gram negativos / cocos gram positivos / hongos) y así sea más
   // fácil de escanear para el bacteriólogo — no tiene ningún efecto clínico
   // ni se usa para calcular nada, es puramente de organización visual.
+  // Catálogo ampliado (caso real pedido: "una lista desplegable muy
+  // profesional de 100 gérmenes más comunes... como hacen los grandes
+  // laboratorios del mundo") — la selección rápida (GERMENES_*_FRECUENTES)
+  // se queda corta a propósito para que siga siendo rápida de escanear;
+  // el catálogo completo de aquí abajo es el que alimenta el buscador
+  // "Buscar otro microorganismo…", muchísimo más completo que antes.
   var GERMENES_URINARIOS_BASE = [
     { codigo: "ECOLI", nombre: "Escherichia coli", grupo: "Bacilos Gram Negativos" },
     { codigo: "KPNEU", nombre: "Klebsiella pneumoniae", grupo: "Bacilos Gram Negativos" },
@@ -1449,11 +1455,26 @@
     { codigo: "KOXY", nombre: "Klebsiella oxytoca", grupo: "Bacilos Gram Negativos" },
     { codigo: "ECLOA", nombre: "Enterobacter cloacae", grupo: "Bacilos Gram Negativos" },
     { codigo: "CFREU", nombre: "Citrobacter freundii", grupo: "Bacilos Gram Negativos" },
+    { codigo: "UR_PVULG", nombre: "Proteus vulgaris", grupo: "Bacilos Gram Negativos" },
+    { codigo: "UR_EAERO", nombre: "Enterobacter aerogenes", grupo: "Bacilos Gram Negativos" },
+    { codigo: "UR_CKOSE", nombre: "Citrobacter koseri", grupo: "Bacilos Gram Negativos" },
+    { codigo: "UR_MMORG", nombre: "Morganella morganii", grupo: "Bacilos Gram Negativos" },
+    { codigo: "UR_PSTUA", nombre: "Providencia stuartii", grupo: "Bacilos Gram Negativos" },
+    { codigo: "UR_PRETT", nombre: "Providencia rettgeri", grupo: "Bacilos Gram Negativos" },
+    { codigo: "UR_ABAUM", nombre: "Acinetobacter baumannii", grupo: "Bacilos Gram Negativos" },
+    { codigo: "UR_SMARC", nombre: "Serratia marcescens", grupo: "Bacilos Gram Negativos" },
+    { codigo: "UR_RAORN", nombre: "Raoultella ornithinolytica", grupo: "Bacilos Gram Negativos" },
     { codigo: "EFAEC", nombre: "Enterococcus faecalis", grupo: "Cocos Gram Positivos" },
+    { codigo: "UR_EFAEM", nombre: "Enterococcus faecium", grupo: "Cocos Gram Positivos" },
     { codigo: "SSAPR", nombre: "Staphylococcus saprophyticus", grupo: "Cocos Gram Positivos" },
     { codigo: "SAUR", nombre: "Staphylococcus aureus", grupo: "Cocos Gram Positivos" },
+    { codigo: "UR_SEPID", nombre: "Staphylococcus epidermidis", grupo: "Cocos Gram Positivos" },
     { codigo: "SAGAL", nombre: "Streptococcus agalactiae (Grupo B)", grupo: "Cocos Gram Positivos" },
-    { codigo: "CALB", nombre: "Candida albicans", grupo: "Hongos / Levaduras" }
+    { codigo: "UR_SVIRI", nombre: "Streptococcus grupo viridans", grupo: "Cocos Gram Positivos" },
+    { codigo: "CALB", nombre: "Candida albicans", grupo: "Hongos / Levaduras" },
+    { codigo: "UR_CGLAB", nombre: "Candida glabrata", grupo: "Hongos / Levaduras" },
+    { codigo: "UR_CTROP", nombre: "Candida tropicalis", grupo: "Hongos / Levaduras" },
+    { codigo: "UR_CKRUS", nombre: "Candida krusei", grupo: "Hongos / Levaduras" }
   ];
   var GERMENES_URINARIOS_FRECUENTES = ["ECOLI", "KPNEU", "PMIRA", "EFAEC", "SSAPR", "PAERU", "SAUR", "CALB"];
   var GERMENES_URINARIOS_GRUPOS_ORDEN = ["Bacilos Gram Negativos", "Cocos Gram Positivos", "Hongos / Levaduras"];
@@ -1489,10 +1510,26 @@
     { codigo: "H_SCON", nombre: "Staphylococcus coagulasa negativo (ej. epidermidis)", grupo: "Cocos Gram Positivos" },
     { codigo: "H_SPNEU", nombre: "Streptococcus pneumoniae", grupo: "Cocos Gram Positivos" },
     { codigo: "H_EFAEC", nombre: "Enterococcus faecalis", grupo: "Cocos Gram Positivos" },
+    { codigo: "H_EFAEM", nombre: "Enterococcus faecium", grupo: "Cocos Gram Positivos" },
+    { codigo: "H_SPYO", nombre: "Streptococcus pyogenes (Grupo A)", grupo: "Cocos Gram Positivos" },
+    { codigo: "H_SAGAL", nombre: "Streptococcus agalactiae (Grupo B)", grupo: "Cocos Gram Positivos" },
+    { codigo: "H_SVIRI", nombre: "Streptococcus grupo viridans", grupo: "Cocos Gram Positivos" },
+    { codigo: "H_LMONO", nombre: "Listeria monocytogenes", grupo: "Cocos Gram Positivos" },
     { codigo: "H_ECOLI", nombre: "Escherichia coli", grupo: "Bacilos Gram Negativos" },
     { codigo: "H_KPNEU", nombre: "Klebsiella pneumoniae", grupo: "Bacilos Gram Negativos" },
+    { codigo: "H_ECLOA", nombre: "Enterobacter cloacae", grupo: "Bacilos Gram Negativos" },
+    { codigo: "H_PMIRA", nombre: "Proteus mirabilis", grupo: "Bacilos Gram Negativos" },
     { codigo: "H_PAERU", nombre: "Pseudomonas aeruginosa", grupo: "Bacilos Gram Negativos" },
-    { codigo: "H_CALB", nombre: "Candida albicans", grupo: "Hongos / Levaduras" }
+    { codigo: "H_ABAUM", nombre: "Acinetobacter baumannii", grupo: "Bacilos Gram Negativos" },
+    { codigo: "H_SMARC", nombre: "Serratia marcescens", grupo: "Bacilos Gram Negativos" },
+    { codigo: "H_SALM", nombre: "Salmonella spp.", grupo: "Bacilos Gram Negativos" },
+    { codigo: "H_HINFL", nombre: "Haemophilus influenzae", grupo: "Bacilos Gram Negativos" },
+    { codigo: "H_NMENI", nombre: "Neisseria meningitidis", grupo: "Bacilos Gram Negativos" },
+    { codigo: "H_BFRAG", nombre: "Bacteroides fragilis (anaerobio)", grupo: "Bacilos Gram Negativos" },
+    { codigo: "H_CPERF", nombre: "Clostridium perfringens (anaerobio)", grupo: "Cocos Gram Positivos" },
+    { codigo: "H_CALB", nombre: "Candida albicans", grupo: "Hongos / Levaduras" },
+    { codigo: "H_CGLAB", nombre: "Candida glabrata", grupo: "Hongos / Levaduras" },
+    { codigo: "H_CPARA", nombre: "Candida parapsilosis", grupo: "Hongos / Levaduras" }
   ];
   var GERMENES_HEMOCULTIVO_FRECUENTES = ["H_SAUR", "H_SCON", "H_ECOLI", "H_KPNEU", "H_EFAEC", "H_PAERU", "H_SPNEU", "H_CALB"];
 
@@ -1502,14 +1539,28 @@
     { codigo: "R_HINFL", nombre: "Haemophilus influenzae", grupo: "Bacilos Gram Negativos" },
     { codigo: "R_KPNEU", nombre: "Klebsiella pneumoniae", grupo: "Bacilos Gram Negativos" },
     { codigo: "R_PAERU", nombre: "Pseudomonas aeruginosa", grupo: "Bacilos Gram Negativos" },
-    { codigo: "R_MCATA", nombre: "Moraxella catarrhalis", grupo: "Bacilos Gram Negativos" }
+    { codigo: "R_MCATA", nombre: "Moraxella catarrhalis", grupo: "Bacilos Gram Negativos" },
+    { codigo: "R_ABAUM", nombre: "Acinetobacter baumannii", grupo: "Bacilos Gram Negativos" },
+    { codigo: "R_ECLOA", nombre: "Enterobacter cloacae", grupo: "Bacilos Gram Negativos" },
+    { codigo: "R_SMALT", nombre: "Stenotrophomonas maltophilia", grupo: "Bacilos Gram Negativos" },
+    { codigo: "R_LPNEU", nombre: "Legionella pneumophila", grupo: "Bacilos Gram Negativos" },
+    { codigo: "R_MTUBE", nombre: "Mycobacterium tuberculosis", grupo: "Bacilos Gram Negativos" },
+    { codigo: "R_MPNEU", nombre: "Mycoplasma pneumoniae", grupo: "Otros Patógenos Respiratorios" },
+    { codigo: "R_CPNEU", nombre: "Chlamydophila pneumoniae", grupo: "Otros Patógenos Respiratorios" },
+    { codigo: "R_CALB", nombre: "Candida albicans (colonización)", grupo: "Hongos / Levaduras" },
+    { codigo: "R_AFUMI", nombre: "Aspergillus fumigatus", grupo: "Hongos / Levaduras" }
   ];
   var GERMENES_RESPIRATORIO_FRECUENTES = ["R_SPNEU", "R_HINFL", "R_KPNEU", "R_PAERU", "R_SAUR", "R_MCATA"];
 
   var GERMENES_FARINGEO_BASE = [
     { codigo: "F_SPYO", nombre: "Streptococcus pyogenes (Grupo A)", grupo: "Cocos Gram Positivos" },
     { codigo: "F_SAUR", nombre: "Staphylococcus aureus", grupo: "Cocos Gram Positivos" },
+    { codigo: "F_SAGAL", nombre: "Streptococcus agalactiae (Grupo B)", grupo: "Cocos Gram Positivos" },
     { codigo: "F_HINFL", nombre: "Haemophilus influenzae", grupo: "Bacilos Gram Negativos" },
+    { codigo: "F_MCATA", nombre: "Moraxella catarrhalis", grupo: "Bacilos Gram Negativos" },
+    { codigo: "F_NGONO", nombre: "Neisseria gonorrhoeae (faríngea)", grupo: "Bacilos Gram Negativos" },
+    { codigo: "F_CDIPH", nombre: "Corynebacterium diphtheriae", grupo: "Bacilos Gram Negativos" },
+    { codigo: "F_FNECR", nombre: "Fusobacterium necrophorum", grupo: "Bacilos Gram Negativos" },
     { codigo: "F_CALB", nombre: "Candida albicans", grupo: "Hongos / Levaduras" }
   ];
   var GERMENES_FARINGEO_FRECUENTES = ["F_SPYO", "F_SAUR", "F_HINFL", "F_CALB"];
@@ -1517,9 +1568,15 @@
   var GERMENES_OTICO_BASE = [
     { codigo: "O_PAERU", nombre: "Pseudomonas aeruginosa", grupo: "Bacilos Gram Negativos" },
     { codigo: "O_PMIRA", nombre: "Proteus mirabilis", grupo: "Bacilos Gram Negativos" },
+    { codigo: "O_KPNEU", nombre: "Klebsiella pneumoniae", grupo: "Bacilos Gram Negativos" },
+    { codigo: "O_HINFL", nombre: "Haemophilus influenzae", grupo: "Bacilos Gram Negativos" },
+    { codigo: "O_MCATA", nombre: "Moraxella catarrhalis", grupo: "Bacilos Gram Negativos" },
     { codigo: "O_SAUR", nombre: "Staphylococcus aureus", grupo: "Cocos Gram Positivos" },
+    { codigo: "O_SEPID", nombre: "Staphylococcus epidermidis", grupo: "Cocos Gram Positivos" },
+    { codigo: "O_SPNEU", nombre: "Streptococcus pneumoniae (otitis media)", grupo: "Cocos Gram Positivos" },
     { codigo: "O_CALB", nombre: "Candida albicans", grupo: "Hongos / Levaduras" },
-    { codigo: "O_ANIGER", nombre: "Aspergillus niger (otomicosis)", grupo: "Hongos / Levaduras" }
+    { codigo: "O_ANIGER", nombre: "Aspergillus niger (otomicosis)", grupo: "Hongos / Levaduras" },
+    { codigo: "O_AFLAV", nombre: "Aspergillus flavus (otomicosis)", grupo: "Hongos / Levaduras" }
   ];
   var GERMENES_OTICO_FRECUENTES = ["O_PAERU", "O_SAUR", "O_PMIRA", "O_CALB", "O_ANIGER"];
 
@@ -1527,34 +1584,52 @@
     { codigo: "P_SAUR", nombre: "Staphylococcus aureus", grupo: "Cocos Gram Positivos" },
     { codigo: "P_SCON", nombre: "Staphylococcus coagulasa negativo (ej. epidermidis)", grupo: "Cocos Gram Positivos" },
     { codigo: "P_SPYO", nombre: "Streptococcus pyogenes", grupo: "Cocos Gram Positivos" },
+    { codigo: "P_SAGAL", nombre: "Streptococcus agalactiae (Grupo B)", grupo: "Cocos Gram Positivos" },
     { codigo: "P_EFAEC", nombre: "Enterococcus faecalis", grupo: "Cocos Gram Positivos" },
     { codigo: "P_ECOLI", nombre: "Escherichia coli", grupo: "Bacilos Gram Negativos" },
     { codigo: "P_PMIRA", nombre: "Proteus mirabilis", grupo: "Bacilos Gram Negativos" },
-    { codigo: "P_PAERU", nombre: "Pseudomonas aeruginosa", grupo: "Bacilos Gram Negativos" }
+    { codigo: "P_PAERU", nombre: "Pseudomonas aeruginosa", grupo: "Bacilos Gram Negativos" },
+    { codigo: "P_KPNEU", nombre: "Klebsiella pneumoniae", grupo: "Bacilos Gram Negativos" },
+    { codigo: "P_ECLOA", nombre: "Enterobacter cloacae", grupo: "Bacilos Gram Negativos" },
+    { codigo: "P_ABAUM", nombre: "Acinetobacter baumannii", grupo: "Bacilos Gram Negativos" },
+    { codigo: "P_MMORG", nombre: "Morganella morganii", grupo: "Bacilos Gram Negativos" },
+    { codigo: "P_BFRAG", nombre: "Bacteroides fragilis (anaerobio)", grupo: "Bacilos Gram Negativos" },
+    { codigo: "P_CPERF", nombre: "Clostridium perfringens (anaerobio)", grupo: "Cocos Gram Positivos" },
+    { codigo: "P_CALB", nombre: "Candida albicans", grupo: "Hongos / Levaduras" }
   ];
   var GERMENES_PIEL_HERIDAS_FRECUENTES = ["P_SAUR", "P_SCON", "P_PAERU", "P_ECOLI", "P_PMIRA", "P_EFAEC", "P_SPYO"];
 
   var GERMENES_VAGINAL_BASE = [
     { codigo: "V_CALB", nombre: "Candida albicans", grupo: "Hongos / Levaduras" },
+    { codigo: "V_CGLAB", nombre: "Candida glabrata", grupo: "Hongos / Levaduras" },
     { codigo: "V_SAGAL", nombre: "Streptococcus agalactiae (Grupo B)", grupo: "Cocos Gram Positivos" },
     { codigo: "V_SAUR", nombre: "Staphylococcus aureus", grupo: "Cocos Gram Positivos" },
     { codigo: "V_EFAEC", nombre: "Enterococcus faecalis", grupo: "Cocos Gram Positivos" },
     { codigo: "V_ECOLI", nombre: "Escherichia coli", grupo: "Bacilos Gram Negativos" },
-    { codigo: "V_GVAG", nombre: "Gardnerella vaginalis", grupo: "Bacilos Gram Negativos" }
+    { codigo: "V_GVAG", nombre: "Gardnerella vaginalis", grupo: "Bacilos Gram Negativos" },
+    { codigo: "V_KPNEU", nombre: "Klebsiella pneumoniae", grupo: "Bacilos Gram Negativos" },
+    { codigo: "V_PMIRA", nombre: "Proteus mirabilis", grupo: "Bacilos Gram Negativos" },
+    { codigo: "V_TVAG", nombre: "Trichomonas vaginalis", grupo: "Otros Microorganismos" },
+    { codigo: "V_UUREA", nombre: "Ureaplasma urealyticum", grupo: "Otros Microorganismos" },
+    { codigo: "V_MHOMI", nombre: "Mycoplasma hominis", grupo: "Otros Microorganismos" }
   ];
   var GERMENES_VAGINAL_FRECUENTES = ["V_CALB", "V_SAGAL", "V_GVAG", "V_ECOLI", "V_EFAEC", "V_SAUR"];
 
   var GERMENES_COPROCULTIVO_BASE = [
-    { codigo: "C_SALM", nombre: "Salmonella spp.", grupo: "Enterobacterias Patógenas" },
+    { codigo: "C_SALM", nombre: "Salmonella spp. (no tifoidea)", grupo: "Enterobacterias Patógenas" },
+    { codigo: "C_STYPH", nombre: "Salmonella Typhi", grupo: "Enterobacterias Patógenas" },
     { codigo: "C_SHIG", nombre: "Shigella spp.", grupo: "Enterobacterias Patógenas" },
     { codigo: "C_ECOLIE", nombre: "Escherichia coli enteropatógena", grupo: "Enterobacterias Patógenas" },
+    { codigo: "C_ECOLIO157", nombre: "Escherichia coli O157:H7 (enterohemorrágica)", grupo: "Enterobacterias Patógenas" },
     { codigo: "C_YENT", nombre: "Yersinia enterocolitica", grupo: "Enterobacterias Patógenas" },
     { codigo: "C_CJEJ", nombre: "Campylobacter jejuni", grupo: "Otros Patógenos Entéricos" },
-    { codigo: "C_VCHOL", nombre: "Vibrio cholerae", grupo: "Otros Patógenos Entéricos" }
+    { codigo: "C_VCHOL", nombre: "Vibrio cholerae", grupo: "Otros Patógenos Entéricos" },
+    { codigo: "C_VPARA", nombre: "Vibrio parahaemolyticus", grupo: "Otros Patógenos Entéricos" },
+    { codigo: "C_AHYDR", nombre: "Aeromonas hydrophila", grupo: "Otros Patógenos Entéricos" },
+    { codigo: "C_CDIFF", nombre: "Clostridioides difficile", grupo: "Otros Patógenos Entéricos" },
+    { codigo: "C_BCERE", nombre: "Bacillus cereus", grupo: "Otros Patógenos Entéricos" }
   ];
   var GERMENES_COPROCULTIVO_FRECUENTES = ["C_SALM", "C_SHIG", "C_ECOLIE", "C_CJEJ", "C_YENT", "C_VCHOL"];
-
-  var GERMENES_URINARIOS_GRUPOS_ORDEN_GENERICO = ["Bacilos Gram Negativos", "Cocos Gram Positivos", "Hongos / Levaduras"];
 
   /* Tabla que conecta cada "tipo de muestra" (el mismo texto que se pasa
      como 4º argumento de texto(), ej. "hemocultivo") con su catálogo base,
@@ -1594,9 +1669,25 @@
     if (tipo === "urocultivo") return GERMENES_URINARIOS_FRECUENTES;
     return GERMENES_POR_TIPO_FRECUENTES[tipo] || [];
   }
+  // Antes usaba un único orden de grupos genérico para TODOS los tipos de
+  // muestra ("Bacilos Gram Negativos" / "Cocos Gram Positivos" / "Hongos
+  // / Levaduras") — pero coprocultivo agrupa sus patógenos distinto
+  // ("Enterobacterias Patógenas" / "Otros Patógenos Entéricos"), ninguno
+  // de esos nombres coincidía con el orden genérico, así que NINGÚN
+  // botón de selección rápida llegaba a mostrarse ahí (bug real detectado
+  // al revisar este módulo: la fila de "Germen aislado — selección
+  // rápida" de Coprocultivo salía completamente vacía). Ahora el orden se
+  // calcula solo, por el orden en que aparecen los grupos en el catálogo
+  // base de cada tipo — nunca más se queda desincronizado al agregar un
+  // tipo de muestra o un grupo nuevo (ej. "Otros Microorganismos" en
+  // vaginal, "Otros Patógenos Respiratorios" en respiratorio).
   function germenesGruposOrden(tipo) {
     if (tipo === "urocultivo") return GERMENES_URINARIOS_GRUPOS_ORDEN;
-    return GERMENES_POR_TIPO_BASE[tipo] ? GERMENES_URINARIOS_GRUPOS_ORDEN_GENERICO : [];
+    var base = GERMENES_POR_TIPO_BASE[tipo];
+    if (!base) return [];
+    var orden = [];
+    base.forEach(function (g) { if (g.grupo && orden.indexOf(g.grupo) === -1) orden.push(g.grupo); });
+    return orden;
   }
   function crearGermenPersonalizado(tenant, tipo, nombre) {
     if (tipo === "urocultivo") return crearGermenUrinarioPersonalizado(tenant, nombre);

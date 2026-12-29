@@ -1066,7 +1066,25 @@
       // antibiograma/alergia, aquí no se arma una tabla de ítems — el
       // clic simplemente escribe en el mismo textarea de siempre, que
       // sigue siendo 100% editable a mano igual que antes.
+      //
+      // Selección MÚLTIPLE (caso real pedido: "poder elegir dos o más, no
+      // solo uno"): cada botón de microorganismo es un interruptor — clic
+      // para agregarlo, clic de nuevo para quitarlo (se pone "activo" en
+      // color de marca mientras esté elegido) — así un cultivo polimicrobiano
+      // (ej. "Escherichia coli + Enterococcus faecalis") se arma con dos
+      // clics, sin escribir nada a mano. El texto final sigue siendo el
+      // mismo campo de siempre, con cada microorganismo separado por
+      // " — ", así que un informe/PDF ya emitido no cambia en nada.
       // ---------------------------------------------------------------
+      // Cada elemento del texto separado por " — " es un "segmento" — un
+      // microorganismo agregado por los botones, o cualquier otra cosa que
+      // el bacteriólogo haya escrito a mano (ej. un recuento en UFC/mL).
+      // Comparar por segmento EXACTO (no por substring) evita que, por
+      // ejemplo, una nota que mencione "Escherichia coli" dentro de una
+      // frase larga se confunda con el microorganismo ya elegido.
+      function segmentosGermen(texto) {
+        return (texto || "").split(/\s*—\s*/).map(function (s) { return s.trim(); }).filter(Boolean);
+      }
       function sugerenciasHtml(p) {
         if (!p.sugerencias) return "";
         var tipo = p.sugerencias;
@@ -1085,7 +1103,7 @@
           '<div style="margin-bottom:8px">' +
           '<button type="button" class="btn btn-outline btn-sm" style="border-color:var(--brand-primary);color:var(--brand-primary);font-weight:700" data-germen-negativo="' + p.codigo + '">✓ Sin crecimiento (Negativo)</button>' +
           "</div>" +
-          '<p class="text-muted" style="font-size:11px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.03em;font-weight:700">Germen aislado — selección rápida:</p>' +
+          '<p class="text-muted" style="font-size:11px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.03em;font-weight:700">Germen aislado — selección rápida (puedes elegir varios):</p>' +
           grupos.map(function (gr) {
             return '<div style="margin-bottom:6px">' +
               (gr.nombre ? '<div class="text-muted" style="font-size:11px;margin-bottom:3px">' + U.esc(gr.nombre) + "</div>" : "") +
@@ -1094,7 +1112,7 @@
               "</div></div>";
           }).join("") +
           '<div class="flex gap-2 wrap" style="margin-bottom:4px">' +
-          '<select data-germen-buscar="' + p.codigo + '" style="flex:1;min-width:180px;font-size:12.5px"><option value="">Buscar otro microorganismo…</option>' +
+          '<select data-germen-buscar="' + p.codigo + '" style="flex:1;min-width:180px;font-size:12.5px"><option value="">🔎 Buscar entre ' + catalogo.length + ' microorganismos…</option>' +
           catalogo.map(function (g) { return '<option value="' + U.esc(g.codigo) + '">' + U.esc(g.nombre) + "</option>"; }).join("") +
           "</select>" +
           '<button type="button" class="btn btn-outline btn-sm" data-germen-addsel="' + p.codigo + '">Agregar</button>' +
@@ -1111,12 +1129,44 @@
         var textarea = card.querySelector('[data-param="' + p.codigo + '"]');
         if (!box || !textarea) return;
 
-        function aplicarGermen(nombre) {
-          // Si el bacteriólogo ya escribió algo a mano (ej. el recuento en
-          // UFC/mL), el germen se agrega al final en vez de borrarlo.
-          var actual = textarea.value.trim();
-          textarea.value = actual ? (actual + " — " + nombre) : nombre;
+        // Refleja en cada botón de "selección rápida" si ese microorganismo
+        // YA está en el texto actual (lo marca "activo", color de marca) —
+        // se vuelve a calcular después de cada cambio, incluido lo que el
+        // bacteriólogo escriba o borre a mano, para que nunca se desincronice.
+        function refrescarActivos() {
+          var segs = segmentosGermen(textarea.value);
+          box.querySelectorAll("[data-germen-sel]").forEach(function (b) {
+            var codItem = b.dataset.germenSel.split(":")[1];
+            var item = C.germenesEfectivos(tenant, tipo).filter(function (g) { return g.codigo === codItem; })[0];
+            var activo = item && segs.indexOf(item.nombre) !== -1;
+            b.classList.toggle("btn-primary", !!activo);
+            b.classList.toggle("btn-outline", !activo);
+            b.textContent = (activo ? "✓ " : "+ ") + (item ? item.nombre : "");
+          });
+        }
+
+        // Toggle: si el microorganismo ya está (como segmento exacto), lo
+        // quita; si no, lo agrega al final — así un mismo botón sirve para
+        // elegir Y para arrepentirse, sin tener que editar el texto a mano.
+        function toggleGermen(nombre) {
+          var segs = segmentosGermen(textarea.value);
+          var idx = segs.indexOf(nombre);
+          if (idx !== -1) segs.splice(idx, 1); else segs.push(nombre);
+          textarea.value = segs.join(" — ");
           textarea.dispatchEvent(new Event("input"));
+          refrescarActivos();
+          textarea.focus();
+        }
+        // Agregar desde el buscador o desde "¿No está en la lista?" — si
+        // por algún motivo ya estuviera (poco probable viniendo de ahí),
+        // no lo duplica.
+        function agregarGermen(nombre) {
+          var segs = segmentosGermen(textarea.value);
+          if (segs.indexOf(nombre) !== -1) { U.toast('"' + nombre + '" ya está agregado.', "error"); return; }
+          segs.push(nombre);
+          textarea.value = segs.join(" — ");
+          textarea.dispatchEvent(new Event("input"));
+          refrescarActivos();
           textarea.focus();
         }
 
@@ -1124,13 +1174,14 @@
         if (btnNeg) btnNeg.addEventListener("click", function () {
           textarea.value = p.refText;
           textarea.dispatchEvent(new Event("input"));
+          refrescarActivos();
           textarea.focus();
         });
         box.querySelectorAll("[data-germen-sel]").forEach(function (b) {
           b.addEventListener("click", function () {
             var codItem = b.dataset.germenSel.split(":")[1];
             var item = C.germenesEfectivos(tenant, tipo).filter(function (g) { return g.codigo === codItem; })[0];
-            if (item) aplicarGermen(item.nombre);
+            if (item) toggleGermen(item.nombre);
           });
         });
         var selBuscar = box.querySelector("[data-germen-buscar]");
@@ -1138,7 +1189,7 @@
         if (btnAddSel) btnAddSel.addEventListener("click", function () {
           if (!selBuscar.value) return;
           var item = C.germenesEfectivos(tenant, tipo).filter(function (g) { return g.codigo === selBuscar.value; })[0];
-          if (item) aplicarGermen(item.nombre);
+          if (item) { agregarGermen(item.nombre); selBuscar.value = ""; }
         });
         var inpNuevo = box.querySelector("[data-germen-nuevo]");
         var btnAddNuevo = box.querySelector("[data-germen-addnuevo]");
@@ -1147,7 +1198,7 @@
           if (!nombre) { U.toast("Escribe el nombre antes de agregarlo.", "error"); return; }
           var nuevo = C.crearGermenPersonalizado(tenant, tipo, nombre);
           S.updateTenant(tenant.id, tipo === "urocultivo" ? { germenesUrinariosPersonalizados: tenant.germenesUrinariosPersonalizados } : { germenesPersonalizadosPorTipo: tenant.germenesPersonalizadosPorTipo });
-          aplicarGermen(nuevo.nombre);
+          agregarGermen(nuevo.nombre);
           // Refresca el buscador para que el nuevo microorganismo quede
           // disponible ahí mismo la próxima vez, sin perder lo que el
           // bacteriólogo ya escribió en el textarea.
@@ -1155,6 +1206,8 @@
           wireSugerencias(p);
           U.toast('Microorganismo "' + nombre + '" agregado al catálogo del laboratorio.', "success");
         });
+        textarea.addEventListener("input", refrescarActivos);
+        refrescarActivos();
       }
 
       function renderCapturaNormal() {
