@@ -20,6 +20,18 @@
   function fmtMoneda(n) {
     return C.fmtMonedaBase(_tenantMoneda, n);
   }
+  // Este reporte es MULTI-MONEDA por naturaleza (una cartera puede tener
+  // saldos pendientes en distintas monedas de pago — USD, VES, COP…) — un
+  // monto de un grupo de moneda en particular SIEMPRE debe mostrarse con
+  // el código de ESA moneda, nunca con fmtMoneda/fmtMonedaBase (que
+  // etiqueta con la moneda BASE del tenant — eso hacía que un saldo en
+  // bolívares saliera marcado "USD" en vez de "VES" cuando había más de
+  // una moneda, el mismo bug real reportado en el Cierre de Caja). Mismo
+  // criterio que fmtEnMoneda en views-caja.js / pdf-cierre-caja.js.
+  function fmtEnMoneda(codigo, n) {
+    n = n || 0;
+    return (codigo || "") + " " + n.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
   function fmtFecha(iso) { return new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }); }
 
   function encabezado(doc, tenant, titulo) {
@@ -66,7 +78,7 @@
   /* Tarjeta con los 3 grandes totales (Total / Abonado / Saldo), como la
      usan los reportes financieros "de verdad" — se usa tanto para el total
      general como (más chica) para cada subtotal de grupo. */
-  function tarjetaTotales(doc, x, y, w, rgb, totales, titulo, chica) {
+  function tarjetaTotales(doc, x, y, w, rgb, totales, titulo, chica, moneda) {
     var h = chica ? 30 : 40;
     doc.setFillColor(248, 250, 252); doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.7);
     doc.roundedRect(x, y, w, h, 4, 4, "FD");
@@ -79,7 +91,7 @@
       doc.setFont("helvetica", "normal"); doc.setFontSize(chica ? 6.5 : 7.5); doc.setTextColor(120, 120, 120);
       doc.text(etiquetas[i], cx, y + (chica ? 11 : 14), { align: "center" });
       doc.setFont("helvetica", "bold"); doc.setFontSize(chica ? 9.5 : 12); doc.setTextColor(colores[i][0], colores[i][1], colores[i][2]);
-      doc.text(fmtMoneda(valores[i]), cx, y + (chica ? 23 : 32), { align: "center" });
+      doc.text(fmtEnMoneda(moneda, valores[i]), cx, y + (chica ? 23 : 32), { align: "center" });
       if (i < 2) { doc.setDrawColor(226, 232, 240); doc.line(x + colW * (i + 1), y + 5, x + colW * (i + 1), y + h - 5); }
     }
     if (titulo) {
@@ -89,7 +101,7 @@
     return y + h;
   }
 
-  function tablaFilas(doc, y, margin, pageW, filas, conAliado) {
+  function tablaFilas(doc, y, margin, pageW, filas, conAliado, moneda) {
     var head = conAliado
       ? [["N° Orden", "Fecha", "Paciente", "Aliado", "Valor Total", "Abonado", "Saldo"]]
       : [["N° Orden", "Fecha", "Paciente", "Valor Total", "Abonado", "Saldo"]];
@@ -97,7 +109,7 @@
       var fila = conAliado
         ? [f.numeroOrden, fmtFecha(f.fecha), f.paciente, f.aliado]
         : [f.numeroOrden, fmtFecha(f.fecha), f.paciente];
-      return fila.concat([fmtMoneda(f.valorTotal), fmtMoneda(f.valorAbonado), fmtMoneda(f.saldoPendiente)]);
+      return fila.concat([fmtEnMoneda(moneda, f.valorTotal), fmtEnMoneda(moneda, f.valorAbonado), fmtEnMoneda(moneda, f.saldoPendiente)]);
     });
     var idxDinero = conAliado ? [4, 5, 6] : [3, 4, 5];
     var columnStyles = {};
@@ -123,11 +135,12 @@
      entero, ahora reutilizable una vez por cada moneda distinta que
      aparezca en el resultado. */
   function cuerpoDeGrupoMoneda(doc, y, margin, pageW, rgb, filasMoneda, agrupacion) {
+    var moneda = filasMoneda.length ? filasMoneda[0].moneda : "";
     var totalMoneda = sumar(filasMoneda);
-    y = tarjetaTotales(doc, margin, y, pageW - margin * 2, rgb, totalMoneda, null, false) + 20;
+    y = tarjetaTotales(doc, margin, y, pageW - margin * 2, rgb, totalMoneda, null, false, moneda) + 20;
 
     if (agrupacion === "general") {
-      return tablaFilas(doc, y, margin, pageW, filasMoneda, true);
+      return tablaFilas(doc, y, margin, pageW, filasMoneda, true, moneda);
     }
     var clave = agrupacion === "aliado" ? "aliado" : "paciente";
     var grupos = {};
@@ -152,8 +165,8 @@
       var subtotal = sumar(filasGrupo);
       var altoEstimado = 46 + 20 + (filasGrupo.length + 1) * 16;
       if (y + altoEstimado > PAGE_BOTTOM) { doc.addPage(); y = margin; }
-      y = tarjetaTotales(doc, margin, y, pageW - margin * 2, rgb, subtotal, nombreGrupo + " (" + filasGrupo.length + " orden" + (filasGrupo.length === 1 ? "" : "es") + ")", true) + 14;
-      y = tablaFilas(doc, y, margin, pageW, filasGrupo, false);
+      y = tarjetaTotales(doc, margin, y, pageW - margin * 2, rgb, subtotal, nombreGrupo + " (" + filasGrupo.length + " orden" + (filasGrupo.length === 1 ? "" : "es") + ")", true, moneda) + 14;
+      y = tablaFilas(doc, y, margin, pageW, filasGrupo, false, moneda);
     });
     return y;
   }

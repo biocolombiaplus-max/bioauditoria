@@ -28,6 +28,19 @@
   function fmtMoneda(n) {
     return C.fmtMonedaBase(_tenantMoneda, n);
   }
+  // Este reporte es MULTI-MONEDA por naturaleza (desglosa lo recibido en
+  // cada moneda de pago: USD, VES, COP…) — un monto de un grupo/fila en
+  // particular SIEMPRE debe mostrarse con el código de ESA moneda
+  // (f.moneda), nunca con fmtMoneda/fmtMonedaBase (que etiqueta con la
+  // moneda BASE del tenant, p. ej. "USD" si así está configurado — eso
+  // hacía que un monto en bolívares (VES) saliera marcado "USD 9.502" en
+  // vez de "VES 9.502", un bug real reportado). Mismo criterio que
+  // fmtEnMoneda en views-caja.js, para que el PDF coincida con lo que ya
+  // se ve en pantalla.
+  function fmtEnMoneda(codigo, n) {
+    n = n || 0;
+    return (codigo || "") + " " + n.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
   function fmtFecha(iso) { return new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }); }
 
   function encabezado(doc, tenant, titulo) {
@@ -79,7 +92,7 @@
       doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(120, 120, 120);
       doc.text(g.moneda, cx + chipW / 2, y + 15, { align: "center" });
       doc.setFont("helvetica", "bold"); doc.setFontSize(12.5); doc.setTextColor(rgb[0], rgb[1], rgb[2]);
-      doc.text(fmtMoneda(g.total), cx + chipW / 2, y + 33, { align: "center" });
+      doc.text(fmtEnMoneda(g.moneda, g.total), cx + chipW / 2, y + 33, { align: "center" });
     });
     return y + h;
   }
@@ -88,6 +101,7 @@
      de verdad se usa para cuadrar caja (cuánto debería haber en efectivo,
      cuánto en el datáfono, cuánto en transferencias, ese día). */
   function tablaMetodos(doc, y, margin, pageW, rgb, filasMoneda) {
+    var moneda = filasMoneda.length ? filasMoneda[0].moneda : "";
     var porMetodo = {};
     var orden = [];
     filasMoneda.forEach(function (f) {
@@ -98,7 +112,7 @@
       startY: y, margin: { left: margin, right: pageW - margin - 230 },
       tableWidth: 230,
       head: [["Método de Pago", "Total"]],
-      body: orden.map(function (m) { return [m, fmtMoneda(porMetodo[m])]; }),
+      body: orden.map(function (m) { return [m, fmtEnMoneda(moneda, porMetodo[m])]; }),
       theme: "grid", styles: { fontSize: 8, cellPadding: 4 },
       headStyles: { fillColor: [240, 244, 247], textColor: 40, fontStyle: "bold" },
       columnStyles: { 1: { halign: "right", fontStyle: "bold", textColor: rgb } }
@@ -124,8 +138,8 @@
       body: monedas.map(function (m) {
         var d = arqueo.porMoneda[m];
         var dif = d.diferencia || 0;
-        var texto = Math.abs(dif) < 0.01 ? "Cuadra" : (dif > 0 ? "Sobrante " + fmtMoneda(dif) : "Faltante " + fmtMoneda(Math.abs(dif)));
-        return [m, fmtMoneda(d.esperado), fmtMoneda(d.contado), texto];
+        var texto = Math.abs(dif) < 0.01 ? "Cuadra" : (dif > 0 ? "Sobrante " + fmtEnMoneda(m, dif) : "Faltante " + fmtEnMoneda(m, Math.abs(dif)));
+        return [m, fmtEnMoneda(m, d.esperado), fmtEnMoneda(m, d.contado), texto];
       }),
       theme: "grid", styles: { fontSize: 8, cellPadding: 4 },
       headStyles: { fillColor: [240, 244, 247], textColor: 40, fontStyle: "bold" },
@@ -144,7 +158,7 @@
     doc.autoTable({
       startY: y, margin: { left: margin, right: margin },
       head: [["Fecha", "N° Orden", "Paciente", "Método de Pago", "Monto"]],
-      body: filasMoneda.map(function (f) { return [fmtFecha(f.fecha), f.numeroOrden, f.paciente, f.metodoPago, fmtMoneda(f.monto)]; }),
+      body: filasMoneda.map(function (f) { return [fmtFecha(f.fecha), f.numeroOrden, f.paciente, f.metodoPago, fmtEnMoneda(f.moneda, f.monto)]; }),
       theme: "striped", styles: { fontSize: 8, cellPadding: 4 },
       headStyles: { fillColor: [240, 244, 247], textColor: 40, fontStyle: "bold" },
       columnStyles: { 4: { halign: "right" } }
