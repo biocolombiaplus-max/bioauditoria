@@ -2083,6 +2083,26 @@
     if (tenant && tenant.monedaBase) return tenant.monedaBase;
     return MONEDA_BASE_SUGERIDA_POR_PAIS[tenant && tenant.pais] || "COP";
   }
+  // Cuántos decimales tiene REALMENTE un número — para no forzar siempre
+  // "2" en toLocaleString y así terminar recortando precios que el cliente
+  // cargó con más decimales (típico al convertir/calcular precios en
+  // bolívares, donde 2 decimales se quedan cortos) — caso real reportado:
+  // un cliente carga precios con 3-4 decimales y el PDF los mostraba
+  // redondeados a 2, así que la suma de las filas impresas ya no coincidía
+  // con el total impreso (cada fila perdía unos centavos al redondear antes
+  // de sumar). String(n) en JS ya da la representación más corta que
+  // reproduce el mismo número (no inventa decimales de más), así que esto
+  // simplemente cuenta los que el número YA tiene. "max" evita mostrar una
+  // cola larga de decimales cuando el número viene de una división (ej.
+  // conversión de moneda) en vez de haber sido cargado a mano.
+  function decimalesReales(n, max) {
+    max = max == null ? 6 : max;
+    var s = String(Math.abs(n));
+    if (s.indexOf("e") !== -1 || s.indexOf("E") !== -1) return max; // número muy pequeño/grande en notación científica
+    var i = s.indexOf(".");
+    var dec = i === -1 ? 0 : s.length - i - 1;
+    return Math.min(dec, max);
+  }
   // Formato de dinero en la moneda BASE del laboratorio (precios, totales,
   // recibos, facturas...) — usado en vez de un "$" suelto específicamente
   // para Venezuela: un laboratorio venezolano trabaja todo el tiempo con
@@ -2092,11 +2112,14 @@
   // siempre al lado (Bs/USD/COP, según tenant.monedaBase) no hay forma de
   // confundirse. Colombia/Ecuador/México NO cambian — ahí "$" nunca fue
   // ambiguo (una sola moneda relevante en el día a día del laboratorio),
-  // así que se ven exactamente igual que siempre.
+  // así que se ven exactamente igual que siempre. Los precios enteros
+  // siguen sin ",00" de sobra, y los que sí tienen decimales muestran TODOS
+  // los que de verdad tienen (mínimo 2, como cualquier reporte financiero),
+  // nunca recortados a 2 si el cliente cargó más (ver decimalesReales).
   function fmtMonedaBase(tenant, n) {
     n = n || 0;
-    var dec = Math.round(n) === n ? 0 : 2;
-    var texto = n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: 2 });
+    var dec = Math.round(n) === n ? 0 : Math.max(2, decimalesReales(n, 6));
+    var texto = n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: dec });
     if (tenant && tenant.pais === "VE") return monedaBaseLabel(tenant) + " " + texto;
     return "$" + texto;
   }
