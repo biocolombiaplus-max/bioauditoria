@@ -2457,7 +2457,20 @@
     order.examenes.forEach(function (ex) { idsExistentes[ex.examId] = true; });
     var precios = {};
     S.cotizador.listPreciosEfectivos(tenant.id, order.sedeId).forEach(function (p) { precios[p.examId] = p.precio; });
+    // Paquetes del laboratorio (📦, ver Cotizaciones → Paquetes): se
+    // ofrecen aquí también, igual que en "Nueva Orden", para poder agregar
+    // de una sola vez varios exámenes con su precio ya definido, en vez de
+    // marcarlos uno por uno. Un paquete "exclusivo" de un convenio (ver
+    // paquetesVisibles en renderNewOrder) solo se ofrece si esta orden es
+    // de ESE convenio. Uno cuyos exámenes YA están TODOS en la orden no
+    // aporta nada — se oculta, igual que un examen individual ya agregado.
+    var paquetes = S.cotizador.listPaquetes(tenant.id).filter(function (p) {
+      return p.activo !== false && p.examenesIds && p.examenesIds.length &&
+        (!p.convenioId || p.convenioId === order.convenioId) &&
+        p.examenesIds.some(function (exId) { return !idsExistentes[exId]; });
+    });
     var seleccionados = [];
+    var seleccionadosPaquetes = [];
     var searchTerm = "";
 
     var wrap = U.openModal(
@@ -2479,7 +2492,25 @@
       var porSeccion = {};
       pool.forEach(function (e) { (porSeccion[e.seccion] = porSeccion[e.seccion] || []).push(e); });
       var seccionesConExamenes = C.seccionesEfectivas(tenant).filter(function (s) { return porSeccion[s.id] && porSeccion[s.id].length; });
-      var html = seccionesConExamenes.map(function (s) {
+
+      var paquetesFiltrados = term ? paquetes.filter(function (p) { return U.normalizar(p.nombre).indexOf(term) !== -1; }) : paquetes;
+      // Los paquetes van primero, como su propia "sección" — al guardar se
+      // EXPANDEN a sus exámenes componentes (ver #agex-guardar), la orden
+      // necesita un renglón real por examen para poder capturar resultados.
+      var htmlPaquetes = !paquetesFiltrados.length ? "" :
+        '<div style="margin-bottom:2px"><div style="font-weight:700;font-size:11.5px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.02em;padding:8px 8px 2px">' + U.esc(SECCION_PAQUETES_ORDEN.nombre) + "</div>" +
+        paquetesFiltrados.map(function (p) {
+          var checked = seleccionadosPaquetes.indexOf(p.id) !== -1;
+          var cant = p.examenesIds.length;
+          var incluidos = p.examenesIds.map(function (id) { var e = C.examenPorId(id) || C.examenEfectivo(id, tenant); return e ? e.nombre : null; }).filter(Boolean).join(", ");
+          return '<label class="exam-row"><input type="checkbox" data-agex-paquete="' + p.id + '" ' + (checked ? "checked" : "") + '/>' +
+            '<div class="grow"><div>' + U.esc(p.nombre) + "</div>" +
+            '<div class="meta">' + cant + " examen" + (cant === 1 ? "" : "es") + " incluido" + (cant === 1 ? "" : "s") + (incluidos ? " — " + U.esc(incluidos) : "") + "</div></div>" +
+            (tenant.mostrarPrecioOrden && p.precio ? '<div style="font-weight:700;font-size:13px;white-space:nowrap">' + fmtMoneda(p.precio) + "</div>" : "") +
+            "</label>";
+        }).join("") + "</div>";
+
+      var html = htmlPaquetes + seccionesConExamenes.map(function (s) {
         return '<div style="margin-bottom:2px"><div style="font-weight:700;font-size:11.5px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.02em;padding:8px 8px 2px">' + U.esc(s.nombre) + "</div>" +
           porSeccion[s.id].map(function (e) {
             var checked = seleccionados.indexOf(e.id) !== -1;
@@ -2489,7 +2520,7 @@
               "</label>";
           }).join("") + "</div>";
       }).join("");
-      wrap.querySelector("#agex-lista").innerHTML = html || '<p class="text-muted" style="padding:14px;margin:0">' + (disponibles.length ? "Sin resultados para esa búsqueda." : "Ya están todos los exámenes del catálogo agregados a esta orden.") + "</p>";
+      wrap.querySelector("#agex-lista").innerHTML = html || '<p class="text-muted" style="padding:14px;margin:0">' + (disponibles.length || paquetesFiltrados.length ? "Sin resultados para esa búsqueda." : "Ya están todos los exámenes del catálogo agregados a esta orden.") + "</p>";
       wrap.querySelectorAll("[data-agex]").forEach(function (chk) {
         chk.addEventListener("change", function () {
           var id = chk.dataset.agex;
@@ -2497,24 +2528,45 @@
           actualizarContador();
         });
       });
+      wrap.querySelectorAll("[data-agex-paquete]").forEach(function (chk) {
+        chk.addEventListener("change", function () {
+          var id = chk.dataset.agexPaquete;
+          if (chk.checked) seleccionadosPaquetes.push(id); else seleccionadosPaquetes = seleccionadosPaquetes.filter(function (x) { return x !== id; });
+          actualizarContador();
+        });
+      });
     }
     function actualizarContador() {
-      wrap.querySelector("#agex-contador").textContent = seleccionados.length + " seleccionado" + (seleccionados.length === 1 ? "" : "s");
+      var total = seleccionados.length + seleccionadosPaquetes.length;
+      wrap.querySelector("#agex-contador").textContent = total + " seleccionado" + (total === 1 ? "" : "s");
     }
     wrap.querySelector("#agex-buscar").addEventListener("input", function (e) { searchTerm = e.target.value; renderLista(); });
     renderLista();
 
     wrap.querySelector("#agex-guardar").addEventListener("click", function () {
-      if (!seleccionados.length) { U.toast("Selecciona al menos un examen.", "error"); return; }
+      if (!seleccionados.length && !seleccionadosPaquetes.length) { U.toast("Selecciona al menos un examen o paquete.", "error"); return; }
       var totalAgregado = 0;
-      seleccionados.forEach(function (id) {
+      var idsExamenesFinal = seleccionados.slice();
+      seleccionados.forEach(function (id) { totalAgregado += precios[id] || 0; });
+      // Un paquete se cobra por su precio TOTAL fijo (con su descuento ya
+      // incluido), no por la suma de sus exámenes — igual que en "Nueva
+      // Orden". Sus exámenes componentes se agregan igual que uno elegido
+      // a mano, sin duplicar si ya estaba en la orden o en otro paquete.
+      seleccionadosPaquetes.forEach(function (paqId) {
+        var paquete = paquetes.filter(function (p) { return p.id === paqId; })[0];
+        if (!paquete) return;
+        totalAgregado += paquete.precio || 0;
+        paquete.examenesIds.forEach(function (exId) {
+          if (!idsExistentes[exId] && idsExamenesFinal.indexOf(exId) === -1) idsExamenesFinal.push(exId);
+        });
+      });
+      idsExamenesFinal.forEach(function (id) {
         var exCat = C.examenEfectivo(id, tenant);
         order.examenes.push({
           examId: id, seccion: exCat.seccion, estado: "pendiente", valores: [], observaciones: "",
           validadoPor: "", validadoPorUserId: "", fechaValidacion: "", ingresadoPor: "", fechaIngreso: "", version: 1, correcciones: [],
           remitido: false, laboratorioRemision: "", pdfRemitidoDataUrl: "", pdfRemitidoNombre: ""
         });
-        totalAgregado += precios[id] || 0;
       });
       // El precio de lista se suma directo al valor a cobrar como
       // sugerencia — si esta orden tiene un descuento de convenio, el
@@ -2524,9 +2576,10 @@
       S.recalcEstadoGeneral(order);
       S.saveOrder(order);
       var detallePrecio = totalAgregado ? " (+" + fmtMoneda(totalAgregado) + " al valor a cobrar, precio de lista)" : "";
+      var detalleTexto = idsExamenesFinal.length + " examen(es)" + (seleccionadosPaquetes.length ? " (incluye " + seleccionadosPaquetes.length + " paquete(s))" : "");
       S.addAudit(session.tenantId, session.nombre, session.rol, "ADD_EXAMS_TO_ORDER", "orden", order.id,
-        "Agregó " + seleccionados.length + " examen(es) nuevo(s) a la orden " + order.numeroOrden + detallePrecio + ".");
-      U.toast(seleccionados.length + " examen(es) agregado(s) a la orden.", "success");
+        "Agregó " + detalleTexto + " nuevo(s) a la orden " + order.numeroOrden + detallePrecio + ".");
+      U.toast(detalleTexto + " agregado(s) a la orden.", "success");
       U.closeModal(wrap);
       onDone();
     });
