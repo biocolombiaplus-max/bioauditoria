@@ -2090,18 +2090,38 @@
   // un cliente carga precios con 3-4 decimales y el PDF los mostraba
   // redondeados a 2, así que la suma de las filas impresas ya no coincidía
   // con el total impreso (cada fila perdía unos centavos al redondear antes
-  // de sumar). String(n) en JS ya da la representación más corta que
-  // reproduce el mismo número (no inventa decimales de más), así que esto
-  // simplemente cuenta los que el número YA tiene. "max" evita mostrar una
-  // cola larga de decimales cuando el número viene de una división (ej.
-  // conversión de moneda) en vez de haber sido cargado a mano.
+  // de sumar). Antes de contar los decimales, se redondea a "max" — un
+  // monto que viene de SUMAR varios pagos o de convertir de moneda (ej. la
+  // Caja) casi siempre trae ruido de coma flotante (19.2 puede terminar
+  // guardado como 19.200000000000003), y sin este redondeo ese ruido se
+  // cuela como si fueran "decimales reales" y se ve feo (otro caso real
+  // reportado: "USD 19,200000" en vez de "USD 19,20"). String(n) en JS ya
+  // da la representación más corta que reproduce el mismo número (no
+  // inventa decimales de más), así que esto simplemente cuenta los que el
+  // número YA tiene, una vez limpio.
   function decimalesReales(n, max) {
     max = max == null ? 6 : max;
-    var s = String(Math.abs(n));
+    var factor = Math.pow(10, max);
+    var limpio = Math.round(Math.abs(n) * factor) / factor;
+    var s = String(limpio);
     if (s.indexOf("e") !== -1 || s.indexOf("E") !== -1) return max; // número muy pequeño/grande en notación científica
     var i = s.indexOf(".");
     var dec = i === -1 ? 0 : s.length - i - 1;
     return Math.min(dec, max);
+  }
+  // Cuántos decimales usar para UNA moneda en particular — cada
+  // laboratorio puede fijarlo explícitamente (Cotizador → "Tu moneda y la
+  // tasa de cambio" / "Monedas para la Súper Caja"), moneda por moneda,
+  // porque a unos les gusta ver el precio completo con todos sus
+  // decimales y a otros les estorban (caso real pedido: "que cada
+  // laboratorio pueda elegir la cantidad de decimales en cada moneda").
+  // null = no lo configuró, así que se sigue usando el comportamiento
+  // automático de siempre (ver fmtMonedaBase/fmtEnMoneda) — ningún
+  // laboratorio que nunca toque esto nota ningún cambio.
+  function decimalesConfigurados(tenant, codigoMoneda) {
+    var mapa = tenant && tenant.decimalesMoneda;
+    if (!mapa || typeof mapa[codigoMoneda] !== "number") return null;
+    return Math.max(0, Math.min(8, Math.round(mapa[codigoMoneda])));
   }
   // Formato de dinero en la moneda BASE del laboratorio (precios, totales,
   // recibos, facturas...) — usado en vez de un "$" suelto específicamente
@@ -2115,13 +2135,45 @@
   // así que se ven exactamente igual que siempre. Los precios enteros
   // siguen sin ",00" de sobra, y los que sí tienen decimales muestran TODOS
   // los que de verdad tienen (mínimo 2, como cualquier reporte financiero),
-  // nunca recortados a 2 si el cliente cargó más (ver decimalesReales).
+  // nunca recortados a 2 si el cliente cargó más (ver decimalesReales) —
+  // TODO esto solo mientras el laboratorio no haya fijado explícitamente
+  // los decimales de su moneda base (ver decimalesConfigurados): si lo
+  // hizo, manda esa cantidad siempre, sin excepción, y el monto se
+  // REDONDEA de verdad a esos decimales (no solo visualmente) para que
+  // sumas de varios montos cuadren exacto con el total mostrado — el
+  // mismo criterio "a lo pro" de una empresa grande.
   function fmtMonedaBase(tenant, n) {
     n = n || 0;
-    var dec = Math.round(n) === n ? 0 : Math.max(2, decimalesReales(n, 6));
-    var texto = n.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: dec });
-    if (tenant && tenant.pais === "VE") return monedaBaseLabel(tenant) + " " + texto;
+    var codigo = monedaBaseLabel(tenant);
+    var decFijo = decimalesConfigurados(tenant, codigo);
+    var dec, valor;
+    if (decFijo != null) {
+      dec = decFijo;
+      var factor = Math.pow(10, dec);
+      valor = Math.round(n * factor) / factor;
+    } else {
+      dec = Math.round(n) === n ? 0 : Math.max(2, decimalesReales(n, 6));
+      valor = n;
+    }
+    var texto = valor.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    if (tenant && tenant.pais === "VE") return codigo + " " + texto;
     return "$" + texto;
+  }
+  // Formato de dinero en UNA MONEDA EN PARTICULAR (no necesariamente la
+  // base del laboratorio) — lo usan los reportes que desglosan montos por
+  // moneda de pago (Cierre de Caja, Cartera, Facturación, la pantalla de
+  // Caja…). Por defecto siempre 2 decimales fijos, como cualquier reporte
+  // financiero; si el laboratorio fijó los decimales de ESA moneda
+  // (decimalesConfigurados), se respeta esa cantidad y se redondea de
+  // verdad el monto — mismo criterio que fmtMonedaBase, para que la Caja
+  // "cuadre" exacto con lo que el cajero contó físicamente.
+  function fmtEnMoneda(tenant, codigo, n) {
+    n = n || 0;
+    var dec = decimalesConfigurados(tenant, codigo);
+    if (dec == null) dec = 2;
+    var factor = Math.pow(10, dec);
+    var valor = Math.round(n * factor) / factor;
+    return (codigo || "") + " " + valor.toLocaleString("es-CO", { minimumFractionDigits: dec, maximumFractionDigits: dec });
   }
 
   /* IVA (Impuesto al Valor Agregado) — tenant.cobraIva (activarlo o no) y
@@ -3392,6 +3444,7 @@
     tuboInfo: tuboInfo,
     fmtMonedaAdicional: fmtMonedaAdicional, convertirMonedaAdicional: convertirMonedaAdicional, monedaBaseLabel: monedaBaseLabel, fmtMonedaBase: fmtMonedaBase, calcularCopago: calcularCopago,
     equivalentesOtrasMonedas: equivalentesOtrasMonedas, textoEquivalentesOtrasMonedas: textoEquivalentesOtrasMonedas,
+    decimalesConfigurados: decimalesConfigurados, fmtEnMoneda: fmtEnMoneda,
     porcentajeIvaSugerido: porcentajeIvaSugerido, desgloseIva: desgloseIva, montoEnBolivares: montoEnBolivares, textoTasaCambio: textoTasaCambio,
     nombreImpuestoSugerido: nombreImpuestoSugerido, nombreImpuesto: nombreImpuesto,
     montoAdeudarPaciente: montoAdeudarPaciente, totalAbonado: totalAbonado, saldoPendienteOrden: saldoPendienteOrden,

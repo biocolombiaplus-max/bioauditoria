@@ -2664,6 +2664,14 @@
       var tubo = C.tuboInfo(exCat.tubo);
       return { idx: idx, ex: ex, exCat: exCat, tubo: tubo };
     });
+    // Los Laboratorios de Referencia que el administrador ya tiene creados
+    // (Cotizador → "Lab. Referencia", para las tarifas de compra/venta) —
+    // reutilizarlos aquí deja elegir de una lista desplegable en vez de
+    // tener que escribir el nombre a mano cada vez que un cajero/auxiliar
+    // hace una Hoja de Remisión (caso real pedido). Si todavía no hay
+    // ninguno creado, el desplegable no aparece y el campo sigue siendo
+    // 100% manual, como antes.
+    var labsRegistrados = S.cotizador.listLaboratoriosReferencia(tenant.id);
 
     var wrap = U.openModal(
       '<h3 class="modal-title">Generar Hoja de Remisión — Orden ' + order.numeroOrden + '</h3>' +
@@ -2673,7 +2681,14 @@
         var checked = info.ex.estado === "remitido";
         return '<div class="checkbox-row"><input type="checkbox" data-remex="' + info.idx + '" ' + (checked ? "checked" : "") + '/><label style="margin:0">' + U.esc(info.exCat.nombre) + "</label></div>";
       }).join("") + "</div></div>" +
-      '<fieldset><legend>Laboratorio de Referencia (destino)</legend><div class="form-grid">' +
+      '<fieldset><legend>Laboratorio de Referencia (destino)</legend>' +
+      (labsRegistrados.length
+        ? '<div class="field"><label>Elige uno de tus laboratorios de referencia</label><select id="rem-lab-select">' +
+          '<option value="">— Elige uno, o escribe el nombre abajo si no está en la lista —</option>' +
+          labsRegistrados.map(function (l) { return '<option value="' + U.esc(l.nombre) + '">' + U.esc(l.nombre) + "</option>"; }).join("") +
+          "</select></div>"
+        : "") +
+      '<div class="form-grid">' +
       F.inp("labNombre", "Nombre del Laboratorio", "", true) +
       F.inp("labDireccion", "Dirección", "") +
       F.inp("labTelefono", "Teléfono / WhatsApp del laboratorio", "") +
@@ -2700,6 +2715,13 @@
       "</div>",
       { lg: true }
     );
+
+    var selectLab = wrap.querySelector("#rem-lab-select");
+    if (selectLab) {
+      selectLab.addEventListener("change", function () {
+        if (selectLab.value) wrap.querySelector("#f_labNombre").value = selectLab.value;
+      });
+    }
 
     function renderValoresBox() {
       var incluir = wrap.querySelector("#rem-incluir-valores").checked;

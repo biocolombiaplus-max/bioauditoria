@@ -36,10 +36,11 @@
   // hacía que un monto en bolívares (VES) saliera marcado "USD 9.502" en
   // vez de "VES 9.502", un bug real reportado). Mismo criterio que
   // fmtEnMoneda en views-caja.js, para que el PDF coincida con lo que ya
-  // se ve en pantalla.
+  // se ve en pantalla. Vive centralizada en catalog.js (C.fmtEnMoneda) para
+  // que también respete, moneda por moneda, los decimales que cada
+  // laboratorio haya configurado (ver decimalesConfigurados en catalog.js).
   function fmtEnMoneda(codigo, n) {
-    n = n || 0;
-    return (codigo || "") + " " + n.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return C.fmtEnMoneda(_tenantMoneda, codigo, n);
   }
   function fmtFecha(iso) { return new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }); }
 

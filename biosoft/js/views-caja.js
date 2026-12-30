@@ -29,10 +29,12 @@
   // Para montos en una moneda específica (no necesariamente la base del
   // laboratorio) — se antepone el código de la moneda en vez de "$", para
   // no sugerir que todo está en la moneda base cuando se mezclan varias
-  // (ej. "USD 65.00", "VES 2.340,00").
+  // (ej. "USD 65.00", "VES 2.340,00"). Vive centralizada en catalog.js
+  // (C.fmtEnMoneda) para que también respete, moneda por moneda, los
+  // decimales que cada laboratorio haya configurado (ver
+  // decimalesConfigurados en catalog.js) — y así la Caja "cuadre" exacto.
   function fmtEnMoneda(codigo, n) {
-    n = n || 0;
-    return (codigo || "") + " " + n.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return C.fmtEnMoneda(BIO_AUTH.currentTenant(), codigo, n);
   }
   function round2(n) { return Math.round((n || 0) * 100) / 100; }
   var METODO_PAGO_LABEL = window.BIO_PDF_RECIBO_ORDEN ? window.BIO_PDF_RECIBO_ORDEN.METODO_PAGO_LABEL : {};
@@ -273,6 +275,13 @@
     // Tarjetas "muy pro" con lo recibido por CADA método de pago (mismo
     // estilo visual que htmlChipsMoneda) — reemplaza la antigua línea de
     // texto plano "Recibido en el turno por método: Efectivo $X · ...".
+    // Debajo de cada monto, chiquito, el equivalente en la moneda
+    // adicional del laboratorio a la tasa del día (mismo "≈" que ya usan
+    // los KPIs de arriba vía equivTexto) — caso real pedido: un laboratorio
+    // que cobra en USD quería ver también el equivalente en bolívares ahí
+    // mismo, sin tener que calcularlo aparte. Si el laboratorio no tiene
+    // moneda adicional configurada, equivTexto() devuelve "" y el chip se
+    // ve exactamente igual que antes.
     function htmlChipsMetodo(porMetodo, opts) {
       opts = opts || {};
       var metodos = Object.keys(porMetodo);
@@ -283,9 +292,11 @@
         (opts.titulo ? '<div class="text-muted" style="font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px">' + U.esc(opts.titulo) + "</div>" : "") +
         '<div class="flex gap-2 wrap">' +
         metodos.map(function (m) {
+          var equiv = equivTexto(porMetodo[m]);
           return '<div style="background:linear-gradient(135deg,var(--surface-2),var(--surface));border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:10px 16px;min-width:130px">' +
             '<div class="text-muted" style="font-size:10.5px;letter-spacing:.04em;text-transform:uppercase">' + U.esc(m) + "</div>" +
             '<div style="font-weight:800;font-size:16px;margin-top:2px">' + fmtMoneda(porMetodo[m]) + "</div>" +
+            (equiv ? '<div class="text-muted" style="font-size:11px;margin-top:1px">' + equiv + "</div>" : "") +
             "</div>";
         }).join("") +
         "</div></div>";

@@ -714,6 +714,32 @@
         avisoAtraso +
         "</div>";
     }
+    // Campo "Decimales" junto a cada moneda (base, adicional o de la Súper
+    // Caja) — caso real pedido: "que cada laboratorio pueda elegir la
+    // cantidad de decimales en cada moneda... y que haga los redondeos
+    // adecuados para que sobre todo en caja todo cuadre bien". Vacío =
+    // automático (el comportamiento de siempre: 2 decimales, o más si el
+    // precio realmente los tiene) — se guarda en tenant.decimalesMoneda,
+    // un mapa código→decimales que usan fmtMonedaBase/fmtEnMoneda en
+    // catalog.js (y por lo tanto TODO BIOsoft: PDFs, Caja, cotizaciones…).
+    function decimalesInputHtml(id, codigoActual) {
+      var mapa = tenant.decimalesMoneda || {};
+      var val = (codigoActual && typeof mapa[codigoActual] === "number") ? mapa[codigoActual] : "";
+      return '<div class="field" style="max-width:100px"><label title="Cuántos decimales mostrar para esta moneda — vacío = automático">Decimales</label>' +
+        '<input type="number" min="0" max="8" step="1" id="' + id + '" value="' + val + '" placeholder="Auto"/></div>';
+    }
+    // Fija (o borra, si se deja vacío) los decimales de UNA moneda dentro
+    // de un mapa código→decimales — se usa tanto al guardar la moneda
+    // base/adicional como, una vez por fila, al guardar la Súper Caja.
+    function conDecimalesDeMoneda(mapa, codigo, valorInput) {
+      var out = Object.assign({}, mapa);
+      if (!codigo) return out;
+      var txt = (valorInput == null ? "" : valorInput).toString().trim();
+      if (txt === "") { delete out[codigo]; return out; }
+      var n = Math.max(0, Math.min(8, Math.round(parseFloat(txt))));
+      if (isNaN(n)) delete out[codigo]; else out[codigo] = n;
+      return out;
+    }
     // Selector de "qué lista de precios" se está viendo/editando — solo
     // aparece para un laboratorio Multisede con al menos una sede creada
     // (ver "Sedes" en Configuración). Elegir una sede NO cambia dónde se
@@ -753,6 +779,7 @@
         '<div class="field"><label>Moneda de tus precios</label><select id="moneda-base">' +
         MONEDAS_COMUNES.map(function (cod) { return '<option value="' + cod + '" ' + (cod === monedaBaseActual ? "selected" : "") + ">" + cod + "</option>"; }).join("") +
         "</select></div>" +
+        decimalesInputHtml("moneda-base-decimales", monedaBaseActual) +
         "</div>" +
         (tenant.pais === "VE"
           ? '<div class="checkbox-row" style="margin-top:10px"><input type="checkbox" id="f-tasa-automatica" ' + (moneda.automatico ? "checked" : "") + '/><label style="margin:0" for="f-tasa-automatica">Actualizar esta tasa automáticamente todos los días desde el Banco Central de Venezuela (BCV)</label></div>' +
@@ -765,6 +792,7 @@
         "</select></div>" +
         '<div class="field"><label id="moneda-tasa-label">' + U.esc(etiquetaTasa(monedaBaseActual, moneda.codigo || "")) + '</label><input type="number" step="any" min="0" id="moneda-tasa" value="' + (moneda.tasa || "") + '" placeholder="Ej: 787.5196"/></div>' +
         '<div class="field"><label>Fecha Valor</label><input type="date" id="moneda-fecha" value="' + (moneda.fecha || hoyISO()) + '"/></div>' +
+        decimalesInputHtml("moneda-decimales", moneda.codigo || "") +
         '<button type="button" class="btn btn-outline btn-sm" id="btn-guardar-moneda">' + U.icon("check") + " Guardar Moneda</button>" +
         "</div>" +
         '<p class="text-muted" id="moneda-ejemplo" style="margin:8px 0 0;font-size:12.5px">' + textoEjemploTasaCambio(monedaBaseActual, moneda) + "</p>" +
@@ -909,6 +937,7 @@
         return '<div class="form-grid" style="align-items:end;margin-bottom:6px" data-mc-row="' + i + '">' +
           '<div class="field"><label>Código</label><input type="text" maxlength="6" data-mc-codigo value="' + U.esc(m.codigo || "") + '" placeholder="Ej: USD"/></div>' +
           '<div class="field"><label data-mc-label>' + U.esc(etiquetaTasa(monedaBaseActual, m.codigo || "")) + '</label><input type="number" step="any" min="0" data-mc-tasa value="' + (m.tasa || "") + '" placeholder="Tasa del día"/></div>' +
+          '<div class="field" style="max-width:100px"><label title="Cuántos decimales mostrar para esta moneda — vacío = automático">Decimales</label><input type="number" min="0" max="8" step="1" data-mc-decimales value="' + (m.decimales != null ? m.decimales : "") + '" placeholder="Auto"/></div>' +
           '<button type="button" class="btn btn-ghost btn-sm" data-mc-quitar="' + i + '" title="Quitar esta moneda">' + U.icon("x") + "</button>" +
           "</div>";
       }).join("");
@@ -921,6 +950,7 @@
           lbl.textContent = etiquetaTasa(monedaBaseActual, m.codigo);
         });
         row.querySelector("[data-mc-tasa]").addEventListener("input", function (e) { m.tasa = parseFloat(e.target.value) || 0; });
+        row.querySelector("[data-mc-decimales]").addEventListener("input", function (e) { m.decimales = e.target.value; });
         row.querySelector("[data-mc-quitar]").addEventListener("click", function () {
           monedasCajaEditadas.splice(i, 1);
           renderMonedasCajaLista();
@@ -928,10 +958,13 @@
       });
     }
     function wireMonedasCaja() {
-      if (monedasCajaEditadas === null) monedasCajaEditadas = (tenant.monedasCaja || []).map(function (m) { return { codigo: m.codigo, tasa: m.tasa }; });
+      if (monedasCajaEditadas === null) {
+        var mapaDecimales = tenant.decimalesMoneda || {};
+        monedasCajaEditadas = (tenant.monedasCaja || []).map(function (m) { return { codigo: m.codigo, tasa: m.tasa, decimales: typeof mapaDecimales[m.codigo] === "number" ? mapaDecimales[m.codigo] : "" }; });
+      }
       renderMonedasCajaLista();
       document.getElementById("btn-agregar-moneda-caja").addEventListener("click", function () {
-        monedasCajaEditadas.push({ codigo: "", tasa: 0 });
+        monedasCajaEditadas.push({ codigo: "", tasa: 0, decimales: "" });
         renderMonedasCajaLista();
       });
       document.getElementById("btn-guardar-monedas-caja").addEventListener("click", function () {
@@ -947,8 +980,11 @@
         }
         var limpio = monedasCajaEditadas.filter(function (m) { return m.codigo && m.tasa > 0; });
         tenant.monedasCaja = limpio;
-        S.updateTenant(tenantId, { monedasCaja: limpio });
-        monedasCajaEditadas = limpio.map(function (m) { return { codigo: m.codigo, tasa: m.tasa }; });
+        var mapaDecimalesNuevo = tenant.decimalesMoneda || {};
+        limpio.forEach(function (m) { mapaDecimalesNuevo = conDecimalesDeMoneda(mapaDecimalesNuevo, m.codigo, m.decimales); });
+        tenant.decimalesMoneda = mapaDecimalesNuevo;
+        S.updateTenant(tenantId, { monedasCaja: limpio, decimalesMoneda: mapaDecimalesNuevo });
+        monedasCajaEditadas = limpio.map(function (m) { return { codigo: m.codigo, tasa: m.tasa, decimales: m.decimales }; });
         U.toast("Monedas de la Súper Caja guardadas.", "success");
         renderMonedasCajaLista();
       });
@@ -1001,8 +1037,23 @@
         document.getElementById("moneda-ejemplo").textContent = textoEjemploTasaCambio(baseElegida, { codigo: codigo, tasa: tasa });
         document.getElementById("moneda-resumen-box").innerHTML = resumenMonedaHtml(baseElegida, { codigo: codigo, tasa: tasa, fecha: fecha });
       }
+      // Al cambiar de moneda (base o adicional), el campo "Decimales" pasa
+      // a mostrar lo que YA esté guardado para esa moneda en particular
+      // (si nada, queda en "Auto") — así nunca se guarda sin querer el
+      // valor que tenía la moneda anterior en el mismo campo.
+      function refrescarDecimalesMoneda() {
+        var mapa = tenant.decimalesMoneda || {};
+        var baseElegida = document.getElementById("moneda-base").value;
+        var codigoAdicional = document.getElementById("moneda-codigo").value;
+        var inpBaseDec = document.getElementById("moneda-base-decimales");
+        var inpAdicDec = document.getElementById("moneda-decimales");
+        if (inpBaseDec) inpBaseDec.value = typeof mapa[baseElegida] === "number" ? mapa[baseElegida] : "";
+        if (inpAdicDec) inpAdicDec.value = codigoAdicional && typeof mapa[codigoAdicional] === "number" ? mapa[codigoAdicional] : "";
+      }
       document.getElementById("moneda-base").addEventListener("change", refrescarEtiquetasMoneda);
+      document.getElementById("moneda-base").addEventListener("change", refrescarDecimalesMoneda);
       document.getElementById("moneda-codigo").addEventListener("change", refrescarEtiquetasMoneda);
+      document.getElementById("moneda-codigo").addEventListener("change", refrescarDecimalesMoneda);
       document.getElementById("moneda-tasa").addEventListener("input", refrescarEtiquetasMoneda);
       document.getElementById("moneda-fecha").addEventListener("change", refrescarEtiquetasMoneda);
       document.getElementById("btn-guardar-moneda").addEventListener("click", function () {
@@ -1014,7 +1065,11 @@
         var monedaAdicional = codigo && tasa > 0 ? { codigo: codigo, tasa: tasa, fecha: fecha, actualizada: new Date().toISOString() } : null;
         tenant.monedaBase = monedaBase;
         tenant.monedaAdicional = monedaAdicional;
-        S.updateTenant(tenantId, { monedaBase: monedaBase, monedaAdicional: monedaAdicional });
+        var mapaDecimales = tenant.decimalesMoneda || {};
+        mapaDecimales = conDecimalesDeMoneda(mapaDecimales, monedaBase, document.getElementById("moneda-base-decimales").value);
+        if (codigo) mapaDecimales = conDecimalesDeMoneda(mapaDecimales, codigo, document.getElementById("moneda-decimales").value);
+        tenant.decimalesMoneda = mapaDecimales;
+        S.updateTenant(tenantId, { monedaBase: monedaBase, monedaAdicional: monedaAdicional, decimalesMoneda: mapaDecimales });
         U.toast(monedaAdicional ? "Moneda y tasa de cambio guardadas." : "Moneda guardada.", "success");
         build();
       });

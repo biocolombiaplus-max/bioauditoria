@@ -27,10 +27,11 @@
   // etiqueta con la moneda BASE del tenant — eso hacía que un saldo en
   // bolívares saliera marcado "USD" en vez de "VES" cuando había más de
   // una moneda, el mismo bug real reportado en el Cierre de Caja). Mismo
-  // criterio que fmtEnMoneda en views-caja.js / pdf-cierre-caja.js.
+  // criterio que fmtEnMoneda en views-caja.js / pdf-cierre-caja.js. Vive
+  // centralizada en catalog.js (C.fmtEnMoneda) para que también respete,
+  // moneda por moneda, los decimales que cada laboratorio haya configurado.
   function fmtEnMoneda(codigo, n) {
-    n = n || 0;
-    return (codigo || "") + " " + n.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return C.fmtEnMoneda(_tenantMoneda, codigo, n);
   }
   function fmtFecha(iso) { return new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }); }
 

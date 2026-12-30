@@ -35,10 +35,11 @@
   // bolívares saliendo marcado "USD"). Por eso cada grupo de moneda se
   // muestra por separado, con su propio total, usando el código de ESA
   // moneda — mismo criterio que fmtEnMoneda en views-caja.js /
-  // pdf-cierre-caja.js / pdf-cartera.js.
+  // pdf-cierre-caja.js / pdf-cartera.js. Vive centralizada en catalog.js
+  // (C.fmtEnMoneda) para que también respete, moneda por moneda, los
+  // decimales que cada laboratorio haya configurado.
   function fmtEnMoneda(codigo, n) {
-    n = n || 0;
-    return (codigo || "") + " " + n.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return C.fmtEnMoneda(_tenantMoneda, codigo, n);
   }
   function fmtFecha(iso) { return new Date(iso).toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }); }
 
