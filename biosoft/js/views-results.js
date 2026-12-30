@@ -762,7 +762,23 @@
       // y captura un resultado por cada uno. Si falta un ítem en el
       // catálogo, se agrega ahí mismo y queda disponible para la próxima vez.
       // ---------------------------------------------------------------
+      // Paleta de separación visual por microorganismo (pedido real: "que no
+      // dé pie a ninguna duda al médico que lo lee") — cada germen tiene su
+      // propio tono de fondo y un borde grueso de su mismo color, en
+      // pantalla y en el PDF (ver pdf.js).
+      var ORGANISMO_FONDO = ["#eff6ff", "#fff7ed", "#f0fdf4", "#fdf2f8", "#f5f3ff"];
+      var ORGANISMO_BORDE = ["#60a5fa", "#fb923c", "#4ade80", "#f472b6", "#a78bfa"];
+
       function panelBoxHtml(p) {
+        if (p.panelTipo === "antibiograma") {
+          var organismosBox = organismosDelPanel(p);
+          // En la práctica real, los antibióticos que se le prueban a cada
+          // germen NO siempre son los mismos (ej. un gramnegativo y un
+          // grampositivo casi nunca comparten panel) — con 2+ gérmenes cada
+          // uno tiene su PROPIA caja, con su propio "Agregar antibióticos" y
+          // su propia tabla, en vez de forzar una sola lista compartida.
+          if (organismosBox.length > 1) return panelBoxHtmlMultiOrganismo(p, organismosBox);
+        }
         var catalogo = C.panelCatalogo(tenant, p.panelTipo);
         var items = panelState[p.codigo] || [];
         var agregados = {};
@@ -852,45 +868,6 @@
         // referencia.
         var SIR_CLASE = { Sensible: "sir-s", Intermedio: "sir-i", Resistente: "sir-r" };
         var SIR_LETRA = { Sensible: "S", Intermedio: "I", Resistente: "R" };
-        var organismos = organismosDelPanel(p);
-        // Cultivo con 2 o más gérmenes aislados: una columna S/I/R (y de
-        // CIM, si aplica) POR CADA microorganismo, encabezada con su
-        // nombre — igual que un laboratorio de referencia grande. Con 0 o
-        // 1 germen se sigue viendo EXACTAMENTE igual que siempre (más
-        // abajo), sin ninguna columna de más.
-        if (organismos.length > 1) {
-          var nOrg = organismos.length;
-          // Separación bien marcada entre microorganismos (pedido real: "que
-          // no dé pie a ninguna duda al médico que lo lee") — cada germen
-          // tiene su propio tono de fondo y un borde grueso de su mismo
-          // color a la izquierda, de la cabecera hasta la última fila, así
-          // la columna se seguir "en bloque" de un vistazo sin tener que
-          // leer cada encabezado para saber a cuál germen pertenece.
-          var ORGANISMO_FONDO = ["#eff6ff", "#fff7ed", "#f0fdf4", "#fdf2f8", "#f5f3ff"];
-          var ORGANISMO_BORDE = ["#60a5fa", "#fb923c", "#4ade80", "#f472b6", "#a78bfa"];
-          return '<div class="panel-tabla-wrap table-wrap"><table><thead><tr><th>Antibiótico</th>' +
-            organismos.map(function (nombreOrg, orgIdx) {
-              var fondo = ORGANISMO_FONDO[orgIdx % ORGANISMO_FONDO.length], borde = ORGANISMO_BORDE[orgIdx % ORGANISMO_BORDE.length];
-              return "<th style='text-align:center;background:" + fondo + ";border-left:3px solid " + borde + "'>" + U.esc(nombreOrg) + (conCIM ? "<br/><span style='font-weight:400;font-size:11px'>S&nbsp;I&nbsp;R&nbsp;·&nbsp;CIM</span>" : "<br/><span style='font-weight:400;font-size:11px'>S&nbsp;&nbsp;I&nbsp;&nbsp;R</span>") + "</th>";
-            }).join("") +
-            (interactivo ? "<th></th>" : "") + "</tr></thead><tbody>" +
-            items.map(function (it) {
-              var resultados = C.resultadosItemAntibiograma(it, nOrg);
-              var cims = C.cimsItemAntibiograma(it, nOrg);
-              var celdasOrganismo = organismos.map(function (nombreOrg, orgIdx) {
-                var fondo = ORGANISMO_FONDO[orgIdx % ORGANISMO_FONDO.length], borde = ORGANISMO_BORDE[orgIdx % ORGANISMO_BORDE.length];
-                return "<td style='background:" + fondo + ";border-left:3px solid " + borde + "'><div class='sir-group'>" +
-                  C.RESULTADOS_ANTIBIOGRAMA.map(function (o) {
-                    return '<button type="button" class="sir-btn ' + SIR_CLASE[o] + (resultados[orgIdx] === o ? " activo" : "") + '" data-panel-sir="' + p.codigo + ":" + it.codigo + ":" + orgIdx + '" data-valor="' + o + '" ' + (!interactivo ? "disabled" : "") + ">" + SIR_LETRA[o] + "</button>";
-                  }).join("") +
-                  "</div>" +
-                  (conCIM ? "<input data-panel-cim='" + p.codigo + ":" + it.codigo + ":" + orgIdx + "' value='" + U.esc(cims[orgIdx] || "") + "' placeholder='CIM' style='margin-top:4px;width:100%' " + (!interactivo ? "disabled" : "") + "/>" : "") +
-                  "</td>";
-              }).join("");
-              return "<tr><td class='panel-ab-nombre'>" + U.esc(it.nombre) + "</td>" + celdasOrganismo +
-                (interactivo ? "<td><button type='button' class='btn btn-ghost btn-sm' data-panel-quitar='" + p.codigo + ":" + it.codigo + "'>✕</button></td>" : "") + "</tr>";
-            }).join("") + "</tbody></table></div>";
-        }
         return '<div class="panel-tabla-wrap table-wrap"><table><thead><tr><th>Antibiótico</th><th style="text-align:center">S&nbsp;&nbsp;I&nbsp;&nbsp;R</th>' + (conCIM ? "<th>CIM (µg/mL)</th>" : "") + (interactivo ? "<th></th>" : "") + "</tr></thead><tbody>" +
           items.map(function (it) {
             return "<tr><td class='panel-ab-nombre'>" + U.esc(it.nombre) + "</td><td>" +
@@ -904,44 +881,172 @@
           }).join("") + "</tbody></table></div>";
       }
 
-      // Botones S/I/R y campo de CIM del antibiograma (ver panelTablaHtml):
-      // actualiza el estado y resalta el botón elegido sin reconstruir toda
-      // la caja, igual que el <select> de alergia — así un clic se siente
-      // instantáneo aunque el panel tenga muchos antibióticos. Con un
-      // cultivo de 2+ gérmenes, cada celda trae un tercer segmento en su
-      // data-attribute (el índice del microorganismo dentro de la fila:
-      // "p.codigo:it.codigo:orgIdx") y el resultado/CIM se guarda en el
-      // arreglo por germen (ver setResultadoItemAntibiograma/
-      // setCimItemAntibiograma en catalog.js) — sin ese tercer segmento
-      // (0 o 1 germen) se sigue guardando en el campo simple de siempre,
-      // exactamente igual que antes.
-      function wirePanelTablaAntibiograma(p, container) {
-        var nOrg = organismosDelPanel(p).length;
-        container.querySelectorAll("[data-panel-sir]").forEach(function (btn) {
-          btn.addEventListener("click", function () {
-            var partes = btn.dataset.panelSir.split(":");
-            var codItem = partes[1];
-            var orgIdx = partes.length > 2 ? parseInt(partes[2], 10) : -1;
-            var it = (panelState[p.codigo] || []).filter(function (x) { return x.codigo === codItem; })[0];
-            if (!it) return;
-            if (orgIdx >= 0) C.setResultadoItemAntibiograma(it, orgIdx, btn.dataset.valor, nOrg);
-            else it.resultado = btn.dataset.valor;
-            var grupo = btn.closest(".sir-group");
-            grupo.querySelectorAll(".sir-btn").forEach(function (b) { b.classList.remove("activo"); });
-            btn.classList.add("activo");
+      // ---------------------------------------------------------------
+      // Antibiograma con 2+ gérmenes aislados: una CAJA independiente por
+      // microorganismo (su propio "Agregar antibióticos" y su propia tabla
+      // S/I/R), en vez de una sola lista compartida — porque en la
+      // práctica real los antibióticos que se le prueban a cada germen no
+      // siempre son los mismos. Cada ítem se guarda igual que siempre
+      // ({codigo, nombre, resultado, cim}), solo que además trae
+      // "organismoNombre" (el nombre EXACTO del germen al que pertenece,
+      // tal cual aparece en el campo de "Germen aislado") — se identifica
+      // por NOMBRE y no por posición para que reordenar o quitar un germen
+      // nunca mezcle el resultado de uno con el de otro. Con 0 o 1 germen
+      // ningún ítem trae "organismoNombre" — se guarda y se ve EXACTAMENTE
+      // igual que siempre (ver panelTablaHtml más arriba).
+      // ---------------------------------------------------------------
+      function panelBoxHtmlMultiOrganismo(p, organismos) {
+        return '<div class="card panel-box">' +
+          '<div class="panel-box-header"><h4>🧫 ' + U.esc(p.nombre) + "</h4>" +
+          (p.refText ? "<p>" + U.esc(p.refText) + "</p>" : "") +
+          '<p class="text-muted" style="margin:6px 0 0;font-size:12.5px">Cultivo con ' + organismos.length + ' microorganismos aislados — agrega y resulta los antibióticos de cada uno por separado (no tienen que ser los mismos).</p>' +
+          "</div>" +
+          '<div data-panel-multi="' + p.codigo + '" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:10px">' +
+          organismos.map(function (nombreOrg, orgIdx) { return organismoBoxHtml(p, nombreOrg, orgIdx); }).join("") +
+          "</div></div>";
+      }
+
+      function itemsDelOrganismo(p, nombreOrg) {
+        return (panelState[p.codigo] || []).filter(function (it) { return it.organismoNombre === nombreOrg; });
+      }
+
+      function organismoBoxHtml(p, nombreOrg, orgIdx) {
+        var fondo = ORGANISMO_FONDO[orgIdx % ORGANISMO_FONDO.length], borde = ORGANISMO_BORDE[orgIdx % ORGANISMO_BORDE.length];
+        var items = itemsDelOrganismo(p, nombreOrg);
+        var catalogo = C.panelCatalogo(tenant, "antibiograma");
+        var agregados = {};
+        items.forEach(function (it) { agregados[it.codigo] = true; });
+        var frecuentes = C.panelFrecuentes("antibiograma").map(function (cod) { return catalogo.filter(function (c) { return c.codigo === cod; })[0]; }).filter(function (c) { return c && !agregados[c.codigo]; });
+        var disponibles = catalogo.filter(function (c) { return !agregados[c.codigo]; });
+        var controlesHtml = !editable ? "" :
+          '<div class="panel-agregar">' +
+          (frecuentes.length ? '<div class="flex gap-2 wrap">' +
+            frecuentes.map(function (c) { return '<button type="button" class="btn btn-sm panel-chip-quick" data-panel-quick-org="' + p.codigo + ':' + c.codigo + '">+ ' + U.esc(c.nombre) + "</button>"; }).join("") +
+            "</div>" : "") +
+          '<details class="panel-agregar-mas"><summary>Buscar otro antibiótico / agregar uno nuevo</summary>' +
+          '<div class="flex gap-2 wrap" style="margin-top:8px">' +
+          '<select data-panel-sel-org style="flex:1;min-width:150px"><option value="">Buscar y agregar antibiótico…</option>' +
+          disponibles.map(function (c) { return '<option value="' + U.esc(c.codigo) + '">' + U.esc(c.nombre) + "</option>"; }).join("") +
+          "</select>" +
+          '<button type="button" class="btn btn-outline btn-sm" data-panel-addsel-org>Agregar</button>' +
+          "</div>" +
+          '<div class="flex gap-2 wrap" style="margin-top:8px">' +
+          '<input type="text" data-panel-nuevo-org placeholder="¿No está en la lista? Escríbelo y agrégalo…" style="flex:1;min-width:150px"/>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-panel-addnuevo-org>' + U.icon("plus") + " Nuevo</button>" +
+          "</div>" +
+          "</details>" +
+          "</div>";
+        return '<div class="panel-organismo-box" style="background:' + fondo + ";border-left:4px solid " + borde + ';border-radius:10px;padding:12px" data-panel-organismo-box="' + p.codigo + ":" + orgIdx + '">' +
+          '<h5 style="margin:0 0 8px;font-size:13.5px;font-weight:800">' + U.esc(nombreOrg) + "</h5>" +
+          controlesHtml +
+          '<div data-panel-tabla-org style="margin-top:8px">' + panelTablaOrganismoHtml(p, items) + "</div>" +
+          "</div>";
+      }
+
+      function panelTablaOrganismoHtml(p, items) {
+        if (!items.length) return '<p class="panel-vacio" style="font-size:12.5px;margin:6px 0 0">Sin antibióticos agregados' + (editable ? " para este germen todavía — toca uno de arriba." : ".") + "</p>";
+        var conCIM = !!tenant.reportarCIM;
+        var SIR_CLASE = { Sensible: "sir-s", Intermedio: "sir-i", Resistente: "sir-r" };
+        var SIR_LETRA = { Sensible: "S", Intermedio: "I", Resistente: "R" };
+        return '<div class="table-wrap"><table><thead><tr><th>Antibiótico</th><th style="text-align:center">S&nbsp;&nbsp;I&nbsp;&nbsp;R</th>' + (conCIM ? "<th>CIM</th>" : "") + (editable ? "<th></th>" : "") + "</tr></thead><tbody>" +
+          items.map(function (it) {
+            return "<tr><td class='panel-ab-nombre'>" + U.esc(it.nombre) + "</td><td>" +
+              '<div class="sir-group">' +
+              C.RESULTADOS_ANTIBIOGRAMA.map(function (o) {
+                return '<button type="button" class="sir-btn ' + SIR_CLASE[o] + (it.resultado === o ? " activo" : "") + '" data-panel-sir-org="' + it.codigo + '" data-valor="' + o + '" ' + (!editable ? "disabled" : "") + ">" + SIR_LETRA[o] + "</button>";
+              }).join("") +
+              "</div></td>" +
+              (conCIM ? "<td style='min-width:80px'><input data-panel-cim-org='" + it.codigo + "' value='" + U.esc(it.cim || "") + "' placeholder='CIM' " + (!editable ? "disabled" : "") + "/></td>" : "") +
+              (editable ? "<td><button type='button' class='btn btn-ghost btn-sm' data-panel-quitar-org='" + it.codigo + "'>✕</button></td>" : "") + "</tr>";
+          }).join("") + "</tbody></table></div>";
+      }
+
+      function wirePanelBoxMultiOrganismo(p, organismos) {
+        var wrap = card.querySelector('[data-panel-multi="' + p.codigo + '"]');
+        if (!wrap) return;
+
+        function wireOrganismo(nombreOrg, orgIdx) {
+          var box = wrap.querySelector('[data-panel-organismo-box="' + p.codigo + ":" + orgIdx + '"]');
+          if (!box) return;
+          function reRender() { box.outerHTML = organismoBoxHtml(p, nombreOrg, orgIdx); wireOrganismo(nombreOrg, orgIdx); }
+          function buscarItem(codItem) { return itemsDelOrganismo(p, nombreOrg).filter(function (x) { return x.codigo === codItem; })[0]; }
+          function agregarItemOrganismo(item) {
+            if (buscarItem(item.codigo)) return;
+            panelState[p.codigo] = (panelState[p.codigo] || []).concat([{ codigo: item.codigo, nombre: item.nombre, organismoNombre: nombreOrg, resultado: "", cim: "" }]);
+            reRender();
+          }
+          box.querySelectorAll("[data-panel-quick-org]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              var codItem = b.dataset.panelQuickOrg.split(":")[1];
+              var item = C.panelCatalogo(tenant, "antibiograma").filter(function (c) { return c.codigo === codItem; })[0];
+              if (item) agregarItemOrganismo(item);
+            });
           });
-        });
-        container.querySelectorAll("input[data-panel-cim]").forEach(function (inp) {
-          inp.addEventListener("input", function () {
-            var partes = inp.dataset.panelCim.split(":");
-            var codItem = partes[1];
-            var orgIdx = partes.length > 2 ? parseInt(partes[2], 10) : -1;
-            var it = (panelState[p.codigo] || []).filter(function (x) { return x.codigo === codItem; })[0];
-            if (!it) return;
-            if (orgIdx >= 0) C.setCimItemAntibiograma(it, orgIdx, inp.value, nOrg);
-            else it.cim = inp.value;
+          var selEl = box.querySelector("[data-panel-sel-org]");
+          var btnAddSel = box.querySelector("[data-panel-addsel-org]");
+          if (btnAddSel) btnAddSel.addEventListener("click", function () {
+            if (!selEl.value) return;
+            var item = C.panelCatalogo(tenant, "antibiograma").filter(function (c) { return c.codigo === selEl.value; })[0];
+            if (item) agregarItemOrganismo(item);
           });
-        });
+          var inpNuevo = box.querySelector("[data-panel-nuevo-org]");
+          var btnAddNuevo = box.querySelector("[data-panel-addnuevo-org]");
+          if (btnAddNuevo) btnAddNuevo.addEventListener("click", function () {
+            var nombre = inpNuevo.value.trim();
+            if (!nombre) { U.toast("Escribe el nombre antes de agregarlo.", "error"); return; }
+            var nuevo = C.panelAgregarPersonalizado(tenant, "antibiograma", nombre);
+            S.updateTenant(tenant.id, { antibioticosPersonalizados: tenant.antibioticosPersonalizados });
+            agregarItemOrganismo(nuevo);
+            U.toast('Antibiótico "' + nombre + '" agregado al catálogo del laboratorio.', "success");
+          });
+          box.querySelectorAll("[data-panel-quitar-org]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              var codItem = b.dataset.panelQuitarOrg;
+              panelState[p.codigo] = (panelState[p.codigo] || []).filter(function (it) { return !(it.organismoNombre === nombreOrg && it.codigo === codItem); });
+              reRender();
+            });
+          });
+          box.querySelectorAll("[data-panel-sir-org]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              var it = buscarItem(btn.dataset.panelSirOrg);
+              if (!it) return;
+              it.resultado = btn.dataset.valor;
+              var grupo = btn.closest(".sir-group");
+              grupo.querySelectorAll(".sir-btn").forEach(function (b) { b.classList.remove("activo"); });
+              btn.classList.add("activo");
+            });
+          });
+          box.querySelectorAll("input[data-panel-cim-org]").forEach(function (inp) {
+            inp.addEventListener("input", function () {
+              var it = buscarItem(inp.dataset.panelCimOrg);
+              if (it) it.cim = inp.value;
+            });
+          });
+        }
+
+        organismos.forEach(function (nombreOrg, orgIdx) { wireOrganismo(nombreOrg, orgIdx); });
+      }
+
+      // Dirige al render/wiring correcto según el panel: una sola caja
+      // compartida (alergia, parásitos, o antibiograma con 0/1 germen — el
+      // caso de siempre) o una caja por microorganismo (antibiograma con 2+
+      // gérmenes). reemplazarYRecablear() se usa cuando CAMBIA el número de
+      // gérmenes (ver wireSugerencias) — ahí sí puede cambiar de una forma a
+      // la otra, así que se reconstruye la tarjeta del panel por completo.
+      function wirePanel(p) {
+        if (p.panelTipo === "antibiograma") {
+          var organismosWire = organismosDelPanel(p);
+          if (organismosWire.length > 1) { wirePanelBoxMultiOrganismo(p, organismosWire); return; }
+        }
+        wirePanelBox(p);
+      }
+      function reemplazarYRecablear(p) {
+        var marcador = card.querySelector('[data-panel-tabla="' + p.codigo + '"]') || card.querySelector('[data-panel-multi="' + p.codigo + '"]');
+        if (!marcador) return;
+        var cajaWrap = marcador.closest(".panel-box");
+        if (!cajaWrap) return;
+        cajaWrap.outerHTML = panelBoxHtml(p);
+        wirePanel(p);
       }
 
       function wirePanelBox(p) {
@@ -1009,7 +1114,28 @@
             if (it) it.resultado = sel.value;
           });
         });
-        wirePanelTablaAntibiograma(p, cajaWrap);
+        // Botones S/I/R del antibiograma (ver panelTablaHtml): actualiza el
+        // estado y resalta el botón elegido sin reconstruir toda la caja,
+        // igual que el <select> de alergia — así un clic se siente
+        // instantáneo aunque el panel tenga muchos antibióticos.
+        cajaWrap.querySelectorAll("[data-panel-sir]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var codItem = btn.dataset.panelSir.split(":")[1];
+            var it = (panelState[p.codigo] || []).filter(function (x) { return x.codigo === codItem; })[0];
+            if (!it) return;
+            it.resultado = btn.dataset.valor;
+            var grupo = btn.closest(".sir-group");
+            grupo.querySelectorAll(".sir-btn").forEach(function (b) { b.classList.remove("activo"); });
+            btn.classList.add("activo");
+          });
+        });
+        cajaWrap.querySelectorAll("input[data-panel-cim]").forEach(function (inp) {
+          inp.addEventListener("input", function () {
+            var codItem = inp.dataset.panelCim.split(":")[1];
+            var it = (panelState[p.codigo] || []).filter(function (x) { return x.codigo === codItem; })[0];
+            if (it) it.cim = inp.value;
+          });
+        });
         cajaWrap.querySelectorAll("input[data-panel-res]").forEach(function (inp) {
           inp.addEventListener("input", function () {
             var codItem = inp.dataset.panelRes.split(":")[1];
@@ -1289,35 +1415,44 @@
           U.toast('Microorganismo "' + nombre + '" agregado al catálogo del laboratorio.', "success");
         });
         // Si este campo de germen tiene un antibiograma emparejado en el
-        // mismo examen (cultivo), cada vez que CAMBIA el NÚMERO de gérmenes
-        // elegidos (no cada tecla — solo cuando de verdad sube o baja) se
-        // vuelve a dibujar la tabla de ese antibiograma para que gane o
-        // pierda columnas por microorganismo — el estado ya capturado
-        // (panelState) no se toca, solo la vista.
+        // mismo examen (cultivo), cada vez que CAMBIAN los gérmenes
+        // elegidos (no cada tecla — solo cuando de verdad cambia la lista)
+        // se reconstruye la caja de ese antibiograma para que gane o
+        // pierda su caja por microorganismo — el estado ya capturado
+        // (panelState) se migra, nunca se pierde.
         var panelAntibiogramaEmparejado = exCat.parametros.filter(function (q) { return q.tipo === "panel" && q.panelTipo === "antibiograma"; })[0];
-        var ultimoNOrganismos = segmentosGermen(textarea.value).length;
+        var ultimosOrganismosTexto = JSON.stringify(segmentosGermen(textarea.value));
         function refrescarPanelAntibiogramaPorCambioOrganismos() {
           if (!panelAntibiogramaEmparejado) return;
-          var n = segmentosGermen(textarea.value).length;
-          if (n === ultimoNOrganismos) return;
-          ultimoNOrganismos = n;
-          if (n <= 1) {
-            // Se volvió a 0 o 1 germen (ej. el bacteriólogo(a) había
-            // agregado un segundo germen por error y lo quitó): si algún
-            // antibiótico quedó con resultados por microorganismo (de
-            // cuando había 2+), se conserva el del PRIMER germen como el
-            // resultado simple de siempre — no se pierde el dato, y la
-            // tabla (y el PDF) de un solo germen vuelven a verse EXACTAMENTE
-            // igual que siempre, sin ningún arreglo de por medio.
-            (panelState[panelAntibiogramaEmparejado.codigo] || []).forEach(function (it) {
-              if (Array.isArray(it.resultados)) { it.resultado = it.resultados[0] || ""; delete it.resultados; }
-              if (Array.isArray(it.cims)) { it.cim = it.cims[0] || ""; delete it.cims; }
+          var nuevosOrganismos = segmentosGermen(textarea.value);
+          var textoNuevo = JSON.stringify(nuevosOrganismos);
+          if (textoNuevo === ultimosOrganismosTexto) return;
+          ultimosOrganismosTexto = textoNuevo;
+          var codigoPanel = panelAntibiogramaEmparejado.codigo;
+          if (nuevosOrganismos.length > 1) {
+            // Un ítem ya capturado SIN germen asignado (0 o 1 germen de
+            // toda la vida) pasa a pertenecer al PRIMER germen de la lista
+            // — así no desaparece de la vista al agregar un segundo germen.
+            var primerGermen = nuevosOrganismos[0];
+            (panelState[codigoPanel] || []).forEach(function (it) { if (it.organismoNombre == null) it.organismoNombre = primerGermen; });
+          } else {
+            // Se volvió a 0 o 1 germen: el ítem del germen que QUEDA se
+            // convierte de vuelta al campo simple de siempre (sin
+            // "organismoNombre") — la tabla y el PDF de un solo germen
+            // vuelven a verse EXACTAMENTE igual que siempre. Los
+            // antibióticos de un germen que ya NO está se descartan (si se
+            // vuelve a agregar ese mismo germen, se agregan de nuevo desde
+            // cero) — más simple y predecible que dejarlos guardados
+            // "ocultos" por si acaso.
+            var soloGermen = nuevosOrganismos[0] || null;
+            panelState[codigoPanel] = (panelState[codigoPanel] || []).filter(function (it) {
+              return it.organismoNombre == null || it.organismoNombre === soloGermen;
+            }).map(function (it) {
+              if (it.organismoNombre != null) delete it.organismoNombre;
+              return it;
             });
           }
-          var tablaDiv = card.querySelector('[data-panel-tabla="' + panelAntibiogramaEmparejado.codigo + '"]');
-          if (!tablaDiv) return;
-          tablaDiv.innerHTML = panelTablaHtml(panelAntibiogramaEmparejado);
-          wirePanelTablaAntibiograma(panelAntibiogramaEmparejado, tablaDiv);
+          reemplazarYRecablear(panelAntibiogramaEmparejado);
         }
         textarea.addEventListener("input", function () { refrescarActivos(); refrescarPanelAntibiogramaPorCambioOrganismos(); });
         refrescarActivos();
@@ -1527,7 +1662,7 @@
           });
         });
 
-        parametrosPanel.forEach(wirePanelBox);
+        parametrosPanel.forEach(wirePanel);
         // "descriptivo" también entra aquí: un campo de Texto Libre
         // personalizado (ver "Agregar Campo Personalizado" en Catálogo) ya
         // puede traer sugerencias de microorganismos configuradas igual
@@ -1556,8 +1691,7 @@
             var p = exCat.parametros.filter(function (pp) { return pp.codigo === v.codigo; })[0];
             if (p && p.tipo === "panel") {
               var items = C.parsePanelValor(v.valor);
-              var nOrg = p.panelTipo === "antibiograma" ? C.organismosDeExamen(exCat, vals).length : 1;
-              return items.length && !C.panelCompleto(v.valor, p.panelTipo, nOrg);
+              return items.length && !C.panelCompleto(v.valor, p.panelTipo);
             }
             return v.valor === "";
           }).map(function (v) {

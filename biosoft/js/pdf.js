@@ -1547,61 +1547,43 @@
             });
           }
         } else if (panelInfo.nOrganismos > 1) {
-          // Cultivo polimicrobiano: una columna de resultado (y de CIM, si
-          // aplica) POR CADA microorganismo aislado, encabezada con su
-          // nombre — igual que lo reportan los laboratorios de referencia
-          // grandes para una infección mixta.
+          // Cultivo polimicrobiano: una tabla independiente POR CADA
+          // microorganismo aislado, apiladas, cada una con su propia
+          // etiqueta de color — porque en la práctica real los antibióticos
+          // que se le prueban a cada germen no siempre son los mismos (ver
+          // "ANTIBIOGRAMA POR MICROORGANISMO" en catalog.js). Separación
+          // bien marcada entre microorganismos (pedido real: "que no dé pie
+          // a ninguna duda al médico que lo lee"), igual que en la pantalla
+          // de captura (ver panelTablaHtml en views-results.js).
           var conCIMMulti = !!tenant.reportarCIM;
-          var columnasMulti = ["Antibiótico"];
-          var colIndicesResultado = [];
-          // Separación bien marcada entre microorganismos (pedido real: "que
-          // no dé pie a ninguna duda al médico que lo lee") — cada germen
-          // tiene su propio tono de fondo (de la cabecera a la última fila)
-          // y un borde grueso de su mismo color a la izquierda, igual que
-          // en la pantalla de captura (ver panelTablaHtml en views-results.js).
           var ORGANISMO_FONDO_PDF = [[239, 246, 255], [255, 247, 237], [240, 253, 244], [253, 242, 248], [245, 243, 255]];
           var ORGANISMO_BORDE_PDF = [[96, 165, 250], [251, 146, 60], [74, 222, 128], [244, 114, 182], [167, 139, 250]];
-          var colOrganismo = {};
-          var colInicioGrupo = {};
-          var cursorCol = 1;
+          var huboTablaMultiOrganismo = false;
           panelInfo.organismos.forEach(function (nombreOrg, orgIdx) {
-            columnasMulti.push(sanitizarTextoPDF(nombreOrg));
-            colIndicesResultado.push(cursorCol);
-            colOrganismo[cursorCol] = orgIdx;
-            colInicioGrupo[cursorCol] = true;
-            cursorCol += 1;
-            if (conCIMMulti) { columnasMulti.push("CIM (µg/mL)"); colOrganismo[cursorCol] = orgIdx; cursorCol += 1; }
-          });
-          var resultadosPorFila = panelInfo.items.map(function (it) { return C.resultadosItemAntibiograma(it, panelInfo.nOrganismos); });
-          var cimsPorFila = panelInfo.items.map(function (it) { return C.cimsItemAntibiograma(it, panelInfo.nOrganismos); });
-          doc.autoTable({
-            startY: y, margin: autoTableMargin, willDrawPage: willDrawPageSeguro,
-            head: [columnasMulti],
-            body: panelInfo.items.map(function (it, i) {
-              var fila = [it.nombre];
-              resultadosPorFila[i].forEach(function (r, orgIdx) {
-                fila.push(r || "-");
-                if (conCIMMulti) fila.push(cimsPorFila[i][orgIdx] || "-");
-              });
-              return fila;
-            }),
-            theme: "grid", styles: { font: fontFam, fontSize: tamanoBase, cellPadding: 4, textColor: estiloDiscreto ? [0, 0, 0] : [20, 20, 20] }, headStyles: { fillColor: [240, 244, 247], textColor: estiloDiscreto ? [0, 0, 0] : 40, fontStyle: "bold" },
-            didParseCell: function (data) {
-              var orgIdx = colOrganismo[data.column.index];
-              if (orgIdx != null) {
-                if (!estiloDiscreto) data.cell.styles.fillColor = ORGANISMO_FONDO_PDF[orgIdx % ORGANISMO_FONDO_PDF.length];
-                if (colInicioGrupo[data.column.index]) {
-                  data.cell.styles.lineWidth = { top: 0.1, right: 0.1, bottom: 0.1, left: 1.3 };
-                  data.cell.styles.lineColor = estiloDiscreto ? [0, 0, 0] : ORGANISMO_BORDE_PDF[orgIdx % ORGANISMO_BORDE_PDF.length];
+            var itemsOrg = panelInfo.items.filter(function (it) { return it.organismoNombre === nombreOrg; });
+            if (!itemsOrg.length) return;
+            huboTablaMultiOrganismo = true;
+            if (y > pageBottom - 40) y = nuevaPagina();
+            var colorBorde = ORGANISMO_BORDE_PDF[orgIdx % ORGANISMO_BORDE_PDF.length];
+            doc.setFillColor(colorBorde[0], colorBorde[1], colorBorde[2]);
+            doc.rect(margin, y - 7, 3.5, 11, "F");
+            doc.setFont(fontFam, "bold"); doc.setFontSize(tamanoBase + 0.5);
+            if (estiloDiscreto) doc.setTextColor(0, 0, 0); else doc.setTextColor(20, 20, 20);
+            doc.text(sanitizarTextoPDF(nombreOrg), margin + 8, y);
+            y += 10;
+            doc.autoTable({
+              startY: y, margin: autoTableMargin, willDrawPage: willDrawPageSeguro,
+              head: [conCIMMulti ? ["Antibiótico", "Resultado", "CIM (µg/mL)"] : ["Antibiótico", "Resultado"]],
+              body: itemsOrg.map(function (it) { return conCIMMulti ? [it.nombre, it.resultado || "-", it.cim || "-"] : [it.nombre, it.resultado || "-"]; }),
+              theme: "grid", styles: { font: fontFam, fontSize: tamanoBase, cellPadding: 4, textColor: estiloDiscreto ? [0, 0, 0] : [20, 20, 20] },
+              headStyles: { fillColor: estiloDiscreto ? [240, 244, 247] : ORGANISMO_FONDO_PDF[orgIdx % ORGANISMO_FONDO_PDF.length], textColor: estiloDiscreto ? [0, 0, 0] : 40, fontStyle: "bold" },
+              didParseCell: function (data) {
+                if (data.section === "body" && data.column.index === 1 && itemsOrg[data.row.index] && itemsOrg[data.row.index].resultado === "Resistente") {
+                  data.cell.styles.textColor = [214, 69, 69]; data.cell.styles.fontStyle = "bold";
                 }
               }
-              if (data.section !== "body") return;
-              var orgIdxResultado = colIndicesResultado.indexOf(data.column.index);
-              if (orgIdxResultado === -1) return;
-              if (resultadosPorFila[data.row.index][orgIdxResultado] === "Resistente") {
-                data.cell.styles.textColor = [214, 69, 69]; data.cell.styles.fontStyle = "bold";
-              }
-            }
+            });
+            y = doc.lastAutoTable.finalY + 10;
           });
         } else {
           // La columna de CIM (Concentración Inhibitoria Mínima) solo se
@@ -1621,7 +1603,7 @@
             }
           });
         }
-        if (!esSoloNegativo) y = doc.lastAutoTable.finalY + 10;
+        if (!esSoloNegativo && (panelInfo.nOrganismos <= 1 || huboTablaMultiOrganismo)) y = doc.lastAutoTable.finalY + 10;
       });
 
       // Las observaciones que el bacteriólogo(a) escribió en cada examen al
