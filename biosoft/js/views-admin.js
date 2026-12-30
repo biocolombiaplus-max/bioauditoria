@@ -2626,8 +2626,9 @@
       F.inp("nombre", "Nombre de la Sede (ej: Sede Norte)", sede ? sede.nombre : "", true) +
       F.inp("ciudad", "Ciudad", sede ? sede.ciudad : "") +
       F.inp("direccion", "Dirección", sede ? sede.direccion : "") +
-      F.inp("telefono", "Teléfono", sede ? sede.telefono : "") +
+      U.telefonoInputHtml("sede_whatsapp", "WhatsApp de esta sede (opcional)", sede ? sede.telefono : "", tenant.pais) +
       "</div>" +
+      '<p class="text-muted" style="margin:0 0 10px;font-size:12px">Elige la bandera del país y escribe solo el número — ya queda listo para WhatsApp. Si no pones uno aquí, esta sede sigue usando el WhatsApp general del laboratorio (Configuración → Datos del Laboratorio).</p>' +
       (editando ? '<label class="checkbox-row"><input type="checkbox" id="f_activa" ' + (sede.activa !== false ? "checked" : "") + '/> Sede activa (aparece para elegir en órdenes nuevas)</label>' : "") +
       '<div class="field" style="margin-top:12px"><label>🖼️ Logo propio de esta sede (opcional)</label><input type="file" id="f_sede_logo" accept="image/*"/>' +
       '<div id="sede-logo-preview" style="margin-top:6px">' + sedeLogoPreviewMarkup() + "</div></div>" +
@@ -2709,7 +2710,7 @@
       var nombre = g("nombre");
       if (!nombre) { U.toast("Ponle un nombre a la sede.", "error"); return; }
       var datos = {
-        nombre: nombre, ciudad: g("ciudad"), direccion: g("direccion"), telefono: g("telefono"),
+        nombre: nombre, ciudad: g("ciudad"), direccion: g("direccion"), telefono: U.leerTelefonoCompuesto(wrap, "sede_whatsapp"),
         branding: {
           activo: chkDiseno.checked,
           colorPrimario: wrap.querySelector("#f_sede_colorPrimario").value,

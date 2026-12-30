@@ -1182,6 +1182,14 @@
     var s = sedePorId(tenant, sedeId);
     var overrides = {};
     var hayOverrides = false;
+    // WhatsApp propio de esta sede (ej. cada sede atiende su propio
+    // número) — caso real pedido: un laboratorio con varias sedes quiere
+    // que el contacto que aparece en los documentos de CADA sede sea el
+    // de esa sede puntual, no siempre el general del laboratorio. Si la
+    // sede no tiene uno propio, sigue heredando tenant.telefonos tal cual
+    // (ver abrirFormSede en views-admin.js, que guarda sede.telefono ya
+    // completo con indicativo, ej. "+58 4241234567").
+    if (s && s.telefono) { overrides.telefonos = s.telefono; hayOverrides = true; }
     if (s && s.branding) {
       if (s.branding.logoDataUrl) { overrides.logoDataUrl = s.branding.logoDataUrl; hayOverrides = true; }
       if (s.branding.activo) {
