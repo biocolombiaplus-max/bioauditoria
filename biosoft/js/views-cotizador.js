@@ -2972,8 +2972,16 @@
         for (var c = 0; c < fila.length; c++) {
           var t = U.normalizar(String(fila[c] || ""));
           if (colCodigo === -1 && t.indexOf("cod") !== -1) colCodigo = c;
-          if (colExamen === -1 && (t.indexOf("examen") !== -1 || t.indexOf("nombre") !== -1 || t.indexOf("descripcion") !== -1)) colExamen = c;
-          if (colTarifa === -1 && (t.indexOf("tarifa") !== -1 || t.indexOf("precio") !== -1 || t.indexOf("valor") !== -1)) colTarifa = c;
+          if (colExamen === -1 && (t.indexOf("examen") !== -1 || t.indexOf("nombre") !== -1 || t.indexOf("descripcion") !== -1 || t.indexOf("prueba") !== -1)) colExamen = c;
+          // Cada laboratorio de referencia nombra su columna de precio a su
+          // manera — algunos literalmente ponen "$" como encabezado (caso
+          // real: plantilla de GENOMIK), otros "Costo"/"Monto"/"USD"/
+          // "Compra" en vez de "Tarifa"/"Precio"/"Valor". Cuantas más
+          // variantes reconoce, menos plantillas reales terminan rechazadas
+          // con "no encontramos columnas" sin necesidad real.
+          if (colTarifa === -1 && (t.indexOf("tarifa") !== -1 || t.indexOf("precio") !== -1 || t.indexOf("valor") !== -1 ||
+            t.indexOf("costo") !== -1 || t.indexOf("monto") !== -1 || t.indexOf("compra") !== -1 || t.indexOf("usd") !== -1 ||
+            t === "$" || t === "cop" || t === "pvp")) colTarifa = c;
           if (colCups === -1 && t.indexOf("cups") !== -1) colCups = c;
         }
         if (colCodigo !== -1 && colExamen !== -1 && colTarifa !== -1) return { fila: f, colCodigo: colCodigo, colExamen: colExamen, colTarifa: colTarifa, colCups: colCups };
