@@ -448,6 +448,7 @@
     document.querySelectorAll(".nav-link").forEach(function (a) { a.classList.toggle("active", a.dataset.route === r.name); });
     var tituloRuta = (r.name === "facturacion" && tenant && tenant.pais === "EC") ? "Facturación" : (ROUTE_TITLES[r.name] || "BIOsoft");
     document.getElementById("topbar-title").textContent = tituloRuta;
+    if (global.BIO_AVISO_PAGO) global.BIO_AVISO_PAGO.actualizar();
 
     var content = document.getElementById("content");
     content.innerHTML = "";
