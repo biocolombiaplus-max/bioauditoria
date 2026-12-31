@@ -10,6 +10,26 @@
   var DIAS_ALERTA_VENCIMIENTO = 30;
   var UNIDADES_MEDIDA = ["mL", "L", "mg", "g", "kg", "unidades", "tiras", "viales", "frascos", "cajas", "kits", "pruebas", "ampollas", "sobres", "rollos", "pares", "tubos"];
 
+  // Qué pestaña/ubicación/filtro se está viendo en esta pantalla — SOBREVIVE
+  // a que la pantalla se vuelva a construir desde cero, cosa que pasa más
+  // seguido de lo que parece: cada cambio en tiempo real (ver
+  // BIO_STORE.onRealtimeChange en router.js) repinta la ruta actual por
+  // completo, perdiendo cualquier variable local. Sin esto, un
+  // Administrador que elige ver el "Almacén General" y agrega un insumo (su
+  // propio guardado dispara ESE mismo refresco en tiempo real) terminaba
+  // viendo la pantalla saltar sola a la sede que tenga elegida como "vista"
+  // en el Panel Principal — bug real reportado ("lleno el Almacén General,
+  // agrego un producto, y se va para la sede de Bello Monte"). Guardado por
+  // tenant (nunca mezcla la vista de un laboratorio con la de otro en la
+  // misma pestaña del navegador) — ver sincronizarEstadoInventario más abajo.
+  var ESTADO_INVENTARIO_POR_TENANT = {};
+  function estadoInventarioDe(tenantId) {
+    return ESTADO_INVENTARIO_POR_TENANT[tenantId] || (ESTADO_INVENTARIO_POR_TENANT[tenantId] = {
+      vista: "insumos", sedeInventarioId: "", insumoSearchTerm: "",
+      recetaSearchTerm: "", recetaActiveSection: null, recetaSedeId: "", kardexFiltroInsumo: ""
+    });
+  }
+
   // Con decimales cuando el precio los tiene (típico en dólares, ej.
   // "$4,50") pero sin ",00" de sobra en precios redondos.
   // "$" es ambiguo en un laboratorio de Venezuela (que a diario maneja
@@ -37,10 +57,22 @@
   window.BIO_VIEWS.inventario = function (root) {
     var session = BIO_AUTH.getSession();
     var tenantId = session.tenantId;
-    var vista = "insumos";
+    var estado = estadoInventarioDe(tenantId);
+    var vista = estado.vista;
     var insumos = [];
     var recetas = [];
     var tenant;
+    // Vuelca las 7 variables de "qué se está viendo ahora mismo" al estado
+    // compartido por tenant — se llama al principio de CUALQUIER función que
+    // repinta algo en pantalla (build/renderInsumosTabla/renderRecSections/
+    // renderRecExams/renderKardexTabla), que es siempre lo primero que pasa
+    // después de cualquier cambio del usuario — así nunca hace falta
+    // acordarse de sincronizar en cada sitio puntual donde se asignan.
+    function sincronizarEstadoInventario() {
+      estado.vista = vista; estado.sedeInventarioId = sedeInventarioId; estado.insumoSearchTerm = insumoSearchTerm;
+      estado.recetaSearchTerm = recetaSearchTerm; estado.recetaActiveSection = recetaActiveSection;
+      estado.recetaSedeId = recetaSedeId; estado.kardexFiltroInsumo = kardexFiltroInsumo;
+    }
     // Inventario por Sede (tenant.inventarioPorSede, activado desde
     // Configuración): cada sede del laboratorio maneja su PROPIO stock,
     // separado del de las demás — el mismo insumo y la misma receta de
@@ -50,7 +82,7 @@
     // sin que el bioanalista que valida resultados tenga que enterarse
     // nunca de este detalle, el descuento automático ya sabe solo de qué
     // sede restar (ver descontarInventarioPorExamenEnDB en store.js).
-    var sedeInventarioId = "";
+    var sedeInventarioId = estado.sedeInventarioId;
     var ALMACEN_ID = S.inventario.ALMACEN_GENERAL_ID;
     function usaInventarioPorSede() {
       return !!(tenant && tenant.multisede && tenant.inventarioPorSede && sedesActivasInventario().length);
@@ -112,6 +144,7 @@
     function insumoPorId(id) { return insumos.filter(function (i) { return i.id === id; })[0]; }
 
     function build() {
+      sincronizarEstadoInventario();
       root.innerHTML =
         '<div class="card"><div class="card-header"><h3 class="card-title">🧪 Control de Inventario y Reactivos</h3>' +
         '<div class="flex gap-2 wrap">' +
@@ -134,7 +167,7 @@
     // ---------------------------------------------------------------------
     // INSUMOS Y REACTIVOS
     // ---------------------------------------------------------------------
-    var insumoSearchTerm = "";
+    var insumoSearchTerm = estado.insumoSearchTerm;
 
     // Selector de "qué sede se está viendo" — solo aparece con Inventario
     // por Sede activo. Cambiarlo NO cambia la sede de trabajo del resto de
@@ -159,6 +192,7 @@
     }
 
     function renderInsumosTabla() {
+      sincronizarEstadoInventario();
       var term = U.normalizar(insumoSearchTerm.trim());
       var pool = term ? insumos.filter(function (i) { return U.normalizar(i.nombre).indexOf(term) !== -1; }) : insumos;
       document.getElementById("insumos-tbody").innerHTML = pool.map(function (i) {
@@ -388,8 +422,8 @@
     // ---------------------------------------------------------------------
     // RECETAS POR EXAMEN
     // ---------------------------------------------------------------------
-    var recetaSearchTerm = "";
-    var recetaActiveSection = null;
+    var recetaSearchTerm = estado.recetaSearchTerm;
+    var recetaActiveSection = estado.recetaActiveSection;
     // Receta GENERAL del laboratorio (recetaSedeId === "", el caso de
     // siempre) o receta PROPIA de una sede en particular — pensado para un
     // laboratorio con varias sedes que NO usan el mismo equipo/proceso para
@@ -400,7 +434,7 @@
     // proceso es igual en todas las sedes (ver listRecetasEfectivas /
     // descontarInventarioPorExamenEnDB en store.js, que resuelven esto
     // mismo al descontar el inventario de verdad).
-    var recetaSedeId = "";
+    var recetaSedeId = estado.recetaSedeId;
 
     function selectorSedeRecetaHtml() {
       if (!usaInventarioPorSede()) return "";
@@ -442,6 +476,7 @@
     }
 
     function renderRecSections() {
+      sincronizarEstadoInventario();
       document.getElementById("rec-sec-list").innerHTML = C.seccionesEfectivas(tenant).map(function (s) {
         return '<div class="sec-item ' + (!recetaSearchTerm && s.id === recetaActiveSection ? "active" : "") + '" data-sec="' + s.id + '">' + s.nombre + "</div>";
       }).join("");
@@ -454,6 +489,7 @@
     }
 
     function renderRecExams() {
+      sincronizarEstadoInventario();
       var term = U.normalizar(recetaSearchTerm.trim());
       // C.examenesDisponibles() trae el catálogo global MÁS los exámenes
       // propios que el laboratorio haya creado en Catálogo (tenant.
@@ -575,7 +611,7 @@
     // ---------------------------------------------------------------------
     // KARDEX
     // ---------------------------------------------------------------------
-    var kardexFiltroInsumo = "";
+    var kardexFiltroInsumo = estado.kardexFiltroInsumo;
 
     function buildKardexHtml() {
       return '<div class="field" style="margin:14px 0 12px"><label>Filtrar por insumo</label><select id="kardex-filtro">' +
@@ -586,6 +622,7 @@
     }
 
     function renderKardexTabla() {
+      sincronizarEstadoInventario();
       var movimientos = S.inventario.listKardex(tenantId, kardexFiltroInsumo || null);
       var colspanVacio = usaInventarioPorSede() ? 8 : 7;
       document.getElementById("kardex-tbody").innerHTML = movimientos.map(function (k) {
