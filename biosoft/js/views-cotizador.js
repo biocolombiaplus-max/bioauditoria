@@ -2844,7 +2844,8 @@
           })
         : examenesReferencia.filter(function (e) { return e.precioVenta > 0; }); // sin buscar: solo los ya cotizados, para no listar miles de una
       tbody.innerHTML = pool.length ? pool.map(function (e) {
-        return "<tr data-ref-row='" + e.id + "' style='cursor:pointer'><td>" + U.esc(e.nombre) + '<div class="text-muted" style="font-size:11px">' + U.esc(e.codigoRef || "") + (e.cups ? " · CUPS " + U.esc(e.cups) : "") + "</div></td>" +
+        var tagCatalogo = e.examId ? ' <span class="badge badge-pendiente" title="Ya se puede pedir en una orden, en Mi Catálogo">🔬 En catálogo</span>' : "";
+        return "<tr data-ref-row='" + e.id + "' style='cursor:pointer'><td>" + U.esc(e.nombre) + tagCatalogo + '<div class="text-muted" style="font-size:11px">' + U.esc(e.codigoRef || "") + (e.cups ? " · CUPS " + U.esc(e.cups) : "") + "</div></td>" +
           "<td>" + U.esc(e.codigoRef || "—") + "</td>" +
           "<td>" + fmtMoneda(e.precioCompra) + "</td>" +
           "<td><input type='number' step='any' min='0' data-ref-venta='" + e.id + "' value='" + (e.precioVenta || "") + "' placeholder='0' onclick='event.stopPropagation()' " + (preciosRestringidos ? "disabled" : "") + "/></td>" +
@@ -3018,8 +3019,24 @@
             U.toast('No encontramos columnas de Código, Examen y Tarifa en el archivo. Descarga la plantilla para ver el formato esperado.', "error");
             return;
           }
+          // Cada examen de la lista debe poder pedirse en una orden real, no
+          // solo verse en esta pestaña de tarifas — si ya existe en el
+          // catálogo (de fábrica o propio) se reutiliza tal cual; si no, se
+          // crea como examen propio con su insignia de "Examen de
+          // Referencia" + el laboratorio al que se remite.
+          var sync = C.sincronizarCatalogoDesdeReferencia(tenant, labActual.id, nombreLab, filasValidas);
+          var nuevosEnCatalogo = 0;
+          filasValidas.forEach(function (f) {
+            var info = sync[f.codigoRef];
+            if (!info) return;
+            f.examId = info.examId;
+            if (info.creado) nuevosEnCatalogo++;
+          });
+          S.updateTenant(tenantId, { examenesPersonalizados: tenant.examenesPersonalizados, seccionesPersonalizadas: tenant.seccionesPersonalizadas });
           S.cotizador.bulkUpsertExamenesReferencia(tenantId, labActual.id, nombreLab, filasValidas);
-          U.toast(filasValidas.length + " examen(es) de " + nombreLab + " cargados/actualizados.", "success");
+          var msg = filasValidas.length + " examen(es) de " + nombreLab + " cargados/actualizados";
+          msg += nuevosEnCatalogo ? (" (" + nuevosEnCatalogo + " nuevo(s) agregados al catálogo)." ) : " (ya estaban en el catálogo).";
+          U.toast(msg, "success");
           cargar();
         } catch (err) {
           U.toast("No se pudo leer el archivo: " + err.message, "error");

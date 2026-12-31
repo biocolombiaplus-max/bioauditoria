@@ -3265,11 +3265,13 @@
       if (existente) {
         existente.nombre = f.nombre; existente.cups = f.cups; existente.precioCompra = f.precioCompra;
         existente.laboratorioReferencia = laboratorioReferencia; existente.actualizadoEn = nowISO();
+        if (f.examId) existente.examId = f.examId;
         fbWrite("examenesReferencia", existente.id, existente);
       } else {
         var nuevo = {
           id: uid("exref"), tenantId: tenantId, laboratorioReferenciaId: labId, laboratorioReferencia: laboratorioReferencia,
-          codigoRef: f.codigoRef, cups: f.cups || "", nombre: f.nombre, precioCompra: f.precioCompra, precioVenta: 0, actualizadoEn: nowISO()
+          codigoRef: f.codigoRef, cups: f.cups || "", nombre: f.nombre, precioCompra: f.precioCompra, precioVenta: 0, actualizadoEn: nowISO(),
+          examId: f.examId || null
         };
         db.examenesReferencia.push(nuevo);
         porCodigo[f.codigoRef] = nuevo;
@@ -3286,6 +3288,7 @@
     reg.precioVenta = precioVenta; reg.actualizadoEn = nowISO();
     saveDB(db);
     fbWrite("examenesReferencia", reg.id, reg);
+    if (reg.examId) setPrecio(tenantId, reg.examId, precioVenta, "referencia");
     return reg;
   }
   function eliminarExamenReferencia(tenantId, id) {

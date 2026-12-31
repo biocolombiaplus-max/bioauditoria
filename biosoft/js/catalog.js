@@ -2549,6 +2549,73 @@
     tenant.examenesPersonalizados.push(nuevo);
     return nuevo;
   }
+  // Busca si un examen YA existe en el catálogo (de fábrica o propio del
+  // laboratorio) — primero por CUPS (si el archivo trae uno y coincide),
+  // si no por nombre normalizado (sin tildes/mayúsculas) — para nunca
+  // duplicar un examen que el laboratorio ya tenía cargado de antes.
+  function examenCatalogoPorNombreOCups(tenant, nombre, cups) {
+    var cupsNorm = (cups || "").trim();
+    if (cupsNorm) {
+      var porCupsFabrica = EXAMENES.filter(function (e) { return e.cups === cupsNorm; })[0];
+      if (porCupsFabrica) return porCupsFabrica;
+      var porCupsPropio = (tenant.examenesPersonalizados || []).filter(function (e) { return e.cups === cupsNorm; })[0];
+      if (porCupsPropio) return porCupsPropio;
+    }
+    var nombreNorm = quitarAcentos(nombre).trim();
+    if (!nombreNorm) return null;
+    var porNombreFabrica = EXAMENES.filter(function (e) { return quitarAcentos(e.nombre).trim() === nombreNorm; })[0];
+    if (porNombreFabrica) return porNombreFabrica;
+    return (tenant.examenesPersonalizados || []).filter(function (e) { return quitarAcentos(e.nombre).trim() === nombreNorm; })[0] || null;
+  }
+  /* Al subir el Excel de tarifas de un Laboratorio de Referencia (ver
+     subirExcelReferencia en views-cotizador.js), cada examen que remites
+     debe poder elegirse también al armar una orden — si no, quedaba solo
+     como una fila de precio dentro de "Lab. Referencia", sin forma de
+     agregarlo de verdad a la orden de un paciente (caso real pedido).
+     Por cada fila del archivo: si YA existe en el catálogo (de fábrica o
+     propio, por CUPS o por nombre), no se toca nada — se usa tal cual
+     está; si no existe, se crea como examen propio, marcado
+     examenReferencia:true + el laboratorio al que se remite, para que se
+     distinga con su propia insignia (ver badge "🔬 Examen de Referencia"
+     en el selector de exámenes) de un examen que el laboratorio sí
+     procesa internamente. La sección se adivina igual que
+     promoverACatalogoPropio en views-cotizador.js: por CUPS si coincide
+     con uno de fábrica, si no por palabras clave del nombre, y si
+     ninguna de las dos acierta cae en una sección "Ref. <Laboratorio>"
+     dedicada (nunca mezclada con "Mi Lista de Precios"), 100%
+     reasignable después desde Catálogo.
+     filas: [{codigoRef, nombre, cups, precioCompra}]. Devuelve
+     { codigoRef: { examId, creado } } para que el llamador pueda guardar
+     el vínculo y avisar cuántos exámenes nuevos quedaron disponibles. */
+  function sincronizarCatalogoDesdeReferencia(tenant, labId, nombreLab, filas) {
+    var examenPorCups = {};
+    EXAMENES.forEach(function (ex) { examenPorCups[ex.cups] = ex; });
+    var seccionCatchAll = null;
+    function seccionDestino(cups, nombre) {
+      var factoryExam = cups ? examenPorCups[cups] : null;
+      if (factoryExam) return factoryExam.seccion;
+      var porNombre = seccionPorNombre(nombre);
+      if (porNombre) return porNombre;
+      if (!seccionCatchAll) {
+        var nombreSeccion = "Ref. " + nombreLab;
+        seccionCatchAll = (tenant.seccionesPersonalizadas || []).filter(function (s) { return s.nombre === nombreSeccion; })[0];
+        if (!seccionCatchAll) seccionCatchAll = crearSeccionPersonalizada(tenant, nombreSeccion);
+      }
+      return seccionCatchAll.id;
+    }
+    var resultado = {};
+    filas.forEach(function (f) {
+      var existente = examenCatalogoPorNombreOCups(tenant, f.nombre, f.cups);
+      if (existente) { resultado[f.codigoRef] = { examId: existente.id, creado: false }; return; }
+      var nuevo = crearExamenPersonalizado(tenant, {
+        nombre: f.nombre, seccion: seccionDestino(f.cups, f.nombre), cups: f.cups || "",
+        metodo: "", muestra: "", tubo: "seco", parametros: [texto("RESULTADO", "Resultado", "")],
+        examenReferencia: true, laboratorioReferenciaId: labId, laboratorioReferencia: nombreLab
+      });
+      resultado[f.codigoRef] = { examId: nuevo.id, creado: true };
+    });
+    return resultado;
+  }
   /* "Duplicar para Veterinaria" (ver botón 🐾 en Catálogo → Valores de
      Referencia): clona un examen (de fábrica o propio) tal como está HOY
      para ese laboratorio — mismos parámetros, unidades y valores de
@@ -3445,6 +3512,8 @@
     eliminarExamenPersonalizado: eliminarExamenPersonalizado, restablecerExamenAFabrica: restablecerExamenAFabrica,
     bulkUpsertExamenesPersonalizadosCompletos: bulkUpsertExamenesPersonalizadosCompletos,
     reclasificarExamenesPropiosPorCups: reclasificarExamenesPropiosPorCups,
+    examenCatalogoPorNombreOCups: examenCatalogoPorNombreOCups,
+    sincronizarCatalogoDesdeReferencia: sincronizarCatalogoDesdeReferencia,
     seccionPorNombre: seccionPorNombre,
     cambiarMetodoExamen: cambiarMetodoExamen,
     cambiarSeccionExamen: cambiarSeccionExamen,

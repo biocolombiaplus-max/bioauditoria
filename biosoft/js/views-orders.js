@@ -998,8 +998,9 @@
         var precioRegularExamen = preciosPorId[e.id] || 0;
         var precioExamen = precioConConvenio(e.id);
         var tieneDescuentoExamen = precioExamen !== precioRegularExamen;
+        var tagReferencia = e.examenReferencia ? ' <span class="badge badge-pendiente" title="Se envía a ' + U.esc(e.laboratorioReferencia || "un laboratorio de referencia") + ' para su procesamiento">🔬 Ref. ' + U.esc(e.laboratorioReferencia || "") + "</span>" : "";
         return '<label class="exam-row"><input type="checkbox" data-exam="' + e.id + '" ' + (checked ? "checked" : "") + '/>' +
-          '<div class="grow"><div>' + U.esc(e.nombre) + (term ? ' <span class="text-muted" style="font-size:11px">— ' + C.seccionNombre(e.seccion, tenant) + "</span>" : "") + "</div>" +
+          '<div class="grow"><div>' + U.esc(e.nombre) + tagReferencia + (term ? ' <span class="text-muted" style="font-size:11px">— ' + C.seccionNombre(e.seccion, tenant) + "</span>" : "") + "</div>" +
           '<div class="meta"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + tubo.color + ';margin-right:5px;vertical-align:middle"></span>CUPS ' + e.cups + " · Nivel " + e.nivel + " · " + U.esc(tubo.nombre) + "</div></div>" +
           (tenant.mostrarPrecioOrden ? '<div style="text-align:right;white-space:nowrap;padding-left:10px">' +
             (tieneDescuentoExamen ? '<div class="text-muted" style="font-size:10.5px;text-decoration:line-through">' + fmtMoneda(precioRegularExamen) + "</div>" : "") +
