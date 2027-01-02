@@ -856,6 +856,17 @@
           renderTabla();
         });
       });
+      root.querySelectorAll("[data-quitarfabricasolopropios]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var ex = C.examenPorId(b.dataset.quitarfabricasolopropios);
+          if (!confirm('¿Dejar de ofrecer "' + (ex ? ex.nombre : b.dataset.quitarfabricasolopropios) + '" junto a tu catálogo propio? No se borra nada — puedes volver a incluirlo cuando quieras.')) return;
+          C.quitarExamenFabricaDeSoloPropios(tenant, b.dataset.quitarfabricasolopropios);
+          S.updateTenant(tenant.id, { examenesFabricaIncluidos: tenant.examenesFabricaIncluidos || [] });
+          S.addAudit(session.tenantId, session.nombre, session.rol, "QUITAR_EXAMEN_FABRICA_SOLO_PROPIOS", "catalogo", b.dataset.quitarfabricasolopropios, 'Dejó de ofrecer el examen de fábrica "' + (ex ? ex.nombre : "") + '" junto a su catálogo propio.');
+          U.toast("Listo, ya no se ofrece junto a tu catálogo propio.", "success");
+          renderTabla();
+        });
+      });
       root.querySelectorAll("[data-duplicarvet]").forEach(function (b) {
         b.addEventListener("click", function () { abrirDuplicarVeterinario(tenant, b.dataset.duplicarvet, renderTabla); });
       });
@@ -912,6 +923,21 @@
         U.toast(movidos + " examen(es) se reubicaron en la sección que les corresponde.", "success");
         build();
       });
+      var btnAgregarFabrica = document.getElementById("btn-agregar-examen-fabrica");
+      if (btnAgregarFabrica) btnAgregarFabrica.addEventListener("click", function () {
+        var input = document.getElementById("cat-agregar-fabrica");
+        var escrito = input.value.trim();
+        var nombreBuscado = U.normalizar(escrito);
+        if (!nombreBuscado) { U.toast("Escribe el nombre del examen de BIOsoft que quieres incluir.", "error"); return; }
+        var match = C.EXAMENES.filter(function (e) { return U.normalizar(e.nombre) === nombreBuscado; })[0];
+        if (!match) { U.toast('No encontramos "' + escrito + '" en el catálogo de fábrica — elige una opción exacta de la lista de sugerencias.', "error"); return; }
+        if (C.examenFabricaIncluidoEnSoloPropios(tenant, match.id)) { U.toast('"' + match.nombre + '" ya está incluido en tu catálogo.', "error"); return; }
+        C.incluirExamenFabricaEnSoloPropios(tenant, match.id);
+        S.updateTenant(tenant.id, { examenesFabricaIncluidos: tenant.examenesFabricaIncluidos });
+        S.addAudit(session.tenantId, session.nombre, session.rol, "INCLUIR_EXAMEN_FABRICA_SOLO_PROPIOS", "catalogo", match.id, 'Incluyó el examen de fábrica "' + match.nombre + '" junto a su catálogo propio.');
+        U.toast('"' + match.nombre + '" ahora se ofrece junto a tu catálogo propio, con su plantilla original de BIOsoft.', "success");
+        build();
+      });
       var btnToggleCatalogo = document.getElementById("btn-toggle-catalogo-solo-propios");
       if (btnToggleCatalogo) btnToggleCatalogo.addEventListener("click", function () {
         var activar = !tenant.catalogoSoloPropios;
@@ -940,18 +966,27 @@
     // así que es 100% reversible con un solo clic.
     function bannerModoCatalogoHtml(tenant) {
       var soloPropios = !!tenant.catalogoSoloPropios;
-      return '<div style="background:linear-gradient(135deg,var(--surface-2),var(--surface));border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
+      return '<div style="background:linear-gradient(135deg,var(--surface-2),var(--surface));border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:12px 16px;margin-bottom:14px">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
         '<div><div style="font-weight:700;font-size:13px">' + U.icon("layers") + ' Catálogo visible en órdenes y cotizaciones nuevas</div>' +
         '<div class="text-muted" style="font-size:12px;margin-top:4px;margin-left:22px">' +
         (soloPropios
-          ? "Mostrando <b>solo tus exámenes propios</b> (creados a mano o subidos por Excel) — el catálogo de fábrica de BIOsoft está oculto."
+          ? "Mostrando <b>solo tus exámenes propios</b> (creados a mano o subidos por Excel) — el catálogo de fábrica de BIOsoft está oculto, salvo los que incluyas puntualmente abajo."
           : "Mostrando <b>todo</b>: tu catálogo propio/Excel + el catálogo de fábrica de BIOsoft cargado automáticamente.") +
         "</div></div>" +
         '<div class="flex gap-2">' +
         (soloPropios ? '<button type="button" class="btn btn-ghost btn-sm" id="btn-reclasificar-propios" title="Mueve cada examen propio/Excel a la sección que le corresponde por su CUPS (si coincide con el catálogo de fábrica) o por palabras clave de su nombre, en vez de dejarlo todo amontonado en una sola sección">' + U.icon("layers") + " Reorganizar por sección</button>" : "") +
         '<button type="button" class="btn ' + (soloPropios ? "btn-outline" : "btn-primary") + ' btn-sm" id="btn-toggle-catalogo-solo-propios">' +
         (soloPropios ? U.icon("eye") + " Mostrar también el catálogo de fábrica" : U.icon("eye") + " Mostrar solo mis exámenes (Excel/propios)") +
-        "</button></div></div>";
+        "</button></div></div>" +
+        (soloPropios ?
+          '<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border,#e2e8f0);display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+          '<span style="font-size:12px;font-weight:600;margin-left:22px">🏭 ¿Te gusta cómo queda Hemograma, Uroanálisis o Coproanálisis con la plantilla de BIOsoft? Inclúyelo también:</span>' +
+          '<input id="cat-agregar-fabrica" list="cat-fabrica-datalist" placeholder="Buscar examen de BIOsoft por nombre…" style="max-width:260px"/>' +
+          '<datalist id="cat-fabrica-datalist">' + C.EXAMENES.map(function (e) { return "<option value='" + U.esc(e.nombre) + "'></option>"; }).join("") + "</datalist>" +
+          '<button type="button" class="btn btn-outline btn-sm" id="btn-agregar-examen-fabrica">' + U.icon("plus") + " Incluir también este</button>" +
+          "</div>" : "") +
+        "</div>";
     }
 
     // Aviso de exámenes con el MISMO NOMBRE repetidos en el catálogo
@@ -989,6 +1024,7 @@
       var personalizado = C.tieneOverride(e.id, tenant);
       var propio = C.esExamenPropio(e.id, tenant);
       var oculto = !propio && C.examenOculto(tenant, e.id);
+      var incluidoSoloPropios = !propio && tenant.catalogoSoloPropios && C.examenFabricaIncluidoEnSoloPropios(tenant, e.id);
       return "<tr" + (permiteOrdenar ? " data-row-examid='" + e.id + "'" : "") + ">" +
         (permiteOrdenar ? "<td><div class='flex gap-2' style='align-items:center'>" +
           '<span data-drag-examid="' + e.id + '" draggable="true" title="Arrastra para mover varios lugares a la vez" style="cursor:grab;color:var(--text-muted,#94a3b8);font-size:15px;user-select:none">⠿</span>' +
@@ -997,15 +1033,20 @@
           "</div></td>" : "") +
         "<td>" + U.esc(e.nombre) + "<div class='text-muted' style='font-size:11px'>" + (e.cups ? "CUPS " + U.esc(e.cups) : "Sin CUPS") + "</div></td><td>" + C.seccionNombre(e.seccion, tenant) + "</td><td>" + e.parametros.length + "</td>" +
         "<td>" + (oculto ? '<span class="badge badge-suspendido">No ofrecido</span>' : propio ? '<span class="badge badge-validado">Examen propio</span>' : personalizado ? '<span class="badge badge-preliminar">Personalizado</span>' : '<span class="text-muted">Valores de fábrica</span>') +
+        (incluidoSoloPropios ? ' <span class="badge badge-rutina" title="Se ofrece junto a tu catálogo propio con su plantilla original de BIOsoft, aunque tengas activado &quot;Mostrar solo mis exámenes&quot;">🏭 Incluido de BIOsoft</span>' : "") +
         (e.origen === "excel" ? ' <span class="badge badge-preliminar" title="Este examen llegó de la última plantilla de Excel que subiste">📊 Excel</span>' : "") +
         (e.veterinario ? ' <span class="badge badge-preliminar" title="Solo se ofrece en Nueva Orden cuando el paciente es un animal">🐾 Veterinario</span>' : "") + "</td>" +
         '<td><div class="flex gap-2 wrap"><button class="btn btn-outline btn-sm" data-editexam="' + e.id + '">' + U.icon("edit") + " Editar</button>" +
         (!e.veterinario && tenant.veterinariaHabilitada ? '<button class="btn btn-ghost btn-sm" data-duplicarvet="' + e.id + '" title="Crear una copia propia de este examen, en la sección Veterinaria, para editarle los valores de referencia según la especie">🐾 Duplicar para Veterinaria</button>' : "") +
         (propio ? '<button class="btn btn-ghost btn-sm" data-eliminarexam="' + e.id + '" title="Eliminar este examen propio">' + U.icon("trash") + "</button>" : "") +
         (!propio && personalizado ? '<button class="btn btn-ghost btn-sm" data-restablecerexam="' + e.id + '" title="Restablecer este examen a los valores originales de fábrica de BIOsoft">' + U.icon("history") + " Restablecer</button>" : "") +
-        (!propio ? (oculto ?
-          '<button class="btn btn-ghost btn-sm" data-mostrarexam="' + e.id + '" title="Volver a ofrecer este examen en órdenes y cotizaciones nuevas">' + U.icon("eye") + " Mostrar</button>" :
-          '<button class="btn btn-ghost btn-sm" data-ocultarexam="' + e.id + '" title="Dejar de ofrecer este examen en órdenes y cotizaciones nuevas (las órdenes ya creadas con él no se afectan)">' + U.icon("eye-off") + " No Ofrecer</button>") : "") +
+        (!propio ? (
+          tenant.catalogoSoloPropios
+            ? (incluidoSoloPropios ? '<button class="btn btn-ghost btn-sm" data-quitarfabricasolopropios="' + e.id + '" title="Dejar de ofrecer este examen junto a tu catálogo propio">' + U.icon("eye-off") + " Quitar de mi catálogo</button>" : "")
+            : (oculto ?
+              '<button class="btn btn-ghost btn-sm" data-mostrarexam="' + e.id + '" title="Volver a ofrecer este examen en órdenes y cotizaciones nuevas">' + U.icon("eye") + " Mostrar</button>" :
+              '<button class="btn btn-ghost btn-sm" data-ocultarexam="' + e.id + '" title="Dejar de ofrecer este examen en órdenes y cotizaciones nuevas (las órdenes ya creadas con él no se afectan)">' + U.icon("eye-off") + " No Ofrecer</button>")
+        ) : "") +
         "</div></td></tr>";
     }
     build();

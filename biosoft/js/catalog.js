@@ -1784,6 +1784,26 @@
     return !!(tenant && tenant.examenesOcultos && tenant.examenesOcultos.indexOf(examId) !== -1);
   }
 
+  /* Excepción puntual a tenant.catalogoSoloPropios ("Mostrar solo mis
+     exámenes", ver examenesDisponibles): un laboratorio que ya subió su
+     propio catálogo puede igual querer seguir ofreciendo UNO que otro
+     examen de fábrica de BIOsoft (ej. Hemograma, Uroanálisis,
+     Coproanálisis) porque prefiere su plantilla de resultados ya
+     diseñada, sin tener que recrearlo a mano como examen propio — lo que
+     le haría perder justamente esa plantilla. Solo tiene efecto mientras
+     catalogoSoloPropios esté activo; con el interruptor apagado el
+     catálogo de fábrica completo ya se ofrece igual. 100% reversible. */
+  function incluirExamenFabricaEnSoloPropios(tenant, examId) {
+    tenant.examenesFabricaIncluidos = tenant.examenesFabricaIncluidos || [];
+    if (tenant.examenesFabricaIncluidos.indexOf(examId) === -1) tenant.examenesFabricaIncluidos.push(examId);
+  }
+  function quitarExamenFabricaDeSoloPropios(tenant, examId) {
+    if (tenant.examenesFabricaIncluidos) tenant.examenesFabricaIncluidos = tenant.examenesFabricaIncluidos.filter(function (id) { return id !== examId; });
+  }
+  function examenFabricaIncluidoEnSoloPropios(tenant, examId) {
+    return !!(tenant && tenant.examenesFabricaIncluidos && tenant.examenesFabricaIncluidos.indexOf(examId) !== -1);
+  }
+
   /* Todo el catálogo, más los exámenes 100% propios del laboratorio, con el
      nombre/método que cada laboratorio haya personalizado (ver
      renombrarExamen/cambiarMetodoExamen) — para listados/buscadores que
@@ -1858,12 +1878,22 @@
      examen tenga en examenesOcultos) y solo quedan los exámenes propios
      del laboratorio — los creados a mano y los que llegaron por Excel
      (ver subirExcelExamenes en views-admin.js, que los marca con
-     e.origen = "excel"). Apagarlo vuelve a mostrar todo de inmediato, sin
+     e.origen = "excel") — MÁS los exámenes puntuales de fábrica que el
+     laboratorio haya decidido seguir ofreciendo con
+     incluirExamenFabricaEnSoloPropios (tenant.examenesFabricaIncluidos),
+     para el caso de querer mantener uno que otro con su plantilla
+     original de BIOsoft (ej. Hemograma, Uroanálisis, Coproanálisis).
+     Apagarlo vuelve a mostrar todo de inmediato, sin
      perder ningún dato — ni el catálogo de fábrica ni los exámenes
      propios se borran, solo se deja de ofrecer uno de los dos grupos. */
   function examenesDisponibles(tenant) {
     if (!tenant) return EXAMENES;
-    if (tenant.catalogoSoloPropios) return examenesEfectivos(tenant).filter(function (e) { return esExamenPropio(e.id, tenant); });
+    if (tenant.catalogoSoloPropios) {
+      var incluidos = tenant.examenesFabricaIncluidos || [];
+      return examenesEfectivos(tenant).filter(function (e) {
+        return esExamenPropio(e.id, tenant) || (incluidos.indexOf(e.id) !== -1 && !examenOculto(tenant, e.id));
+      });
+    }
     return examenesEfectivos(tenant).filter(function (e) { return !examenOculto(tenant, e.id); });
   }
 
@@ -3504,6 +3534,9 @@
     examenesDisponibles: examenesDisponibles,
     ocultarExamenFabrica: ocultarExamenFabrica,
     mostrarExamenFabrica: mostrarExamenFabrica,
+    incluirExamenFabricaEnSoloPropios: incluirExamenFabricaEnSoloPropios,
+    quitarExamenFabricaDeSoloPropios: quitarExamenFabricaDeSoloPropios,
+    examenFabricaIncluidoEnSoloPropios: examenFabricaIncluidoEnSoloPropios,
     examenOculto: examenOculto,
     examenPersonalizadoPorId: examenPersonalizadoPorId,
     esExamenPropio: esExamenPropio,
